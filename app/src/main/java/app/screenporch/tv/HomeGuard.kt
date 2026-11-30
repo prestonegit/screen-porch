@@ -1,0 +1,137 @@
+package app.screenporch.tv
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import app.screenporch.tv.data.AppRepo
+import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.SessionStore
+import app.screenporch.tv.data.Verdict
+import app.screenporch.tv.data.headsUpMark
+import app.screenporch.tv.data.verdict
+
+/**
+ * Keeps the house rules. It only listens for "which app's window is showing"; it can't read
+ * anything on screen.
+ *
+ * - Google TV won't hand the Home button to another launcher, so when the stock home screen comes
+ *   up it opens Screen Porch instead (the same trick Projectivy uses).
+ * - When someone opens an app their profile doesn't include, or their session runs out, it brings
+ *   Screen Porch back.
+ *
+ * It stays out of the way while the screen is off and of the stock launcher's other screens, in
+ * particular the sleep/wake handler, so the box still sleeps and turns the TV off.
+ */
+class HomeGuard : AccessibilityService() {
+    private val handler = Handler(Looper.getMainLooper())
+    private var current: String? = null
+    private var launchable: Set<String> = emptySet()
+    private var launchableAt = 0L
+
+    private val tick = object : Runnable {
+        override fun run() {
+            check()
+            headsUp()
+            handler.postDelayed(this, 10_000)
+        }
+    }
+
+    private var badge: HeadsUp? = null
+    /** Which session end we've already warned about, and at which mark (5 or 1 minutes). */
+    private var warnedFor = 0L
+    private var warnedAt = Int.MAX_VALUE
+
+    override fun onServiceConnected() {
+        badge = HeadsUp(this)
+        handler.post(tick)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        badge?.hide()
+        super.onDestroy()
+    }
+
+    /** A quiet "5 minutes left", then "1 minute left", over whatever's playing. */
+    private fun headsUp() {
+        val pkg = current ?: return
+        if (pkg == packageName || !awake()) return
+        val family = Family.get(this)
+        if (!family.setupDone) return
+        val session = SessionStore.get(this)
+        val person = family.person(session.active) ?: return
+        val ends = session.endsAt
+        if (!person.restricted || ends <= 0) return
+        if (ends != warnedFor) { warnedFor = ends; warnedAt = Int.MAX_VALUE }
+        val mark = headsUpMark(ends - System.currentTimeMillis()) ?: return
+        if (mark < warnedAt) {
+            warnedAt = mark
+            badge?.show(if (mark == 1) "1 minute left" else "5 minutes left")
+        }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        if (!awake()) return
+        if (pkg in STOCK_HOMES) {
+            if (event.className?.toString() in HOME_ACTIVITIES) bring(null)
+            return
+        }
+        if (!isApp(pkg)) return // system overlays, keyboards, screensavers: not ours to judge
+        current = pkg
+        check()
+    }
+
+    private fun check() {
+        val pkg = current ?: return
+        if (pkg == packageName || !awake()) return
+        val family = Family.get(this)
+        if (!family.setupDone) return
+        val session = SessionStore.get(this)
+        when (verdict(family.setupDone, family.people.any { it.restricted }, family.person(session.active), session.expired(), pkg)) {
+            Verdict.ALLOW -> Unit
+            Verdict.ASK_WHO -> bring(null)
+            Verdict.TIME_UP -> bring(REASON_TIME_UP)
+            Verdict.BLOCKED -> bring(REASON_BLOCKED)
+        }
+    }
+
+    private fun bring(reason: String?) {
+        current = packageName
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                .apply { if (reason != null) putExtra(EXTRA_REASON, reason) }
+        )
+    }
+
+    private fun awake() = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
+
+    private fun isApp(pkg: String): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - launchableAt > 60_000 || pkg !in launchable && now - launchableAt > 5_000) {
+            launchable = AppRepo(this).launchable()
+            launchableAt = now
+        }
+        return pkg in launchable || pkg == packageName
+    }
+
+    override fun onInterrupt() = Unit
+
+    companion object {
+        const val EXTRA_REASON = "reason"
+        const val REASON_TIME_UP = "time_up"
+        const val REASON_BLOCKED = "blocked"
+        val STOCK_HOMES = setOf("com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher")
+        /** Only the stock home screens themselves, never their boot/sleep/setup flows. */
+        val HOME_ACTIVITIES = setOf(
+            "com.google.android.apps.tv.launcherx.home.HomeActivity",
+            "com.google.android.tvlauncher.MainActivity",
+        )
+    }
+}

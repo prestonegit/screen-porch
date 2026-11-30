@@ -1,0 +1,336 @@
+package app.screenporch.tv
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.core.content.ContextCompat
+import app.screenporch.tv.data.AppRepo
+import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.Folder
+import app.screenporch.tv.data.Person
+import app.screenporch.tv.data.ScreenTime
+import app.screenporch.tv.data.SessionStore
+import app.screenporch.tv.data.TvApp
+import app.screenporch.tv.data.Week
+import app.screenporch.tv.sky.LocalScene
+import app.screenporch.tv.sky.LocalSky
+import app.screenporch.tv.sky.NeonSky
+import app.screenporch.tv.sky.Palettes
+import app.screenporch.tv.sky.SceneLook
+import app.screenporch.tv.sky.SkyClock
+import app.screenporch.tv.sky.SkyEnv
+import app.screenporch.tv.sky.Skies
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.runtime.remember
+import app.screenporch.tv.sky.rememberAmbientTick
+import app.screenporch.tv.ui.EditPersonScreen
+import app.screenporch.tv.ui.FinishStep
+import app.screenporch.tv.ui.FolderScreen
+import app.screenporch.tv.ui.FoldersStep
+import app.screenporch.tv.ui.HomeScreen
+import app.screenporch.tv.ui.LayoutStep
+import app.screenporch.tv.ui.LocalU
+import app.screenporch.tv.ui.PeopleStep
+import app.screenporch.tv.ui.PersonAppsStep
+import app.screenporch.tv.ui.PickPerson
+import app.screenporch.tv.ui.PinStep
+import app.screenporch.tv.ui.StartSession
+import app.screenporch.tv.ui.TimeUpScreen
+import app.screenporch.tv.ui.UnlockPerson
+import app.screenporch.tv.ui.WelcomeScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.ZonedDateTime
+
+sealed interface Screen {
+    // first run (and Settings later)
+    data object Welcome : Screen
+    data object People : Screen
+    data class EditPerson(val draft: Person, val isNew: Boolean) : Screen
+    data class SetPin(val index: Int) : Screen
+    data object Layout : Screen
+    data object Folders : Screen
+    data class PersonApps(val index: Int) : Screen
+    data object Finish : Screen
+    // every day
+    data object Pick : Screen
+    data class Unlock(val id: String) : Screen
+    data class Start(val id: String, val extending: Boolean = false) : Screen
+    data class Home(val id: String) : Screen
+    data class FolderOpen(val id: String, val folder: Folder) : Screen
+    data class TimeUp(val id: String) : Screen
+}
+
+private val Screen.isSetup get() = this is Screen.Welcome || this is Screen.People || this is Screen.EditPerson ||
+    this is Screen.SetPin || this is Screen.Layout || this is Screen.Folders || this is Screen.PersonApps || this is Screen.Finish
+
+class MainActivity : ComponentActivity() {
+    private lateinit var family: Family
+    private lateinit var session: SessionStore
+    private var screen by mutableStateOf<Screen>(Screen.Pick)
+    private var note by mutableStateOf<String?>(null)
+    private var resumeTick by mutableIntStateOf(0)
+    private var debugHour by mutableFloatStateOf(-1f)
+    private var lastInput by mutableLongStateOf(SystemClock.elapsedRealtime())
+    private var resumed by mutableStateOf(false)
+
+    /** The box went to sleep: whoever was watching is done. */
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (!family.setupDone) return
+            session.end()
+            screen = entry()
+        }
+    }
+
+    /** Where to land when nothing else says so. */
+    private fun entry(): Screen {
+        if (!family.setupDone) return Screen.Welcome
+        val p = family.person(session.active)
+        return when {
+            p != null && session.expired() -> Screen.TimeUp(p.id)
+            p != null -> Screen.Home(p.id)
+            family.people.size == 1 -> pick(family.people.first())
+            else -> Screen.Pick
+        }
+    }
+
+    /** Someone chose themselves on "who's watching?". */
+    private fun pick(p: Person): Screen = when {
+        p.needsGrownUp -> Screen.Start(p.id)
+        family.hasPin(p.id) -> Screen.Unlock(p.id)
+        else -> { session.start(p.id, null); Screen.Home(p.id) }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        family = Family.get(this)
+        session = SessionStore.get(this)
+        screen = entry()
+        readIntent(intent)
+        ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+
+        val repo = AppRepo(applicationContext)
+        val screenTime = ScreenTime(applicationContext)
+        val reduced = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+        setContent {
+            PorchApp(
+                screen = screen,
+                go = { screen = it },
+                act = Actions(),
+                family = family,
+                session = session,
+                repo = repo,
+                screenTime = screenTime,
+                note = note,
+                resumeTick = resumeTick,
+                resumed = resumed,
+                lastInput = lastInput,
+                debugHour = debugHour,
+                reducedMotion = reduced,
+            )
+        }
+    }
+
+    /** What screens can ask the activity to do. */
+    inner class Actions {
+        fun pick(p: Person) { screen = this@MainActivity.pick(p) }
+        fun unlocked(id: String) { session.start(id, null); screen = Screen.Home(id) }
+        fun started(id: String, minutes: Int, extending: Boolean) {
+            if (extending && session.active == id) session.extend(minutes) else session.start(id, minutes)
+            screen = Screen.Home(id)
+        }
+        fun switchPerson() { session.end(); screen = Screen.Pick }
+        fun finishSetup() { family.finishSetup(); screen = entry() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readIntent(intent)
+    }
+
+    private fun readIntent(intent: Intent?) {
+        when (intent?.getStringExtra(HomeGuard.EXTRA_REASON)) {
+            HomeGuard.REASON_TIME_UP -> session.active?.let { screen = Screen.TimeUp(it) }
+            HomeGuard.REASON_BLOCKED -> {
+                val p = family.person(session.active)
+                if (p != null) { screen = Screen.Home(p.id); note = "That app isn't on ${p.name}'s list" }
+            }
+            null -> if (screen is Screen.FolderOpen) screen = entry() // Home pressed inside a folder
+        }
+        if (BuildConfig.DEBUG && intent != null) {
+            if (intent.hasExtra("sp_hour")) debugHour = intent.getFloatExtra("sp_hour", -1f)
+            when (intent.getStringExtra("sp_screen")) {
+                "welcome" -> screen = Screen.Welcome
+                "pick" -> screen = Screen.Pick
+                "people" -> screen = Screen.People
+                "expire" -> session.active?.let { session.expireNow(); screen = Screen.TimeUp(it) }
+                "five" -> session.endIn(5 * 60_000L - 5_000L)
+            }
+        }
+    }
+
+    override fun onStart() { super.onStart(); resumeTick++ }
+    override fun onResume() { super.onResume(); lastInput = SystemClock.elapsedRealtime(); resumed = true }
+    override fun onPause() { resumed = false; super.onPause() }
+    override fun onStop() { super.onStop(); note = null }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        lastInput = SystemClock.elapsedRealtime()
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOff) }
+        super.onDestroy()
+    }
+}
+
+/** The installed apps from the last load, so the home screen never waits for icons. */
+private var appCache: List<TvApp>? = null
+
+/** After this long without a button press the city holds still (no idle animation at all). */
+private const val SETTLE_MS = 3 * 60 * 1000L
+
+@Composable
+private fun PorchApp(
+    screen: Screen,
+    go: (Screen) -> Unit,
+    act: MainActivity.Actions,
+    family: Family,
+    session: SessionStore,
+    repo: AppRepo,
+    screenTime: ScreenTime,
+    note: String?,
+    resumeTick: Int,
+    resumed: Boolean,
+    lastInput: Long,
+    debugHour: Float,
+    reducedMotion: Boolean,
+) {
+    val now by produceState(ZonedDateTime.now()) {
+        while (true) { value = ZonedDateTime.now(); delay(15_000) }
+    }
+    val clockNow = if (debugHour >= 0f) {
+        now.withHour(debugHour.toInt().coerceIn(0, 23)).withMinute(((debugHour - debugHour.toInt()) * 60).toInt().coerceIn(0, 59))
+    } else now
+    val look = SkyClock.look(clockNow, BuildConfig.SKY_LAT, BuildConfig.SKY_LON)
+
+    val awake by produceState(true, lastInput, resumed) {
+        value = resumed
+        if (resumed) {
+            delay((SETTLE_MS - (SystemClock.elapsedRealtime() - lastInput)).coerceAtLeast(0))
+            value = false
+        }
+    }
+    val animate = !reducedMotion && awake
+    val tick = rememberAmbientTick(animate)
+
+    // Shown at once from the last load, refreshed in the background each time the launcher returns.
+    val apps by produceState(appCache, resumeTick) { value = withContext(Dispatchers.IO) { repo.everything() }.also { appCache = it } }
+    val activeId = session.active
+    val week by produceState<Week?>(null, resumeTick, activeId, clockNow.hour) {
+        value = if (activeId == null) null else withContext(Dispatchers.IO) { runCatching { screenTime.thisWeek(activeId) }.getOrNull() }
+    }
+
+    // A session that runs out while the home screen is showing.
+    LaunchedEffect(screen, now) {
+        if (screen is Screen.Home && session.expired()) go(Screen.TimeUp(screen.id))
+    }
+
+    // Session over: over sixteen seconds the city heads outside.
+    val windDown = remember { Animatable(0f) }
+    LaunchedEffect(screen is Screen.TimeUp) {
+        if (screen is Screen.TimeUp) {
+            windDown.snapTo(0f)
+            windDown.animateTo(1f, tween(if (reducedMotion) 0 else 16_000, easing = LinearEasing))
+        } else windDown.snapTo(0f)
+    }
+    // Whatever the time of day, the city empties out: most windows switch off, one by one, as everyone heads outside.
+    val skyLook = if (screen is Screen.TimeUp) look.copy(lightsOut = .85f * windDown.value) else look
+
+    val sceneLook = SceneLook(Palettes.adultNight, Offset(0f, 0f), 1f - look.night, reducedMotion)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val u = maxWidth.value / 1920f
+        CompositionLocalProvider(LocalScene provides sceneLook, LocalSky provides SkyEnv(skyLook, tick, animate), LocalU provides u) {
+            val home = screen is Screen.Home || screen is Screen.FolderOpen || screen is Screen.TimeUp
+            NeonSky(skyLook, tick, animate, introKey = home, sunRight = !home)
+            AnimatedContent(targetState = screen, transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(160)) }, label = "screen") { s ->
+                fun person(id: String) = family.person(id)
+                when (s) {
+                    Screen.Welcome -> WelcomeScreen { go(Screen.People) }
+                    Screen.People -> PeopleStep(
+                        family,
+                        onEdit = { go(Screen.EditPerson(it, isNew = false)) },
+                        onAdd = { go(Screen.EditPerson(family.newPerson(), isNew = true)) },
+                        onNext = { go(Screen.SetPin(0)) },
+                    )
+                    is Screen.EditPerson -> EditPersonScreen(family, s.draft, s.isNew) { go(Screen.People) }
+                    is Screen.SetPin -> PinStep(
+                        family, s.index,
+                        onNext = { go(if (s.index + 1 < family.people.size) Screen.SetPin(s.index + 1) else Screen.Layout) },
+                        onBack = { go(if (s.index > 0) Screen.SetPin(s.index - 1) else Screen.People) },
+                    )
+                    Screen.Layout -> LayoutStep(family) { go(if (it == "folders") Screen.Folders else Screen.PersonApps(0)) }
+                    Screen.Folders -> FoldersStep(family, apps, onNext = { go(Screen.PersonApps(0)) }, onGrid = { family.chooseLayout("grid"); go(Screen.PersonApps(0)) })
+                    is Screen.PersonApps -> PersonAppsStep(
+                        family, s.index, apps,
+                        onNext = { go(if (s.index + 1 < family.people.size) Screen.PersonApps(s.index + 1) else Screen.Finish) },
+                        onBack = { go(if (s.index > 0) Screen.PersonApps(s.index - 1) else Screen.Layout) },
+                    )
+                    Screen.Finish -> FinishStep(repo, screenTime, resumeTick) { act.finishSetup() }
+
+                    Screen.Pick -> PickPerson(family, clockNow) { act.pick(it) }
+                    is Screen.Unlock -> person(s.id)?.let { p -> UnlockPerson(p, family, { act.unlocked(p.id) }, { go(Screen.Pick) }) }
+                    is Screen.Start -> person(s.id)?.let { p ->
+                        StartSession(p, family, s.extending, onStart = { act.started(p.id, it, s.extending) }, onCancel = {
+                            go(if (s.extending) Screen.TimeUp(p.id) else Screen.Pick)
+                        })
+                    }
+                    is Screen.Home -> person(s.id)?.let { p ->
+                        val left = if (p.restricted && session.endsAt > 0) ((session.endsAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) else null
+                        HomeScreen(
+                            family, p, apps, repo, clockNow, week, left, note,
+                            onFolder = { go(Screen.FolderOpen(p.id, it)) },
+                            onSwitch = { act.switchPerson() },
+                            onSettings = { go(Screen.People) },
+                        )
+                    }
+                    is Screen.FolderOpen -> person(s.id)?.let { p -> FolderScreen(family, p, s.folder, apps, repo) { go(Screen.Home(p.id)) } }
+                    is Screen.TimeUp -> person(s.id)?.let { p ->
+                        TimeUpScreen(p, windDown.value, week, apps, onAddTime = { go(Screen.Start(p.id, extending = true)) }, onDone = { act.switchPerson() })
+                    }
+                }
+            }
+        }
+    }
+}

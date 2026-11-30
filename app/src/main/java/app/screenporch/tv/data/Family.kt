@@ -1,0 +1,137 @@
+package app.screenporch.tv.data
+
+import android.content.Context
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** Neon colors a person can pick. */
+val PERSON_COLORS = listOf(0xFF3FF0D0, 0xFFFF8AD6, 0xFFFFD23D, 0xFF8B7BFF, 0xFFFF9A6B)
+const val AVATAR_COUNT = 8
+
+/**
+ * Someone who uses the TV. [allApps] people can open anything; everyone else only [apps].
+ * [needsGrownUp] people can't start a session on their own: a PIN holder starts it, for [sessionMin]
+ * minutes (0 = no limit).
+ */
+@Immutable
+data class Person(
+    val id: String,
+    val name: String,
+    val avatar: Int = 0,
+    val color: Int = 0,
+    val allApps: Boolean = true,
+    val apps: Set<String> = emptySet(),
+    val needsGrownUp: Boolean = false,
+    val sessionMin: Int = 60,
+) {
+    val restricted get() = !allApps
+    val neon get() = PERSON_COLORS[color.mod(PERSON_COLORS.size)]
+    fun mayOpen(pkg: String) = allApps || pkg in apps
+}
+
+/** Everything the family set up. Kept on this TV only, in app-private storage. */
+class Family private constructor(ctx: Context) {
+    private val prefs = ctx.getSharedPreferences("family", Context.MODE_PRIVATE)
+    private val pins = PinStore(ctx)
+
+    var people by mutableStateOf(loadPeople()); private set
+    var setupDone by mutableStateOf(prefs.getBoolean("setup_done", false)); private set
+    /** "folders" or "grid". */
+    var layout by mutableStateOf(prefs.getString("layout", "folders") ?: "folders"); private set
+    /** Folder keys that are hidden. Social and News start hidden: few TV apps use them. */
+    var hidden by mutableStateOf(prefs.getStringSet("hidden", setOf("social", "news"))?.toSet() ?: emptySet()); private set
+    /** Apps a parent moved to another folder: package → folder key. */
+    var moved by mutableStateOf(loadMoved()); private set
+
+    fun person(id: String?) = people.firstOrNull { it.id == id }
+
+    fun newPerson(): Person {
+        val n = people.size
+        return Person(
+            id = UUID.randomUUID().toString(),
+            name = "Person ${n + 1}",
+            avatar = n % AVATAR_COUNT,
+            color = n % PERSON_COLORS.size,
+            allApps = n == 0,
+        )
+    }
+
+    fun upsert(p: Person) {
+        people = if (people.any { it.id == p.id }) people.map { if (it.id == p.id) p else it } else people + p
+        savePeople()
+    }
+
+    fun remove(id: String) {
+        people = people.filter { it.id != id }
+        pins.clear(id)
+        savePeople()
+    }
+
+    fun hasPin(id: String) = pins.isSet(id)
+    fun setPin(id: String, pin: String) = pins.set(id, pin)
+    fun clearPin(id: String) = pins.clear(id)
+    fun checkPin(id: String, pin: String) = pins.check(id, pin)
+
+    /** People who can start or extend someone else's session: every-app people with a PIN. */
+    val grownUpPinExists get() = people.any { it.allApps && pins.isSet(it.id) }
+    fun checkGrownUpPin(pin: String) = people.any { it.allApps && pins.isSet(it.id) && pins.check(it.id, pin) }
+
+    fun chooseLayout(l: String) { layout = l; prefs.edit().putString("layout", l).apply() }
+    fun toggleHidden(key: String) {
+        hidden = if (key in hidden) hidden - key else hidden + key
+        prefs.edit().putStringSet("hidden", hidden).apply()
+    }
+    fun move(pkg: String, folderKey: String) {
+        moved = moved + (pkg to folderKey)
+        prefs.edit().putString("moved", JSONObject(moved as Map<*, *>).toString()).apply()
+    }
+    fun finishSetup() { setupDone = true; prefs.edit().putBoolean("setup_done", true).apply() }
+
+    private fun loadPeople(): List<Person> {
+        val raw = prefs.getString("people", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val apps = o.optJSONArray("apps")
+                Person(
+                    id = o.getString("id"),
+                    name = o.optString("name", "Person ${i + 1}"),
+                    avatar = o.optInt("avatar", 0),
+                    color = o.optInt("color", 0),
+                    allApps = o.optBoolean("allApps", true),
+                    apps = if (apps == null) emptySet() else (0 until apps.length()).map { apps.getString(it) }.toSet(),
+                    needsGrownUp = o.optBoolean("needsGrownUp", false),
+                    sessionMin = o.optInt("sessionMin", 60),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun savePeople() {
+        val arr = JSONArray()
+        people.forEach { p ->
+            arr.put(JSONObject().apply {
+                put("id", p.id); put("name", p.name); put("avatar", p.avatar); put("color", p.color)
+                put("allApps", p.allApps); put("apps", JSONArray(p.apps.toList()))
+                put("needsGrownUp", p.needsGrownUp); put("sessionMin", p.sessionMin)
+            })
+        }
+        prefs.edit().putString("people", arr.toString()).apply()
+    }
+
+    private fun loadMoved(): Map<String, String> = runCatching {
+        val o = JSONObject(prefs.getString("moved", "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.getString(it) }
+    }.getOrDefault(emptyMap())
+
+    companion object {
+        @Volatile private var inst: Family? = null
+        fun get(ctx: Context): Family = inst ?: synchronized(this) { inst ?: Family(ctx.applicationContext).also { inst = it } }
+    }
+}

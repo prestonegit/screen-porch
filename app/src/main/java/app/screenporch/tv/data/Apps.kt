@@ -1,0 +1,79 @@
+package app.screenporch.tv.data
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.net.Uri
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+
+@Immutable
+data class TvApp(
+    val pkg: String,
+    val label: String,
+    val banner: ImageBitmap?,
+    val icon: ImageBitmap?,
+    val category: Int,
+    val isGame: Boolean,
+) {
+    val hasBanner get() = banner != null
+}
+
+class AppRepo(private val ctx: Context) {
+    private val pm = ctx.packageManager
+
+    private fun launchIntent(pkg: String): Intent? =
+        pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
+
+    fun load(pkg: String): TvApp? {
+        val intent = launchIntent(pkg) ?: return null
+        val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return null
+        val banner = runCatching { pm.getActivityBanner(intent) ?: pm.getApplicationBanner(info) }.getOrNull()
+        val icon = runCatching { pm.getApplicationIcon(info) }.getOrNull()
+        @Suppress("DEPRECATION")
+        val game = info.category == ApplicationInfo.CATEGORY_GAME || (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+        return TvApp(
+            pkg = pkg,
+            label = pm.getApplicationLabel(info).toString(),
+            // Draw at the art's own size (capped), not a thumbnail, so nothing gets scaled up blurry.
+            banner = banner?.let { it.toBitmap(it.intrinsicWidth.takeIf { w -> w > 0 }?.coerceAtMost(640) ?: 640, it.intrinsicHeight.takeIf { h -> h > 0 }?.coerceAtMost(360) ?: 360) }?.asImageBitmap(),
+            icon = icon?.let { it.toBitmap(it.intrinsicWidth.takeIf { w -> w > 0 }?.coerceAtMost(320) ?: 320, it.intrinsicHeight.takeIf { h -> h > 0 }?.coerceAtMost(320) ?: 320) }?.asImageBitmap(),
+            category = info.category,
+            isGame = game,
+        )
+    }
+
+    /** Packages that show up in an app list: ours and other launchers excluded. Cheap: no icons. */
+    fun launchable(): Set<String> {
+        val main = Intent(Intent.ACTION_MAIN)
+        val homes = pm.queryIntentActivities(Intent(main).addCategory(Intent.CATEGORY_HOME), 0).map { it.activityInfo.packageName }.toSet()
+        return (pm.queryIntentActivities(Intent(main).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0) +
+            pm.queryIntentActivities(Intent(main).addCategory(Intent.CATEGORY_LAUNCHER), 0))
+            .map { it.activityInfo.packageName }
+            .filter { it != ctx.packageName && it !in homes }
+            .toSet()
+    }
+
+    fun everything(): List<TvApp> = launchable().mapNotNull { load(it) }.sortedBy { it.label.lowercase() }
+
+    fun launch(pkg: String): Boolean {
+        val intent = launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        return start(intent)
+    }
+
+    fun openStore(pkg: String) =
+        start(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    fun openSettings(action: String) = start(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    private fun start(intent: Intent): Boolean = try {
+        ctx.startActivity(intent); true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+}

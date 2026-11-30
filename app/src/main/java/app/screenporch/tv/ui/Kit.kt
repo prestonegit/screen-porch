@@ -1,0 +1,299 @@
+package app.screenporch.tv.ui
+
+import android.view.KeyEvent as AndroidKey
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.sp
+import app.screenporch.tv.data.Person
+import app.screenporch.tv.sky.LocalSky
+
+val INK = Color(0xFFFFE6F0)
+val QUIET = Color(0xFFE4D8F5)
+val PINK = Color(0xFFFF8AD6)
+/** Cards and panels: nearly opaque, so the sky never bleeds through behind words. */
+val PANEL = Color(0xF2120B2E)
+private val ON_PINK = Color(0xFF1A0A2E)
+
+/**
+ * Plain words. The neon face is for screen titles, folder names, the clock and PIN digits;
+ * everything else is the system sans at medium weight, never smaller than 26 design px,
+ * with a soft shadow so it holds over a bright sky.
+ */
+@Composable
+fun Words(
+    text: String,
+    size: Int,
+    color: Color = INK,
+    modifier: Modifier = Modifier,
+    neonFace: Boolean = false,
+    bold: Boolean = false,
+    center: Boolean = false,
+    lines: Int = 1,
+) = BasicText(
+    text, modifier,
+    style = TextStyle(
+        fontFamily = if (neonFace) TiltNeon else null,
+        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium,
+        fontSize = (if (neonFace) size else size.coerceAtLeast(26)).us,
+        color = color,
+        textAlign = if (center) TextAlign.Center else TextAlign.Unspecified,
+        shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC0A0720), androidx.compose.ui.geometry.Offset(0f, 2f), 12f),
+    ),
+    maxLines = lines, overflow = TextOverflow.Ellipsis,
+)
+
+/** A headline in tube light. */
+@Composable
+fun Headline(text: String, color: Color = PINK, size: Int = 84, modifier: Modifier = Modifier) {
+    val sky = LocalSky.current
+    NeonText(text, color, size.us, modifier, daylit = sky.look.daylit)
+}
+
+/** Something you can land on with the remote: lifts and lights in its colour when focused. */
+@Composable
+fun FocusBox(
+    color: Color,
+    modifier: Modifier = Modifier,
+    fr: FocusRequester? = null,
+    selected: Boolean = false,
+    shape: RoundedCornerShape = RoundedCornerShape(28.u),
+    dashed: Boolean = false,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.(focused: Boolean) -> Unit,
+) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    // A small, settled lift: no overshoot into the neighbours.
+    val s by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "focus")
+    val edge = when {
+        focused -> color
+        selected -> color.copy(alpha = .8f)
+        else -> color.copy(alpha = if (dashed) .55f else .35f)
+    }
+    val halo = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    val insetPx = with(androidx.compose.ui.platform.LocalDensity.current) { 7.u.toPx() }
+    val ringPx = with(androidx.compose.ui.platform.LocalDensity.current) { 2.u.toPx() }
+    Box(
+        modifier
+            .graphicsLayer { scaleX = s; scaleY = s }
+            .drawBehind {
+                if (focused) {
+                    // A soft halo in the card's colour, not a second box.
+                    halo.color = android.graphics.Color.TRANSPARENT
+                    halo.setShadowLayer(36f, 0f, 0f, color.copy(alpha = .6f).toArgb())
+                    val r = shape.topStart.toPx(size, this)
+                    drawIntoCanvas { it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, halo) }
+                }
+            }
+            .clip(shape)
+            .background(PANEL)
+            .background(if (focused) color.copy(alpha = .1f) else if (selected) color.copy(alpha = .08f) else Color.Transparent)
+            .border(if (focused) 4.u else 2.u, edge, shape)
+            // A thin white inner ring on focus: the cue that holds against any sky.
+            .drawWithContent {
+                drawContent()
+                if (focused) {
+                    val inset = insetPx
+                    val r = (shape.topStart.toPx(size, this) - inset).coerceAtLeast(0f)
+                    drawRoundRect(
+                        Color.White.copy(alpha = .3f), topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                        size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r), style = androidx.compose.ui.graphics.drawscope.Stroke(ringPx),
+                    )
+                }
+            }
+            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+            .clickable(interactionSource = src, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content(focused) }
+}
+
+/**
+ * A rounded pill button. Primary ([strong]) pills are filled pink and go solid when focused;
+ * secondary ones are outlined.
+ */
+@Composable
+fun Pill(text: String, color: Color = PINK, modifier: Modifier = Modifier, fr: FocusRequester? = null, strong: Boolean = true, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val s by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "pill")
+    val shape = RoundedCornerShape(999.u)
+    val fill = when {
+        strong && focused -> color
+        strong -> color.copy(alpha = .18f)
+        focused -> color.copy(alpha = .16f)
+        else -> PANEL.copy(alpha = .7f)
+    }
+    val text_ = when {
+        strong && focused -> ON_PINK
+        strong || focused -> INK
+        else -> QUIET
+    }
+    Box(
+        modifier
+            .graphicsLayer { scaleX = s; scaleY = s }
+            .clip(shape)
+            .background(fill)
+            .border(2.u, if (focused) color else color.copy(alpha = if (strong) .7f else .4f), shape)
+            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
+            .heightIn(min = 76.u)
+            .padding(horizontal = 64.u, vertical = 18.u),
+        contentAlignment = Alignment.Center,
+    ) { BasicText(text, style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 32.us, color = text_)) }
+}
+
+/** Setup progress: "STEP 2 OF 6 · PINS" above a thin bar across the whole width. */
+@Composable
+fun StepBar(step: Int, label: String, total: Int = 6) {
+    Column(Modifier.fillMaxWidth().padding(start = 96.u, end = 96.u, top = 48.u), verticalArrangement = Arrangement.spacedBy(14.u)) {
+        BasicText(
+            "STEP $step OF $total  ·  ${label.uppercase()}",
+            style = TextStyle(fontSize = 24.us, fontWeight = FontWeight.Medium, color = QUIET, letterSpacing = 2.sp),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.u)) {
+            repeat(total) { i ->
+                Box(
+                    Modifier.weight(1f).height(4.u).clip(RoundedCornerShape(2.u)).background(
+                        when {
+                            i < step - 1 -> PINK
+                            i == step - 1 -> PINK.copy(alpha = .6f)
+                            else -> INK.copy(alpha = .14f)
+                        }
+                    )
+                )
+            }
+        }
+    }
+}
+
+/** A switch drawn as a small pill. */
+@Composable
+fun Switch(on: Boolean, color: Color) {
+    Box(
+        Modifier.size(76.u, 44.u).clip(RoundedCornerShape(999.u))
+            .background(if (on) color else Color.Transparent)
+            .border(4.u, if (on) color else QUIET.copy(alpha = .5f), RoundedCornerShape(999.u))
+    ) {
+        Box(
+            Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 6.u)
+                .size(30.u).clip(CircleShape).background(if (on) Color(0xFF0A0720) else QUIET.copy(alpha = .6f))
+        )
+    }
+}
+
+/** A person's round neon avatar. */
+@Composable
+fun Avatar(p: Person, size: Dp, lit: Float = 1f) {
+    val sky = LocalSky.current
+    val color = Color(p.neon)
+    val glyph = Glyphs.avatars[p.avatar.mod(Glyphs.avatars.size)]
+    val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit)
+    Box(
+        Modifier.size(size).clip(CircleShape).background(PANEL).border(5.u, color.copy(alpha = .5f + .5f * lit), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(size * .56f).neon(baked) { .6f + .4f * lit })
+    }
+}
+
+fun lengthText(min: Int): String = when {
+    min <= 0 -> "No limit"
+    min < 60 -> "$min min"
+    min % 60 == 0 -> "${min / 60} h"
+    else -> "${min / 60} h ${min % 60} min"
+}
+
+fun durText(ms: Long): String {
+    val m = ms / 60_000
+    return if (m < 60) "${m}m" else if (m % 60 == 0L) "${m / 60}h" else "${m / 60}h ${m % 60}m"
+}
+
+/**
+ * A scrolling list of lengths in 15-minute steps, up to 8 hours (0 = no limit). Press OK to start
+ * changing it, up and down to scroll, OK again to keep it, so it never traps the remote.
+ */
+@Composable
+fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: Modifier = Modifier, fr: FocusRequester? = null, allowNoLimit: Boolean = true, startEditing: Boolean = false) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    var editing by remember { mutableStateOf(startEditing) }
+    val min = if (allowNoLimit) 0 else 15
+    fun step(d: Int) = (minutes + d * 15).coerceIn(min, 480)
+    val live = focused && editing
+    Column(
+        modifier
+            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+            .onKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (ev.nativeKeyEvent.keyCode) {
+                    AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> { editing = !editing; true }
+                    AndroidKey.KEYCODE_BACK -> if (editing) { editing = false; true } else false
+                    AndroidKey.KEYCODE_DPAD_UP -> if (editing) { onChange(step(-1)); true } else false
+                    AndroidKey.KEYCODE_DPAD_DOWN -> if (editing) { onChange(step(1)); true } else false
+                    else -> false
+                }
+            }
+            .focusable(interactionSource = src),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.u),
+    ) {
+        Words(if (live && minutes > min) "▲  " + lengthText(step(-1)) else " ", 28, QUIET)
+        Box(
+            Modifier.width(420.u).height(96.u).clip(RoundedCornerShape(24.u))
+                .background(color.copy(alpha = if (live) .28f else if (focused) .18f else .1f))
+                .border(if (focused) 4.u else 2.u, color.copy(alpha = if (focused) 1f else .5f), RoundedCornerShape(22.u))
+                .padding(vertical = 14.u),
+            contentAlignment = Alignment.Center,
+        ) { Words(lengthText(minutes), 56, Color(0xFFFFF6D6), neonFace = true) }
+        Words(if (live && minutes < 480) "▼  " + lengthText(step(1)) else " ", 28, QUIET)
+        Words(if (live) "Up / Down · OK to keep" else "OK to change", 26, QUIET)
+    }
+}

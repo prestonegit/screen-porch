@@ -1,0 +1,130 @@
+package app.screenporch.tv.ui
+
+import android.graphics.BlurMaskFilter
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.screenporch.tv.sky.LocalScene
+import kotlin.math.PI
+import kotlin.math.sin
+
+/**
+ * The one interactive surface. It casts a shadow *away from the lamp*, and when focused
+ * it lifts toward the light and picks up its glow.
+ */
+@Composable
+fun SceneTile(
+    width: Dp,
+    height: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    corner: Dp = 18.dp,
+    liftScale: Float = 0.08f,
+    bob: Boolean = false,
+    tileColor: Color? = null,
+    content: @Composable BoxScope.(focused: Boolean) -> Unit,
+) {
+    val look = LocalScene.current
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val lift by animateFloatAsState(
+        targetValue = if (focused) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 380f),
+        label = "lift",
+    )
+    var center by remember { mutableStateOf(Offset.Unspecified) }
+    val bobT by rememberInfiniteTransition(label = "bob").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
+        label = "bobT",
+    )
+    val shadowPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    val glowPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    val shape = RoundedCornerShape(corner)
+
+    Box(
+        modifier
+            .size(width, height)
+            .onGloballyPositioned { center = it.boundsInRoot().center }
+            .graphicsLayer {
+                val s = 1f + liftScale * lift
+                scaleX = s
+                scaleY = s
+                if (bob && !look.reducedMotion) {
+                    translationY = -5.dp.toPx() * lift * sin(bobT * 2f * PI.toFloat())
+                }
+            }
+            .drawBehind {
+                val cr = corner.toPx()
+                val dir = if (center.isSpecified) {
+                    val v = center - look.lightPx
+                    v / v.getDistance().coerceAtLeast(1f)
+                } else {
+                    Offset(0f, 1f)
+                }
+                val o = dir * (8.dp.toPx() + 14.dp.toPx() * lift)
+                shadowPaint.color = Color.Black.copy(alpha = 0.22f + 0.18f * look.daylight).toArgb()
+                shadowPaint.maskFilter = BlurMaskFilter(14.dp.toPx() + 10.dp.toPx() * lift, BlurMaskFilter.Blur.NORMAL)
+                drawIntoCanvas {
+                    it.nativeCanvas.drawRoundRect(o.x, o.y, size.width + o.x, size.height + o.y, cr, cr, shadowPaint)
+                }
+                if (lift > 0.01f) {
+                    glowPaint.color = look.palette.light.copy(alpha = (0.6f * lift).coerceIn(0f, 1f)).toArgb()
+                    glowPaint.maskFilter = BlurMaskFilter(26.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                    drawIntoCanvas {
+                        it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, cr, cr, glowPaint)
+                    }
+                }
+            }
+            .clip(shape)
+            .background(tileColor ?: look.palette.tile)
+            .then(
+                if (lift > 0.01f) {
+                    Modifier.border(3.dp * lift, look.palette.light.copy(alpha = lift.coerceIn(0f, 1f)), shape)
+                } else {
+                    Modifier
+                }
+            )
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .clickable(interactionSource = src, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content(focused)
+    }
+}

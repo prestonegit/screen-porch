@@ -1,0 +1,333 @@
+package app.screenporch.tv.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import app.screenporch.tv.data.AppRepo
+import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.Folder
+import app.screenporch.tv.data.Person
+import app.screenporch.tv.data.TvApp
+import app.screenporch.tv.data.Week
+import app.screenporch.tv.data.folderOf
+import app.screenporch.tv.sky.LocalSky
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+private val AMBER = Color(0xFFFFB36B)
+private val timeFmt = DateTimeFormatter.ofPattern("h:mm")
+
+/* ---------------------------------------------------------------- who's watching */
+
+@Composable
+fun PickPerson(family: Family, now: ZonedDateTime, onPick: (Person) -> Unit) {
+    val first = remember { FocusRequester() }
+    RequestInitialFocus(first)
+    BackHandler { }
+    val sky = LocalSky.current
+    Box(Modifier.fillMaxSize()) {
+        Scrim()
+        NeonText(now.format(timeFmt), AMBER, 56.us, Modifier.align(Alignment.TopEnd).padding(top = 64.u, end = 104.u), daylit = sky.look.daylit)
+        Column(Modifier.fillMaxWidth().padding(top = 200.u), horizontalAlignment = Alignment.CenterHorizontally) {
+            Headline("Who's watching?", size = 96)
+            Spacer(Modifier.height(80.u))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(48.u), contentPadding = PaddingValues(horizontal = 96.u)) {
+                items(family.people, key = { it.id }) { p ->
+                    val i = family.people.indexOf(p)
+                    FocusBox(Color(p.neon), Modifier.size(300.u, 340.u), fr = if (i == 0) first else null, onClick = { onPick(p) }) { f ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.u)) {
+                            Avatar(p, 170.u, if (f) 1f else .65f)
+                            Words(p.name, 38, INK, neonFace = true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UnlockPerson(p: Person, family: Family, onOk: () -> Unit, onCancel: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Scrim()
+        Box(Modifier.fillMaxWidth().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
+            PinPad(p.name, Color(p.neon), PinMode.Enter { family.checkPin(p.id, it) }, onOk, onCancel, titleSize = 96)
+        }
+    }
+}
+
+/** A person who needs a grown-up: pick how long, then any grown-up's PIN starts it. */
+@Composable
+fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -> Unit, onCancel: () -> Unit) {
+    var minutes by remember(p.id) { mutableIntStateOf(p.sessionMin) }
+    val pick = remember { FocusRequester() }
+    RequestInitialFocus(pick)
+    BackHandler { onCancel() }
+    val c = Color(p.neon)
+    Box(Modifier.fillMaxSize()) {
+        Scrim()
+        Column(Modifier.fillMaxWidth().padding(top = 90.u), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.u)) {
+                Avatar(p, 96.u)
+                Headline(if (extending) "More time for ${p.name}?" else "Ask a grown-up to start", Color(0xFFFFD23D), 76)
+            }
+            Spacer(Modifier.height(50.u))
+            Row(horizontalArrangement = Arrangement.spacedBy(140.u), verticalAlignment = Alignment.Top) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.u)) {
+                    Words(if (extending) "How much more?" else "How long?", 30, QUIET)
+                    LengthPicker(minutes, c, onChange = { minutes = it }, fr = pick, allowNoLimit = !extending || minutes == 0, startEditing = true)
+                    if (family.grownUpPinExists) Words("Then press right for the PIN", 24, QUIET.copy(alpha = .7f))
+                }
+                if (family.grownUpPinExists) {
+                    PinPad("Grown-up PIN", Color(0xFFFFD23D), PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, onCancel, titleSize = 48, takeFocus = false)
+                } else {
+                    Column(Modifier.padding(top = 120.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.u)) {
+                        Pill("Start", onClick = { onStart(minutes) })
+                        Words("Give a grown-up a PIN in Settings to lock this.", 22, QUIET)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Session over: the city is erased and a scene draws itself — go outside by day, make something by
+ * night — with this week's screen time in quiet letters. Any button ends the session.
+ * Any button ends the session; grown-ups add time from the small corner button.
+ */
+@Composable
+fun TimeUpScreen(p: Person, show: Float, week: Week?, apps: List<TvApp>?, onAddTime: () -> Unit, onDone: () -> Unit) {
+    val scene = remember { FocusRequester() }
+    RequestInitialFocus(scene)
+    BackHandler { onDone() }
+    val sky = LocalSky.current
+    val src = remember { MutableInteractionSource() }
+    EveningSounds(enabled = true)
+    val night = sky.look.night > .5f
+    val ink = if (night) Color(0xFFF3EAFF) else Color(0xFF2A2142)
+    val top = week?.byApp?.entries?.sortedByDescending { it.value }?.take(3).orEmpty()
+    Box(Modifier.fillMaxSize()) {
+        DrawnScene(show, night)
+        // The whole scene is one big button: any press ends the session.
+        Box(Modifier.fillMaxSize().focusRequester(scene).clickable(interactionSource = src, indication = null, onClick = onDone))
+        if (top.isNotEmpty()) {
+            val line = top.joinToString("   ·   ") { e -> "${apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key} ${durText(e.value)}" }
+            androidx.compose.foundation.text.BasicText(
+                "This week   ·   $line",
+                Modifier.align(Alignment.TopCenter).padding(top = 64.u).graphicsLayer { alpha = .7f * ((show - .2f) / .2f).coerceIn(0f, 1f) },
+                style = androidx.compose.ui.text.TextStyle(fontSize = 28.us, color = ink, letterSpacing = androidx.compose.ui.unit.TextUnit(1f, androidx.compose.ui.unit.TextUnitType.Sp)),
+            )
+        }
+        Pill("Add more time", color = if (night) QUIET else Color(0xFF6A5A8C), strong = false, modifier = Modifier.align(Alignment.TopEnd).padding(top = 44.u, end = 56.u), onClick = onAddTime)
+    }
+}
+
+/* ---------------------------------------------------------------- home */
+
+@Composable
+fun HomeScreen(
+    family: Family,
+    p: Person,
+    apps: List<TvApp>?,
+    repo: AppRepo,
+    now: ZonedDateTime,
+    week: Week?,
+    minutesLeft: Long?,
+    note: String?,
+    onFolder: (Folder) -> Unit,
+    onSwitch: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    BackHandler { }
+    val sky = LocalSky.current
+    val mine = apps.orEmpty().filter { p.mayOpen(it.pkg) }
+    val folders = Folder.entries.filter { f -> f.key !in family.hidden && mine.any { folderOf(it, family.moved) == f } }
+    val useFolders = family.layout == "folders" && folders.isNotEmpty()
+
+    Box(Modifier.fillMaxSize()) {
+        // top bar (all on the right: the sun lives top left)
+        Row(Modifier.align(Alignment.TopEnd).padding(top = 56.u, end = 96.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(26.u)) {
+            Avatar(p, 60.u)
+            Words(p.name, 30, INK)
+            if (minutesLeft != null) Words("$minutesLeft min left", 26, Color(0xFFFFE08A), Modifier.clip(RoundedCornerShape(999.u)).background(Color(0xFFFFD166).copy(alpha = .16f)).padding(horizontal = 20.u, vertical = 6.u), bold = true)
+            Spacer(Modifier.width(12.u))
+            if (!p.restricted) TopIcon(Glyphs.gear, onSettings)
+            TopIcon(Glyphs.lock, onSwitch)
+            NeonText(now.format(timeFmt), AMBER, 56.us, Modifier.padding(start = 20.u), daylit = sky.look.daylit)
+        }
+        if (note != null) {
+            Words(note, 28, INK, Modifier.align(Alignment.TopCenter).padding(top = 150.u).clip(RoundedCornerShape(999.u)).background(PANEL).padding(horizontal = 34.u, vertical = 14.u))
+        }
+
+        if (useFolders) {
+            val first = remember { FocusRequester() }
+            RequestInitialFocus(first, folders.size)
+            Row(Modifier.align(Alignment.TopCenter).padding(top = 300.u), horizontalArrangement = Arrangement.spacedBy(64.u)) {
+                folders.forEachIndexed { i, f -> FolderSign(f, if (i == 0) first else null) { onFolder(f) } }
+            }
+        } else {
+            AppGrid(mine, repo, Modifier.padding(top = 200.u, bottom = 200.u))
+        }
+
+        if (week != null) {
+            val groups: List<Triple<String, Long, Color>> = if (useFolders) {
+                week.byApp.entries.groupBy { e -> apps.orEmpty().firstOrNull { it.pkg == e.key }?.let { folderOf(it, family.moved) } ?: Folder.TOOLS }
+                    .map { (f, es) -> Triple(f.label, es.sumOf { it.value }, Color(f.neon)) }
+            } else {
+                week.byApp.entries.map { e -> Triple(apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key, e.value, Color(p.neon)) }
+            }.sortedByDescending { it.second }.take(3)
+            ScreenTimePanel(p, week, groups, now, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.u))
+        }
+    }
+}
+
+@Composable
+private fun TopIcon(g: Glyph, onClick: () -> Unit) {
+    val sky = LocalSky.current
+    val baked = rememberBaked(g, 52.u, AMBER, sky.look.daylit)
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val s by animateFloatAsState(if (focused) 1.25f else 1f, spring(dampingRatio = .6f, stiffness = 500f), label = "icon")
+    Box(
+        Modifier.size(72.u).graphicsLayer { scaleX = s; scaleY = s }
+            .neon(baked) { if (focused) 1f else .65f }
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
+    )
+}
+
+/** A folder as a neon sign; its name lights when you land on it. */
+@Composable
+private fun FolderSign(f: Folder, fr: FocusRequester?, onClick: () -> Unit) {
+    val sky = LocalSky.current
+    val color = Color(f.neon)
+    val baked = rememberBaked(Glyphs.folder(f.key), 180.u, color, sky.look.daylit)
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val s by animateFloatAsState(if (focused) 1.15f else 1f, spring(dampingRatio = .55f, stiffness = 380f), label = "sign")
+    val lit by animateFloatAsState(if (focused) 1f else .85f, tween(250), label = "lit")
+    Column(Modifier.width(240.u), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(240.u).graphicsLayer { scaleX = s; scaleY = s }
+                .clip(RoundedCornerShape(40.u)).background(PANEL)
+                .border(4.u, color.copy(alpha = .3f + .7f * lit), RoundedCornerShape(40.u))
+                .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+                .clickable(interactionSource = src, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.size(180.u).neon(baked) { lit }) }
+        Spacer(Modifier.height(24.u))
+        NeonText(f.label, color, 44.us, Modifier.wrapContentWidth(unbounded = true), daylit = sky.look.daylit, alpha = .55f + .45f * lit)
+    }
+}
+
+@Composable
+private fun AppGrid(apps: List<TvApp>, repo: AppRepo, modifier: Modifier = Modifier) {
+    val first = remember { FocusRequester() }
+    RequestInitialFocus(first, apps.size)
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(5),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 120.u, vertical = 20.u),
+        horizontalArrangement = Arrangement.spacedBy(40.u),
+        verticalArrangement = Arrangement.spacedBy(40.u),
+    ) {
+        itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                SceneTile(width = 300.u, height = 169.u, onClick = { repo.launch(app.pkg) }, focusRequester = if (i == 0) first else null) { AppArt(app) }
+                Spacer(Modifier.height(12.u))
+                Words(app.label, 24, INK.copy(alpha = .85f), Modifier.width(300.u), center = true)
+            }
+        }
+    }
+}
+
+@Composable
+fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo: AppRepo, onBack: () -> Unit) {
+    BackHandler { onBack() }
+    val sky = LocalSky.current
+    val mine = apps.orEmpty().filter { p.mayOpen(it.pkg) && folderOf(it, family.moved) == f }
+    Box(Modifier.fillMaxSize()) {
+        Scrim()
+        Row(Modifier.padding(top = 90.u, start = 120.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.u)) {
+            Box(Modifier.size(110.u).neon(rememberBaked(Glyphs.folder(f.key), 110.u, Color(f.neon), sky.look.daylit)) { 1f })
+            NeonText(f.label, Color(f.neon), 84.us, daylit = sky.look.daylit)
+            Words("${mine.size} apps · Back to close", 26, QUIET)
+        }
+        AppGrid(mine, repo, Modifier.padding(top = 260.u))
+    }
+}
+
+/** This week's screen time: the total, a split bar of the top three, and a bar per day. */
+@Composable
+private fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, Long, Color>>, now: ZonedDateTime, modifier: Modifier) {
+    val today = (now.dayOfWeek.value - 1).let { if (now.hour < 5) (it + 6) % 7 else it }
+    val maxDay = (week.byDay.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    Row(
+        modifier.clip(RoundedCornerShape(36.u)).background(PANEL).border(2.u, INK.copy(alpha = .12f), RoundedCornerShape(36.u))
+            .padding(horizontal = 44.u, vertical = 20.u),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(36.u),
+    ) {
+        Column {
+            Words("${p.name.uppercase()} THIS WEEK", 20, QUIET.copy(alpha = .8f))
+            Words(durText(week.total), 48, Color(0xFFFFF3F9), neonFace = true)
+        }
+        if (groups.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.u)) {
+                Row(Modifier.width(560.u).height(16.u).clip(RoundedCornerShape(8.u)), horizontalArrangement = Arrangement.spacedBy(6.u)) {
+                    groups.forEach { (_, ms, c) -> Box(Modifier.weight(ms.toFloat().coerceAtLeast(1f)).fillMaxHeight().background(c)) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(28.u)) {
+                    groups.forEach { (name, ms, _) -> Words("$name ${durText(ms)}", 24, INK.copy(alpha = .85f)) }
+                }
+            }
+        }
+        Row(Modifier.height(64.u).border(0.u, Color.Transparent), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.u)) {
+            week.byDay.forEachIndexed { d, ms ->
+                val h = if (d > today) 8f else (8f + 56f * ms / maxDay)
+                Box(Modifier.width(12.u).height(h.u).clip(RoundedCornerShape(6.u)).background(
+                    when { d == today -> PINK; d < today -> INK.copy(alpha = .55f); else -> INK.copy(alpha = .15f) }
+                ))
+            }
+        }
+    }
+}
