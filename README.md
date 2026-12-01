@@ -2,9 +2,11 @@
 
 A calm, private Android TV launcher for families.
 
-- **Locked until a parent says so.** Kids profiles do nothing until a parent enters the PIN, and each kids session can have a time limit.
-- **Family profiles.** Two by default (Grown-ups and Kids), with one per kid as an option, each with its own apps.
-- **Screen time you can read.** A weekly total with the top apps, kept on the TV.
+- **A profile for each person.** Pick which apps each person can open; PINs are optional.
+- **Sessions a grown-up starts.** For people who need it, a grown-up's PIN starts a session from 15 minutes to 8 hours, with a quiet heads-up at 5 and 1 minutes.
+- **Rules that hold.** Opening an app that isn't on someone's list, or running out of time, brings them back to Screen Porch.
+- **Screen time you can read.** This week's time per person and per app, kept on the TV.
+- **Folders or a grid.** Apps are grouped by their own category; hide folders or move apps.
 - **Private by design.** No account, no analytics, no ads, no phone app. Nothing leaves the TV.
 
 The home screen is a neon city skyline whose sky follows your real sunrise and sunset.
@@ -48,10 +50,9 @@ adb shell settings put secure enabled_accessibility_services app.screenporch.tv/
 
 ## Roadmap
 
-1. **Foundation:** own idle, sleep and TV-off handling; prototype the lock that blocks the TV until the PIN.
-2. **Parent control:** profiles set up by parents, per-profile apps, session limits and bedtime.
-3. **Setup and insight:** a guided first run with no adb, and a first-run app picker that replaces the built-in default signs; folders with icons; week-over-week screen time.
-4. **Beta to launch:** test with families on several devices, then Google Play.
+- **Beta (now):** test with families on a few Google TV boxes and TVs.
+- **Next:** daily limits and bedtime, Screen Porch's own idle and TV-off handling, more backgrounds.
+- **Launch:** Google Play, with a free single-profile home screen and a family plan.
 
 ## Privacy
 
