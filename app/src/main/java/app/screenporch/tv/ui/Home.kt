@@ -100,32 +100,31 @@ fun UnlockPerson(p: Person, family: Family, onOk: () -> Unit, onCancel: () -> Un
 @Composable
 fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -> Unit, onCancel: () -> Unit) {
     var minutes by remember(p.id) { mutableIntStateOf(p.sessionMin) }
+    // Two steps: pick how long, then a grown-up's PIN confirms that length.
+    var askPin by remember { mutableStateOf(false) }
     val pick = remember { FocusRequester() }
-    RequestInitialFocus(pick)
-    BackHandler { onCancel() }
+    BackHandler { if (askPin) askPin = false else onCancel() }
     val c = Color(p.neon)
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        Column(Modifier.fillMaxWidth().padding(top = 90.u), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().padding(top = 110.u), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.u)) {
                 Avatar(p, 96.u)
                 Headline(if (extending) "More time for ${p.name}?" else "Ask a grown-up to start", Color(0xFFFFD23D), 76)
             }
-            Spacer(Modifier.height(50.u))
-            Row(horizontalArrangement = Arrangement.spacedBy(140.u), verticalAlignment = Alignment.Top) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.u)) {
-                    Words(if (extending) "How much more?" else "How long?", 30, QUIET)
-                    LengthPicker(minutes, c, onChange = { minutes = it }, fr = pick, allowNoLimit = !extending || minutes == 0, startEditing = true)
-                    if (family.grownUpPinExists) Words("Then press right for the PIN", 24, QUIET.copy(alpha = .7f))
+            Spacer(Modifier.height(56.u))
+            if (!askPin) {
+                RequestInitialFocus(pick, askPin)
+                Words(if (extending) "How much more?" else "How long?", 34, QUIET)
+                Spacer(Modifier.height(16.u))
+                LengthPicker(minutes, c, onChange = { minutes = it }, fr = pick, allowNoLimit = !extending || minutes == 0,
+                    onDone = { if (family.grownUpPinExists) askPin = true else onStart(minutes) })
+                if (!family.grownUpPinExists) {
+                    Spacer(Modifier.height(24.u))
+                    Words("Give a grown-up a PIN in Settings to lock this.", 22, QUIET)
                 }
-                if (family.grownUpPinExists) {
-                    PinPad("Grown-up PIN", Color(0xFFFFD23D), PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, onCancel, titleSize = 48, takeFocus = false)
-                } else {
-                    Column(Modifier.padding(top = 120.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.u)) {
-                        Pill("Start", onClick = { onStart(minutes) })
-                        Words("Give a grown-up a PIN in Settings to lock this.", 22, QUIET)
-                    }
-                }
+            } else {
+                PinPad("Grown-up PIN for ${lengthText(minutes)}", Color(0xFFFFD23D), PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false }, titleSize = 48)
             }
         }
     }

@@ -345,7 +345,7 @@ private fun PorchApp(
                     }
                     is Screen.FolderOpen -> person(s.id)?.let { p -> FolderScreen(family, p, s.folder, apps, repo) { go(Screen.Home(p.id)) } }
                     is Screen.TimeUp -> person(s.id)?.let { p ->
-                        TimeUpScreen(p, windDown.value, week, apps, onAddTime = { go(Screen.Start(p.id, extending = true)) }, onDone = { act.switchPerson() })
+                        TimeUpScreen(p, windDown.value, if (BuildConfig.DEBUG && DemoWeeks.on) null else week, apps, onAddTime = { go(Screen.Start(p.id, extending = true)) }, onDone = { act.switchPerson() })
                     }
                 }
             }

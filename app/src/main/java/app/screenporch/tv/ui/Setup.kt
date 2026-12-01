@@ -76,12 +76,11 @@ fun WelcomeScreen(onStart: () -> Unit) {
         Column(Modifier.align(Alignment.TopCenter).padding(top = 150.u), horizontalAlignment = Alignment.CenterHorizontally) {
             NeonText("Screen Porch", PINK, 150.us, daylit = sky.look.daylit)
             Spacer(Modifier.height(20.u))
-            Words("Everyone gets their own TV. Kids get only the apps and the time you choose.", 36, QUIET)
-            Spacer(Modifier.height(70.u))
+            Spacer(Modifier.height(60.u))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NeonText("No ads", TEAL, 48.us, daylit = sky.look.daylit)
                 Words("  ·  ", 48, PINK)
-                NeonText("Nothing collected", PINK, 48.us, daylit = sky.look.daylit)
+                NeonText("Your data is never collected", PINK, 48.us, daylit = sky.look.daylit)
                 Words("  ·  ", 48, PINK)
                 NeonText("Everything stays on this TV", AMBER, 48.us, daylit = sky.look.daylit)
             }
@@ -96,7 +95,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
             Words("Our privacy promise", 28, INK, bold = true)
             Words("No account. No internet permission.", 24, QUIET)
             Words("Nothing about your family leaves this TV.", 24, QUIET)
-            Words("Open source · see every line", 24, TEAL)
+            Words("Fully open source", 24, TEAL)
         }
     }
 }
@@ -431,7 +430,7 @@ fun PersonAppsStep(family: Family, index: Int, apps: List<TvApp>?, onNext: () ->
                             }
                         }
                         if (p.needsGrownUp) {
-                            Words("Usual session length", 26, QUIET)
+                            Words("Default session length", 26, QUIET)
                             LengthPicker(p.sessionMin, c, onChange = { save(p.copy(sessionMin = it)) })
                         }
                     }

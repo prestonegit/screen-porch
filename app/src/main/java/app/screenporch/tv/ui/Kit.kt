@@ -261,10 +261,11 @@ fun durText(ms: Long): String {
  * changing it, up and down to scroll, OK again to keep it, so it never traps the remote.
  */
 @Composable
-fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: Modifier = Modifier, fr: FocusRequester? = null, allowNoLimit: Boolean = true, startEditing: Boolean = false) {
+/** [onDone] set: the picker is always live and OK means "this length" (used before the grown-up PIN). */
+fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: Modifier = Modifier, fr: FocusRequester? = null, allowNoLimit: Boolean = true, startEditing: Boolean = false, onDone: (() -> Unit)? = null) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
-    var editing by remember { mutableStateOf(startEditing) }
+    var editing by remember { mutableStateOf(startEditing || onDone != null) }
     val min = if (allowNoLimit) 0 else 15
     fun step(d: Int) = (minutes + d * 15).coerceIn(min, 480)
     val live = focused && editing
@@ -274,8 +275,8 @@ fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: 
             .onKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (ev.nativeKeyEvent.keyCode) {
-                    AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> { editing = !editing; true }
-                    AndroidKey.KEYCODE_BACK -> if (editing) { editing = false; true } else false
+                    AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> { if (onDone != null) onDone() else editing = !editing; true }
+                    AndroidKey.KEYCODE_BACK -> if (editing && onDone == null) { editing = false; true } else false
                     AndroidKey.KEYCODE_DPAD_UP -> if (editing) { onChange(step(-1)); true } else false
                     AndroidKey.KEYCODE_DPAD_DOWN -> if (editing) { onChange(step(1)); true } else false
                     else -> false
@@ -294,7 +295,7 @@ fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: 
             contentAlignment = Alignment.Center,
         ) { Words(lengthText(minutes), 56, Color(0xFFFFF6D6), neonFace = true) }
         Words(if (live && minutes < 480) "▼  " + lengthText(step(1)) else " ", 28, QUIET)
-        Words(if (live) "Up / Down · OK to keep" else "OK to change", 26, QUIET)
+        Words(if (onDone != null) "Up / Down · OK to continue" else if (live) "Up / Down · OK to keep" else "OK to change", 26, QUIET)
     }
 }
 
