@@ -3,9 +3,12 @@ package app.screenporch.tv
 import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.Verdict
 import app.screenporch.tv.data.headsUpMark
+import app.screenporch.tv.data.isForegroundChange
 import app.screenporch.tv.data.verdict
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RulesTest {
@@ -49,5 +52,13 @@ class RulesTest {
         assertEquals(1, headsUpMark(60_000L))
         assertEquals(1, headsUpMark(1_000L))
         assertNull(headsUpMark(0L))
+    }
+
+    @Test fun theHeadsUpBadgeDoesNotCountAsLeavingTheApp() {
+        val self = "app.screenporch.tv"; val main = "app.screenporch.tv.MainActivity"
+        assertFalse(isForegroundChange(self, "android.widget.FrameLayout", self, main))
+        assertFalse(isForegroundChange(self, null, self, main))
+        assertTrue(isForegroundChange(self, main, self, main))
+        assertTrue(isForegroundChange(pbs, "org.pbskids.video.MainActivity", self, main))
     }
 }

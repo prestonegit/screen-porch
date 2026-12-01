@@ -25,3 +25,11 @@ fun headsUpMark(leftMs: Long): Int? = when {
     leftMs <= 5 * 60_000 -> 5
     else -> null
 }
+
+/**
+ * Whether a window change means [pkg] is now the app in front. Screen Porch's own windows only
+ * count when they are its main screen: the heads-up badge is ours too, and must not make the guard
+ * think the kid has left the app they are watching.
+ */
+fun isForegroundChange(pkg: String, className: String?, self: String, selfMain: String): Boolean =
+    pkg != self || className == selfMain

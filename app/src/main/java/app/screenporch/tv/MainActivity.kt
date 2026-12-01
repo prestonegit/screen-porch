@@ -198,9 +198,16 @@ class MainActivity : ComponentActivity() {
                 "expire" -> session.active?.let { session.expireNow(); screen = Screen.TimeUp(it) }
                 "five" -> session.endIn(5 * 60_000L - 5_000L)
                 "demo" -> {
-                    family.seedDemo(setOf("org.pbskids.video", "com.google.android.youtube.tvkids").filter { AppRepo(this).launchable().contains(it) }.toSet())
-                    session.end(); screen = Screen.Pick
+                    val kid = setOf("org.pbskids.video", "com.google.android.youtube.tvkids", "com.vectorunit.purple.googleplay", "com.spotify.tv.android")
+                    family.seedDemo(AppRepo(this).launchable().filter { it in kid }.toSet())
+                    session.end(); DemoWeeks.on = true; screen = Screen.Pick
                 }
+            }
+            intent.getStringExtra("sp_layout")?.let { family.chooseLayout(it) }
+            if (intent.hasExtra("sp_endin")) session.endIn(intent.getIntExtra("sp_endin", 60) * 1000L)
+            when (intent.getStringExtra("sp_week")) {
+                "demo" -> DemoWeeks.on = true
+                "real" -> DemoWeeks.on = false
             }
         }
     }
@@ -264,8 +271,12 @@ private fun PorchApp(
     // Shown at once from the last load, refreshed in the background each time the launcher returns.
     val apps by produceState(appCache, resumeTick) { value = withContext(Dispatchers.IO) { repo.everything() }.also { appCache = it } }
     val activeId = session.active
-    val week by produceState<Week?>(null, resumeTick, activeId, clockNow.hour) {
-        value = if (activeId == null) null else withContext(Dispatchers.IO) { runCatching { screenTime.thisWeek(activeId) }.getOrNull() }
+    val week by produceState<Week?>(null, resumeTick, activeId, clockNow.hour, DemoWeeks.on) {
+        value = when {
+            activeId == null -> null
+            BuildConfig.DEBUG && DemoWeeks.on -> DemoWeeks.forPerson(family.person(activeId))
+            else -> withContext(Dispatchers.IO) { runCatching { screenTime.thisWeek(activeId) }.getOrNull() }
+        }
     }
 
     // A session that runs out while the home screen is showing.
@@ -339,5 +350,19 @@ private fun PorchApp(
                 }
             }
         }
+    }
+}
+
+/** Debug builds only: sample screen time for demo videos, so no real viewing history is shown. */
+object DemoWeeks {
+    var on by mutableStateOf(false)
+    private fun h(hours: Double) = (hours * 3600_000).toLong()
+    fun forPerson(p: app.screenporch.tv.data.Person?): Week {
+        val byApp = if (p?.restricted == true) mapOf(
+            "org.pbskids.video" to h(3.2), "com.google.android.youtube.tvkids" to h(2.1), "com.vectorunit.purple.googleplay" to h(.7),
+        ) else mapOf("com.netflix.ninja" to h(4.3), "com.spotify.tv.android" to h(2.0), "com.plexapp.android" to h(1.5))
+        val total = byApp.values.sum()
+        val shape = listOf(.12, .1, .14, .09, .15, .22, .18)
+        return Week(total, byApp, shape.map { (total * it).toLong() })
     }
 }

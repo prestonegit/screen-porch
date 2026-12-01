@@ -12,6 +12,7 @@ import app.screenporch.tv.data.Family
 import app.screenporch.tv.data.SessionStore
 import app.screenporch.tv.data.Verdict
 import app.screenporch.tv.data.headsUpMark
+import app.screenporch.tv.data.isForegroundChange
 import app.screenporch.tv.data.verdict
 
 /**
@@ -45,12 +46,24 @@ class HomeGuard : AccessibilityService() {
     private var warnedFor = 0L
     private var warnedAt = Int.MAX_VALUE
 
+    /** Debug builds only: `adb shell am broadcast -a app.screenporch.tv.DEBUG_ENDIN --ei s 30` for demo videos. */
+    private val debugEndIn = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) {
+            app.screenporch.tv.data.SessionStore.get(c).endIn(i.getIntExtra("s", 60) * 1000L)
+            handler.removeCallbacks(tick); handler.post(tick)
+        }
+    }
+
     override fun onServiceConnected() {
         badge = HeadsUp(this)
         handler.post(tick)
+        if (BuildConfig.DEBUG) androidx.core.content.ContextCompat.registerReceiver(
+            this, debugEndIn, android.content.IntentFilter("app.screenporch.tv.DEBUG_ENDIN"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
     }
 
     override fun onDestroy() {
+        if (BuildConfig.DEBUG) runCatching { unregisterReceiver(debugEndIn) }
         handler.removeCallbacksAndMessages(null)
         badge?.hide()
         super.onDestroy()
@@ -83,6 +96,7 @@ class HomeGuard : AccessibilityService() {
             return
         }
         if (!isApp(pkg)) return // system overlays, keyboards, screensavers: not ours to judge
+        if (!isForegroundChange(pkg, event.className?.toString(), packageName, MainActivity::class.java.name)) return
         current = pkg
         check()
     }

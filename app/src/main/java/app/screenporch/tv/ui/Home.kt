@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -154,8 +155,11 @@ fun TimeUpScreen(p: Person, show: Float, week: Week?, apps: List<TvApp>?, onAddT
             val line = top.joinToString("   ·   ") { e -> "${apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key} ${durText(e.value)}" }
             androidx.compose.foundation.text.BasicText(
                 "This week   ·   $line",
-                Modifier.align(Alignment.TopCenter).padding(top = 64.u).graphicsLayer { alpha = .7f * ((show - .2f) / .2f).coerceIn(0f, 1f) },
+                // Top left, clear of the "Add more time" button, on one line.
+                Modifier.align(Alignment.TopStart).padding(start = 64.u, top = 60.u).widthIn(max = 1320.u)
+                    .graphicsLayer { alpha = .7f * ((show - .2f) / .2f).coerceIn(0f, 1f) },
                 style = androidx.compose.ui.text.TextStyle(fontSize = 28.us, color = ink, letterSpacing = androidx.compose.ui.unit.TextUnit(1f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
         Pill("Add more time", color = if (night) QUIET else Color(0xFF6A5A8C), strong = false, modifier = Modifier.align(Alignment.TopEnd).padding(top = 44.u, end = 56.u), onClick = onAddTime)
@@ -290,7 +294,7 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
         Row(Modifier.padding(top = 90.u, start = 120.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.u)) {
             Box(Modifier.size(110.u).neon(rememberBaked(Glyphs.folder(f.key), 110.u, Color(f.neon), sky.look.daylit)) { 1f })
             NeonText(f.label, Color(f.neon), 84.us, daylit = sky.look.daylit)
-            Words("${mine.size} apps · Back to close", 26, QUIET)
+            Words("${appCount(mine.size)} · Back to close", 26, QUIET)
         }
         AppGrid(mine, repo, Modifier.padding(top = 260.u))
     }

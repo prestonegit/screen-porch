@@ -76,7 +76,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
         Column(Modifier.align(Alignment.TopCenter).padding(top = 150.u), horizontalAlignment = Alignment.CenterHorizontally) {
             NeonText("Screen Porch", PINK, 150.us, daylit = sky.look.daylit)
             Spacer(Modifier.height(20.u))
-            Words("A calm home screen for everyone in the house.", 36, QUIET)
+            Words("Everyone gets their own TV. Kids get only the apps and the time you choose.", 36, QUIET)
             Spacer(Modifier.height(70.u))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NeonText("No ads", TEAL, 48.us, daylit = sky.look.daylit)
@@ -94,7 +94,8 @@ fun WelcomeScreen(onStart: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.u),
         ) {
             Words("Our privacy promise", 28, INK, bold = true)
-            Words("Full policy on our Play Store page", 24, QUIET)
+            Words("No account. No internet permission.", 24, QUIET)
+            Words("Nothing about your family leaves this TV.", 24, QUIET)
             Words("Open source · see every line", 24, TEAL)
         }
     }
@@ -333,7 +334,7 @@ fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: 
                         ) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 28.u), verticalAlignment = Alignment.CenterVertically) {
                                 Words(f.label, 38, if (shown) Color(f.neon) else INK.copy(alpha = .45f), Modifier.weight(1f), neonFace = true)
-                                Words("${byFolder[f]?.size ?: 0} apps${if (shown) "" else " · hidden"}", 24, QUIET, Modifier.padding(end = 20.u))
+                                Words("${appCount(byFolder[f]?.size ?: 0)}${if (shown) "" else " · hidden"}", 24, QUIET, Modifier.padding(end = 20.u))
                                 Switch(shown, Color(f.neon))
                             }
                         }
@@ -393,7 +394,7 @@ fun PersonAppsStep(family: Family, index: Int, apps: List<TvApp>?, onNext: () ->
             Row(horizontalArrangement = Arrangement.spacedBy(16.u)) {
                 family.people.forEachIndexed { i, q ->
                     Words(
-                        "${q.name} · ${if (q.allApps) "every app" else if (q.apps.size == 1) "1 app" else "${q.apps.size} apps"}", 24,
+                        "${q.name} · ${if (q.allApps) "every app" else appCount(q.apps.size)}", 24,
                         if (i == index) INK else QUIET.copy(alpha = .6f),
                         Modifier.clip(RoundedCornerShape(999.u)).background(if (i == index) Color(q.neon).copy(alpha = .2f) else INK.copy(alpha = .05f)).padding(horizontal = 22.u, vertical = 10.u),
                     )

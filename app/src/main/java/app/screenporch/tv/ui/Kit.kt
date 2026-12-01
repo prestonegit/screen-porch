@@ -297,3 +297,6 @@ fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: 
         Words(if (live) "Up / Down · OK to keep" else "OK to change", 26, QUIET)
     }
 }
+
+/** "1 app", "3 apps". */
+fun appCount(n: Int) = if (n == 1) "1 app" else "$n apps"
