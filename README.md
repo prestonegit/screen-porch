@@ -68,4 +68,4 @@ Unit tests cover the house rules (who may open what, session end, the heads-up),
 
 ## License
 
-GPL-3.0 (the LICENSE file is still to be added). Fonts: Tilt Neon and Yellowtail, both under the SIL Open Font License; their license files are still to be added.
+GPL-3.0, see [LICENSE](LICENSE). Fonts: Tilt Neon under the SIL Open Font License 1.1 and Yellowtail under the Apache License 2.0; their license texts are in [licenses/](licenses/).
