@@ -103,6 +103,15 @@ class Family private constructor(ctx: Context) {
         finishSetup()
     }
 
+    /** Debug builds only: one person, every app, no PIN, a plain grid (the simplest setup). */
+    fun seedSolo() {
+        people.forEach { pins.clear(it.id) }
+        people = listOf(Person(UUID.randomUUID().toString(), "Person 1"))
+        savePeople()
+        chooseLayout("grid")
+        finishSetup()
+    }
+
     fun finishSetup() { setupDone = true; prefs.edit().putBoolean("setup_done", true).apply() }
 
     private fun loadPeople(): List<Person> {

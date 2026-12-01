@@ -116,6 +116,7 @@ class HomeGuard : AccessibilityService() {
     }
 
     private fun bring(reason: String?) {
+        badge?.hide() // never leave "1 minute left" floating over Screen Porch's own screens
         current = packageName
         startActivity(
             Intent(this, MainActivity::class.java)

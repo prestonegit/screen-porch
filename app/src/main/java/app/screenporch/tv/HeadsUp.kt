@@ -39,7 +39,7 @@ class HeadsUp(private val service: AccessibilityService) {
             setPadding(dp(12f).toInt(), dp(9f).toInt(), dp(18f).toInt(), dp(9f).toInt())
             background = GradientDrawable().apply {
                 cornerRadius = dp(18f)
-                setColor(0xC70E0922.toInt())
+                setColor(0xF50E0922.toInt()) // nearly solid, so the show never shows through the words
                 setStroke(dp(1f).toInt(), 0x59FFD23D)
             }
             addView(SunsetIcon(service), LinearLayout.LayoutParams(dp(30f).toInt(), dp(20f).toInt()).apply { marginEnd = dp(12f).toInt() })

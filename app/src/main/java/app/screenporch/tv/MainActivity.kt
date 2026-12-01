@@ -197,6 +197,7 @@ class MainActivity : ComponentActivity() {
                 "home" -> session.active?.let { screen = Screen.Home(it) }
                 "expire" -> session.active?.let { session.expireNow(); screen = Screen.TimeUp(it) }
                 "five" -> session.endIn(5 * 60_000L - 5_000L)
+                "solo" -> { family.seedSolo(); session.end(); DemoWeeks.on = false; screen = entry() }
                 "demo" -> {
                     val kid = setOf("org.pbskids.video", "com.google.android.youtube.tvkids", "com.vectorunit.purple.googleplay", "com.spotify.tv.android")
                     family.seedDemo(AppRepo(this).launchable().filter { it in kid }.toSet())
