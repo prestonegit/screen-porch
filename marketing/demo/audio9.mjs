@@ -1,13 +1,13 @@
 // Soundtrack for the demo, synthesized from scratch (no samples). 100 BPM, D major.
 import fs from "fs";
-const SR = 44100, BPM = 100, b = 60 / BPM, B = 4 * b, DUR = 136.8;
+import vm from "vm";
+vm.runInThisContext(fs.readFileSync(new URL("./data9.js", import.meta.url), "utf8"));
+vm.runInThisContext(fs.readFileSync(new URL("./keys8.js", import.meta.url), "utf8"));
+const SR = 44100, BPM = 100, b = 60 / BPM, B = 4 * b, DUR = T_OUT + .5;
 const N = Math.ceil(DUR * SR);
 const L = new Float32Array(N), R = new Float32Array(N), sendL = new Float32Array(N), sendR = new Float32Array(N);
 let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
-import vm from "vm";
-vm.runInThisContext(fs.readFileSync(new URL("./data9.js", import.meta.url), "utf8"));
-vm.runInThisContext(fs.readFileSync(new URL("./keys8.js", import.meta.url), "utf8"));
 const SG = Object.fromEntries(SEGS.map(x => [x.id, x]));
 const PC = Object.fromEntries(PLAN.filter(p => p.card).map(p => [p.card, p]));
 const vt = (id, src) => SG[id].t0 + (src - SG[id].s0) / SG[id].rate;

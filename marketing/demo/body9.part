@@ -34,13 +34,14 @@
 
   <div class="card" id="c0">
     <div class="h glow" style="font-size:180px;color:#FFD9F2">Screen Porch</div>
-    <div class="sub" style="font-size:56px;margin-top:22px">A calm home screen for your family's TV.</div>
+    <div class="sub" style="font-size:56px;margin-top:22px">A calm home screen for your household's TV.</div>
     <div style="display:flex;gap:26px;margin-top:56px">
       <div class="chip" style="color:var(--teal);font-size:46px">No ads</div><div class="chip" style="color:var(--pink);font-size:46px">Parental controls</div><div class="chip" style="color:var(--amber);font-size:46px">No tracking</div>
     </div>
   </div>
   <div class="card" id="c1"><div class="h">All your apps and nothing else,<br>in <span class="hl" style="color:var(--teal)">one simple grid.</span></div></div>
   <div class="card" id="c2"><div class="h">Or automatically organized<br><span class="hl" style="color:var(--violet)">by category.</span></div></div>
+  <div class="card" id="c2b"><div class="h">Hide the folders you don't need.<br>Move apps <span class="hl" style="color:var(--teal)">where they belong.</span></div></div>
   <div class="card" id="c3"><div class="h">Set up profiles for <span class="hl" style="color:var(--pink)">your household.</span></div><div class="sub">Protect them with a PIN, or don't.</div></div>
   <div class="card" id="c4"><div class="h">Kids only see the apps <span class="hl" style="color:var(--amber)">you choose.</span></div></div>
   <div class="card" id="c5"><div class="h">When Leo wants to watch,<br>you set how long and <span class="hl" style="color:var(--amber)">approve it with your PIN.</span></div></div>
@@ -87,12 +88,17 @@ const $ = s => document.querySelector(s);
 const S = Object.fromEntries(SEGS.map(s => [s.id, s]));
 const P = Object.fromEntries(PLAN.filter(p => p.card).map(p => [p.card, p]));
 const tv = $('#tvA'), inner = tv.querySelector('.inner');
+// The frame on screen always comes from the segment playing now; between segments (while a card is up)
+// the next segment's first frame is preloaded, so a new segment never opens on the previous clip.
 async function setFootage(t) {
-  const sg = SEGS.filter(s => t >= s.t0).pop(); if (!sg) return;
-  const n = Math.min(COUNTS[sg.id], Math.max(1, Math.floor((t - sg.t0) * sg.rate * 30) + 1));
+  const sg = SEGS.find(s => t < s.t1) || SEGS[SEGS.length - 1];
+  const n = t < sg.t0 ? 1 : Math.min(COUNTS[sg.id], Math.max(1, Math.floor((t - sg.t0) * sg.rate * 30) + 1));
   const src = `f8/${sg.id}/${String(n).padStart(4, '0')}.jpg`, jobs = [];
-  tv.querySelectorAll('img').forEach(img => { if (!img.src.endsWith(src)) { img.src = src; jobs.push(img.decode().catch(() => {})); } });
-  await Promise.all(jobs);
+  tv.querySelectorAll('img').forEach(img => { if (!img.src.endsWith(src)) { img.src = src; jobs.push(img.decode()); } });
+  const ok = (await Promise.all(jobs.map(j => j.then(() => true, () => false)))).every(Boolean);
+  // keep the TV hidden unless the decoded frame belongs to the segment on screen
+  const live = SEGS.find(s => t >= s.t0 - .1 && t < s.t1);
+  tv.style.visibility = ok && (!live || live === sg) ? '' : 'hidden';
 }
 const tl = gsap.timeline({ paused: true });
 const vt = (seg, src) => S[seg].t0 + (src - S[seg].s0) / S[seg].rate;
@@ -107,15 +113,8 @@ tl.to('#b1', { x: 500, y: 200, duration: 105, ease: 'none' }, 0);
 tl.to('#b2', { x: -600, y: -300, duration: 105, ease: 'none' }, 0);
 
 /* cards: in, hold to read, out. Nothing else on screen. */
-function splitWords(el) { const out = [];
-  el.childNodes.forEach(n => { if (n.nodeType === 3) { const frag = document.createDocumentFragment();
-      n.textContent.split(/(\s+)/).forEach(w => { if (!w) return; if (/^\s+$/.test(w)) frag.appendChild(document.createTextNode(w)); else { const sp = document.createElement('span'); sp.textContent = w; sp.style.display = 'inline-block'; frag.appendChild(sp); out.push(sp); } });
-      n.replaceWith(frag); } else if (n.nodeType === 1 && n.tagName !== 'BR') { if (n.children.length || n.classList.contains('chip')) out.push(...splitWords(n)); else { n.style.display = 'inline-block'; out.push(n); } } });
-  return out; }
-['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'].forEach(id => { const p = P[id], el = $('#' + id);
-  const words = id === 'c0' ? [...el.children] : [...el.querySelectorAll('.h, .sub')].flatMap(splitWords);
-  tl.set(el, { opacity: 1, y: 0 }, p.t0);
-  tl.fromTo(words, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: .3, ease: 'power2.out', stagger: id === 'c0' ? .45 : .14, immediateRender: false }, p.t0);
+['c0', 'c1', 'c2', 'c2b', 'c3', 'c4', 'c5', 'c6', 'c7'].forEach(id => { const p = P[id], el = $('#' + id);
+  tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: .45, ease: 'power1.out', immediateRender: false }, p.t0);
   tl.to(el, { opacity: 0, duration: .3, ease: 'power1.in' }, p.t1 - .3); });
 
 /* footage: shown alone, in groups that fade in and out as one */
@@ -127,15 +126,11 @@ groups.forEach(g => {
   tl.set(inner, { scale: 1, transformOrigin: '50% 50%' }, a.t0 - .1);
   tl.fromTo(tv, { opacity: 0 }, { opacity: 1, duration: full ? .6 : .3, ease: 'power1.out', immediateRender: false }, a.t0);
   tl.to(tv, { opacity: 0, duration: .25, ease: 'power1.in' }, z.t1 - .25);
-  // the remote only shows up around presses
+  // the remote stays up for the whole group, fading with the frame
+  if (g.some(s => s.remote)) { tl.fromTo('#remote', { opacity: 0 }, { opacity: 1, duration: .3, immediateRender: false }, a.t0); tl.to('#remote', { opacity: 0, duration: .25 }, z.t1 - .25); }
   g.forEach(s => { if (s.remote) KEYS[s.clip].filter(k => !k.key.startsWith('event') && k.t >= s.s0 && k.t < s.s1).forEach(k => press(vt(s.id, k.t), k.key)); });
 });
 // zooms so the small things can be read
-SEGS.filter(s => s.remote).forEach(s => {
-  const ts = KEYS[s.clip].filter(k => !k.key.startsWith('event') && k.t >= s.s0 && k.t < s.s1).map(k => vt(s.id, k.t));
-  const runs = []; ts.forEach(t => { const r = runs[runs.length - 1]; if (r && t - r[1] < 2.2) r[1] = t; else runs.push([t, t]); });
-  runs.forEach(([a, b]) => { tl.to('#remote', { opacity: 1, duration: .2 }, Math.max(s.t0, a - .35)); tl.to('#remote', { opacity: 0, duration: .3 }, Math.min(s.t1 - .3, b + .8)); });
-});
 const zoom = (at, scale, ox, oy, d = .6) => { tl.set(inner, { transformOrigin: `${ox}% ${oy}%` }, at); tl.to(inner, { scale, duration: d, ease: 'power2.inOut' }, at); };
 zoom(vt('leo1', 4.3), 1.3, 50, 4); zoom(vt('leo1', 13.6), 1, 50, 4);
 zoom(S.leo2.t0 + .4, 1.45, 12, 4);
@@ -181,13 +176,13 @@ tl.to('#vignette', { opacity: 1, duration: .6 }, S.draw_b.t1);
     const mark = yes ? '<path d="M24 44 L37 57 L61 29" fill="none" stroke="'+col+'" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>'
                      : '<path d="M29 29 L55 55 M55 29 L29 55" fill="none" stroke="'+col+'" stroke-width="7" stroke-linecap="round"/>';
     r.innerHTML = `<svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="none" stroke="${col}" stroke-width="5" opacity=".5"/>${mark}</svg><span>${txt}</span>`;
-    box.appendChild(r); tl.fromTo(r, { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: .4, ease: 'power2.out', immediateRender: false }, p.t0 + .3 + i * 1.05); });
-  tl.set(box, { opacity: 1 }, p.t0);
+    r.style.opacity = 1; box.appendChild(r); });
+  tl.fromTo(box, { opacity: 0 }, { opacity: 1, duration: .45, immediateRender: false }, p.t0);
   tl.to(box, { opacity: 0, duration: .35 }, p.t1 - .35); }
 
 /* end */
-{ const p = P.end; tl.set('#end7', { opacity: 1 }, p.t0);
-  tl.fromTo('#end7 > *', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .5, stagger: .2, immediateRender: false }, p.t0);
+{ const p = P.end;
+  tl.fromTo('#end7', { opacity: 0 }, { opacity: 1, duration: .45, immediateRender: false }, p.t0);
   tl.to('#stage', { opacity: 0, duration: .8 }, T_OUT - .8); }
 tl.set({}, {}, T_OUT);
 

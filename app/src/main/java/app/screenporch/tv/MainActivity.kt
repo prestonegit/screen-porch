@@ -193,6 +193,7 @@ class MainActivity : ComponentActivity() {
                 "welcome" -> screen = Screen.Welcome
                 "pick" -> screen = Screen.Pick
                 "people" -> screen = Screen.People
+                "folders" -> screen = Screen.Folders
                 "finish" -> screen = Screen.Finish
                 "home" -> session.active?.let { screen = Screen.Home(it) }
                 "expire" -> session.active?.let { session.expireNow(); screen = Screen.TimeUp(it) }
