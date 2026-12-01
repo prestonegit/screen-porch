@@ -301,7 +301,7 @@ private fun PorchApp(
         val u = maxWidth.value / 1920f
         CompositionLocalProvider(LocalScene provides sceneLook, LocalSky provides SkyEnv(skyLook, tick, animate), LocalU provides u) {
             val home = screen is Screen.Home || screen is Screen.FolderOpen || screen is Screen.TimeUp
-            NeonSky(skyLook, tick, animate, introKey = home, sunRight = !home)
+            NeonSky(skyLook, tick, animate, introKey = home, sunRight = !home, plain = screen is Screen.FolderOpen || (screen is Screen.Home && family.layout == "grid"))
             AnimatedContent(targetState = screen, transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(160)) }, label = "screen") { s ->
                 fun person(id: String) = family.person(id)
                 when (s) {

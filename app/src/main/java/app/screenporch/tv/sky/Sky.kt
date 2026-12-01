@@ -281,7 +281,13 @@ private inline fun DrawScope.design(block: DrawScope.() -> Unit) =
     (size.width / DW).let { k -> scale(k, k, pivot = Offset.Zero) { block() } }
 
 @Composable
-fun NeonSky(look: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?, sunRight: Boolean = false, modifier: Modifier = Modifier) {
+fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?, sunRight: Boolean = false, plain: Boolean = false, modifier: Modifier = Modifier) {
+    // Plain: just the sky and its stars, for screens full of app tiles (no city, moon, sun or clouds to compete).
+    val busy by androidx.compose.animation.core.animateFloatAsState(if (plain) 0f else 1f, tween(450), label = "busy")
+    val look = if (busy >= 1f) look0 else look0.copy(
+        moon = look0.moon * busy, sol = look0.sol * busy, dawnSun = look0.dawnSun * busy, duskSun = look0.duskSun * busy,
+        cloud = look0.cloud.copy(alpha = look0.cloud.alpha * busy), scrim = look0.scrim * busy,
+    )
     val city = remember { genCity() }
     var winVersion by remember { mutableIntStateOf(0) }
     val intro = remember { Animatable(if (animate) 0f else 3f) }
@@ -352,6 +358,7 @@ fun NeonSky(look: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?, 
                 }
             ) { design { translate(0f, -480f) { CLOUDS.forEach { drawCloud(it, look.cloud) } } } }
         }
+        if (busy > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = busy }) {
         // Small moving things, drawn directly (tiny areas, no layers): twinkles, plane, birds, shooting stars.
         AmbientFlyers(look, tick, animate)
         // City + darker street. A layer covering only the bottom; redraws when a window flips.
@@ -387,6 +394,7 @@ fun NeonSky(look: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?, 
                     }
                 }
             }
+        }
         }
     }
 }

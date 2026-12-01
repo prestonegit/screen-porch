@@ -295,7 +295,6 @@ fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: 
             contentAlignment = Alignment.Center,
         ) { Words(lengthText(minutes), 56, Color(0xFFFFF6D6), neonFace = true) }
         Words(if (live && minutes < 480) "▼  " + lengthText(step(1)) else " ", 28, QUIET)
-        if (onDone == null) Words(if (live) "Up / Down · OK to keep" else "OK to change", 26, QUIET) // the arrows already say it when it is always live
     }
 }
 

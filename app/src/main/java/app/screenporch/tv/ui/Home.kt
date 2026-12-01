@@ -124,7 +124,9 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
                     Words("Give a grown-up a PIN in Settings to lock this.", 22, QUIET)
                 }
             } else {
-                PinPad("Grown-up PIN for ${lengthText(minutes)}", Color(0xFFFFD23D), PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false }, titleSize = 48)
+                val holders = family.people.filter { it.allApps && family.hasPin(it.id) }.map { it.name }
+                val who = when (holders.size) { 1 -> "${holders[0]}'s"; 2 -> "${holders[0]}'s or ${holders[1]}'s"; else -> "a grown-up's" }
+                PinPad("Enter $who PIN", Color(0xFFFFD23D), PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false }, titleSize = 48)
             }
         }
     }
@@ -278,8 +280,8 @@ private fun AppGrid(apps: List<TvApp>, repo: AppRepo, modifier: Modifier = Modif
         itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 SceneTile(width = 300.u, height = 169.u, onClick = { repo.launch(app.pkg) }, focusRequester = if (i == 0) first else null) { AppArt(app) }
-                Spacer(Modifier.height(12.u))
-                Words(app.label, 24, INK.copy(alpha = .85f), Modifier.width(300.u), center = true)
+                // The banner already says what the app is; only label apps that have no banner.
+                if (app.banner == null) { Spacer(Modifier.height(12.u)); Words(app.label, 24, INK.copy(alpha = .85f), Modifier.width(300.u), center = true) }
             }
         }
     }
@@ -295,7 +297,7 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
         Row(Modifier.padding(top = 90.u, start = 120.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.u)) {
             Box(Modifier.size(110.u).neon(rememberBaked(Glyphs.folder(f.key), 110.u, Color(f.neon), sky.look.daylit)) { 1f })
             NeonText(f.label, Color(f.neon), 84.us, daylit = sky.look.daylit)
-            Words("${appCount(mine.size)} · Back to close", 26, QUIET)
+            Words(appCount(mine.size), 26, QUIET)
         }
         AppGrid(mine, repo, Modifier.padding(top = 260.u))
     }

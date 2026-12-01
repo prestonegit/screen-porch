@@ -182,7 +182,6 @@ fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, onDone: () -
                     Words(name.ifBlank { draft.name }, 48, INK, Modifier.fillMaxWidth().padding(horizontal = 28.u, vertical = 18.u), neonFace = true)
                 }
             }
-            Words("Press OK to type with the on-screen keyboard.", 24, QUIET.copy(alpha = .8f))
             Words("AVATAR", 24, QUIET)
             Row(horizontalArrangement = Arrangement.spacedBy(20.u)) {
                 Glyphs.avatars.indices.forEach { i ->
