@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Screen Porch Demo</title>
+<style>
+@font-face { font-family: Tilt; src: url(tilt_neon.ttf); }
+:root { --ink:#FFF1FA; --quiet:#E4D8F5; --pink:#FF8AD6; --teal:#3FF0D0; --amber:#FFD23D; --violet:#8B7BFF; --coral:#FF9A6B; --night:#0E0A26; }
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { width:1920px; height:1080px; overflow:hidden; background:#000; }
+#stage { position:relative; width:1920px; height:1080px; overflow:hidden; background:var(--night); font-family:Tilt, sans-serif; color:var(--ink); }
+#bg { position:absolute; inset:0; }
+.blob { position:absolute; width:1400px; height:1400px; border-radius:50%; filter:blur(60px); opacity:.55; }
+#b1 { background:radial-gradient(circle, rgba(255,138,214,.55), transparent 65%); left:-400px; top:-500px; }
+#b2 { background:radial-gradient(circle, rgba(63,240,208,.35), transparent 65%); right:-500px; bottom:-600px; }
+#b3 { background:radial-gradient(circle, rgba(139,123,255,.45), transparent 65%); left:500px; top:300px; }
+#stars { position:absolute; inset:0; }
+.tv { position:absolute; left:0; top:0; width:1920px; height:1080px; border-radius:34px; overflow:hidden; transform-origin:50% 50%;
+      box-shadow: 0 0 0 4px var(--c, var(--pink)), 0 0 70px 6px color-mix(in srgb, var(--c, var(--pink)) 45%, transparent), 0 60px 160px rgba(0,0,0,.7); opacity:0; background:#000; }
+.tv .inner { position:absolute; inset:0; transform-origin:50% 50%; }
+.tv img { position:absolute; inset:0; width:1920px; height:1080px; display:block; }
+.tv .sharp { clip-path: inset(48px 55px 938px 1528px round 47px); display:none; }
+.tv.blurred .base { filter: blur(26px) saturate(.8) brightness(.8); transform: scale(1.08); }
+.tv.blurred .sharp { display:block; }
+.label { position:absolute; font-size:44px; color:var(--quiet); text-align:center; width:800px; opacity:0; }
+.block { position:absolute; opacity:0; }
+.kicker { font-family: -apple-system, "SF Pro Display", system-ui, sans-serif; font-weight:700; letter-spacing:.32em; font-size:26px; margin-bottom:22px; }
+.h { font-size:90px; line-height:1.02; letter-spacing:-.01em; }
+.h .hl { text-shadow: 0 0 14px currentColor, 0 0 46px currentColor; }
+.sub { font-family:-apple-system, "SF Pro Display", system-ui, sans-serif; font-size:38px; line-height:1.35; color:var(--quiet); margin-top:28px; max-width:760px; font-weight:500; }
+.glow { text-shadow: 0 0 12px rgba(255,138,214,.9), 0 0 50px rgba(255,138,214,.7); }
+.center { left:0; width:1920px; text-align:center; }
+.chips { display:flex; gap:18px; margin-top:36px; }
+.chip { font-size:40px; padding:14px 30px; border-radius:999px; border:3px solid currentColor; box-shadow:0 0 24px -4px currentColor, inset 0 0 18px -6px currentColor; }
+.counter { font-size:150px; color:var(--amber); text-shadow:0 0 16px var(--amber), 0 0 60px rgba(255,210,61,.6); margin-top:18px; height:170px; position:relative; }
+.counter span { position:absolute; left:0; top:0; white-space:nowrap; }
+.row { display:flex; align-items:center; gap:34px; height:132px; }
+.row svg { width:84px; height:84px; flex:none; }
+.row .t { font-size:96px; }
+.stat { margin-top:34px; width:700px; }
+.stat .who { display:flex; justify-content:space-between; align-items:baseline; font-size:52px; }
+.stat .num { font-size:64px; color:#FFF3F9; text-shadow:0 0 14px rgba(255,255,255,.5); }
+.sbar { display:flex; height:22px; border-radius:11px; overflow:hidden; background:rgba(255,255,255,.08); margin-top:12px; }
+.sbar i { display:block; height:100%; transform-origin:0 50%; box-shadow:0 0 18px currentColor; }
+.leg { font-family:-apple-system,system-ui,sans-serif; font-size:28px; color:var(--quiet); margin-top:12px; }
+#flash { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; }
+#vignette { position:absolute; inset:0; pointer-events:none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.45)); }
+.bar { position:absolute; left:0; top:0; height:1080px; width:2400px; transform:translateX(-2600px) skewX(-14deg); }
+</style></head>

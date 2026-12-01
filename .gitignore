@@ -7,3 +7,9 @@ local.properties
 captures/
 .kotlin/
 marketing/*.mp4
+marketing/demo/raw/
+marketing/demo/f*/
+marketing/demo/out*/
+marketing/demo/*.wav
+marketing/demo/*.mp4
+marketing/demo/.chrome/
