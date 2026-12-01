@@ -103,7 +103,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 /* ---------------------------------------------------------------- people */
 
 @Composable
-fun PeopleStep(family: Family, onEdit: (Person) -> Unit, onAdd: () -> Unit, onNext: () -> Unit) {
+fun PeopleStep(family: Family, onEdit: (Person) -> Unit, onAdd: () -> Unit, onNext: () -> Unit, onTvSettings: (() -> Unit)? = null) {
     LaunchedEffect(Unit) { if (family.people.isEmpty()) family.upsert(family.newPerson()) }
     val next = remember { FocusRequester() }
     RequestInitialFocus(next)
@@ -135,7 +135,10 @@ fun PeopleStep(family: Family, onEdit: (Person) -> Unit, onAdd: () -> Unit, onNe
                 }
             }
             Spacer(Modifier.height(60.u))
-            Pill("Continue", fr = next, onClick = onNext)
+            Row(horizontalArrangement = Arrangement.spacedBy(28.u)) {
+                if (onTvSettings != null) Pill("TV settings", color = QUIET, strong = false, onClick = onTvSettings)
+                Pill("Continue", fr = next, onClick = onNext)
+            }
         }
     }
 }
@@ -458,9 +461,20 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, onDone: (
     val first = remember { FocusRequester() }
     RequestInitialFocus(first)
 
+    // Google Play asks for a clear explanation, and a yes, before sending anyone to Accessibility settings.
+    var disclosing by remember { mutableStateOf(false) }
+    if (disclosing) {
+        AccessibilityDisclosure(
+            onAgree = { disclosing = false; repo.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+            onCancel = { disclosing = false },
+        )
+        return
+    }
+
     @Composable
     fun Row3(n: Int, done: Boolean, title: String, why: String, fr: FocusRequester?, action: String) {
-        FocusBox(if (done) TEAL else PINK, Modifier.width(1200.u).height(130.u), fr = fr, shape = RoundedCornerShape(26.u), onClick = { repo.openSettings(action) }) {
+        val open = { if (action == Settings.ACTION_ACCESSIBILITY_SETTINGS) disclosing = true else repo.openSettings(action) }
+        FocusBox(if (done) TEAL else PINK, Modifier.width(1200.u).height(130.u), fr = fr, shape = RoundedCornerShape(26.u), onClick = { open() }) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 32.u), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(60.u).clip(CircleShape).background(if (done) TEAL else Color.Transparent).border(3.u, if (done) TEAL else PINK, CircleShape),
@@ -488,6 +502,33 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, onDone: (
             Row3(3, home, "Make Screen Porch the home screen", "Optional on Google TV; the Home button switch covers it.", null, Settings.ACTION_HOME_SETTINGS)
             Spacer(Modifier.height(20.u))
             Pill("Finish", onClick = onDone)
+        }
+    }
+}
+
+/** What the Accessibility switch is for, in plain words, before Android's own screen opens. */
+@Composable
+private fun AccessibilityDisclosure(onAgree: () -> Unit, onCancel: () -> Unit) {
+    val agree = remember { FocusRequester() }
+    RequestInitialFocus(agree)
+    BackHandler { onCancel() }
+    Box(Modifier.fillMaxSize()) {
+        Scrim()
+        Column(
+            Modifier.align(Alignment.Center).width(1240.u).clip(RoundedCornerShape(32.u)).background(PANEL)
+                .border(2.u, INK.copy(alpha = .15f), RoundedCornerShape(32.u)).padding(56.u),
+            verticalArrangement = Arrangement.spacedBy(22.u),
+        ) {
+            Words("Why Screen Porch uses Accessibility", 44, INK, neonFace = true)
+            Words("Screen Porch uses Android's Accessibility service for two things only:", 30, INK, lines = 2)
+            Words("•  To open Screen Porch when you press Home, because Google TV doesn't let other home screens do that.", 28, QUIET, lines = 2)
+            Words("•  To see which app is on screen, so it can return to Screen Porch when someone opens an app that isn't on their list or their session ends, and show a small time-left reminder.", 28, QUIET, lines = 3)
+            Words("It only learns the name of the app on screen. It never reads what's shown, what you type, or anything inside apps, and nothing is collected, stored or sent anywhere.", 28, INK, lines = 3)
+            Spacer(Modifier.height(10.u))
+            Row(horizontalArrangement = Arrangement.spacedBy(28.u)) {
+                Pill("I agree, open settings", fr = agree, onClick = onAgree)
+                Pill("Not now", color = QUIET, strong = false, onClick = onCancel)
+            }
         }
     }
 }

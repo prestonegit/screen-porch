@@ -5,9 +5,8 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
-    <!-- Only used to show whether a VPN is up. No INTERNET permission: no tracking, no calls out. -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Weekly screen time, read on the device from Android's usage log. Granted once over adb. -->
+    <!-- No INTERNET permission at all: nothing can leave the TV. -->
+    <!-- Weekly screen time, read on the device from Android's usage log. The parent grants it in setup. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
     <queries>
@@ -19,12 +18,17 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- to leave other home screens out of the app list -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
     </queries>
 
     <application
         android:allowBackup="false"
         android:banner="@drawable/banner"
-        android:icon="@drawable/ic_lamp"
+        android:icon="@drawable/ic_porch"
         android:label="Screen Porch"
         android:supportsRtl="true"
         android:theme="@style/Theme.ScreenPorch">

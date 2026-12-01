@@ -9,7 +9,7 @@ A calm, private Android TV launcher for families.
 
 The home screen is a neon city skyline whose sky follows your real sunrise and sunset.
 
-> Status: early. This is the working prototype, renamed and cleaned up. See the roadmap below.
+> Status: beta (0.9.0). First run, profiles, folders, sessions and the house rules all work; see the roadmap for what is next.
 
 ## Build
 
@@ -33,9 +33,9 @@ screenporch.lat=40.7
 screenporch.lon=-74.0
 ```
 
-## Setup on the TV (for now)
+## Setup on the TV
 
-Until the guided setup exists, these steps need adb:
+The first run walks you through everything on the remote. If you are sideloading for development, the same switches can be set over adb:
 
 ```bash
 # Make Screen Porch the default home app
@@ -55,7 +55,15 @@ adb shell settings put secure enabled_accessibility_services app.screenporch.tv/
 
 ## Privacy
 
-Screen Porch collects nothing. Screen time is computed on the TV from Android's own usage log and never sent anywhere.
+Screen Porch collects nothing and has no internet permission. See [PRIVACY.md](PRIVACY.md).
+
+## Tests
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+Unit tests cover the house rules (who may open what, session end, the heads-up), folder sorting, people, and the screen-time week.
 
 ## License
 

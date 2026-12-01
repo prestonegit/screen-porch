@@ -66,7 +66,7 @@ fun PickPerson(family: Family, now: ZonedDateTime, onPick: (Person) -> Unit) {
     val sky = LocalSky.current
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        NeonText(now.format(timeFmt), AMBER, 56.us, Modifier.align(Alignment.TopEnd).padding(top = 64.u, end = 104.u), daylit = sky.look.daylit)
+        NeonText(now.format(timeFmt), AMBER, 56.us, Modifier.align(Alignment.TopStart).padding(top = 64.u, start = 104.u), daylit = sky.look.daylit)
         Column(Modifier.fillMaxWidth().padding(top = 200.u), horizontalAlignment = Alignment.CenterHorizontally) {
             Headline("Who's watching?", size = 96)
             Spacer(Modifier.height(80.u))

@@ -293,6 +293,7 @@ private fun PorchApp(
                         onEdit = { go(Screen.EditPerson(it, isNew = false)) },
                         onAdd = { go(Screen.EditPerson(family.newPerson(), isNew = true)) },
                         onNext = { go(Screen.SetPin(0)) },
+                        onTvSettings = if (family.setupDone) ({ repo.openSettings(Settings.ACTION_SETTINGS) }) else null,
                     )
                     is Screen.EditPerson -> EditPersonScreen(family, s.draft, s.isNew) { go(Screen.People) }
                     is Screen.SetPin -> PinStep(

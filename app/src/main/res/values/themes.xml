@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.ScreenPorch" parent="android:Theme.Material.NoActionBar">
         <!-- The sky covers everything; skipping the window fill saves a full-screen draw per frame. -->
-        <item name="android:windowBackground">@null</item>
+        <item name="android:windowBackground">#FF0E0A26</item>
         <item name="android:windowNoTitle">true</item>
     </style>
 </resources>
