@@ -161,7 +161,11 @@ fun TimeUpScreen(p: Person, show: Float, week: Week?, apps: List<TvApp>?, onAddT
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
-        Pill("Add more time", color = if (night) QUIET else Color(0xFF6A5A8C), strong = false, modifier = Modifier.align(Alignment.TopEnd).padding(top = 44.u, end = 56.u), onClick = onAddTime)
+        // Small, and only once the drawing has finished, so it never competes with the calm part.
+        Pill("Add more time", color = if (night) QUIET else Color(0xFF6A5A8C), strong = false,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 44.u, end = 56.u)
+                .graphicsLayer { alpha = ((show - .96f) / .04f).coerceIn(0f, 1f); scaleX = .85f; scaleY = .85f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f) },
+            onClick = onAddTime)
     }
 }
 
@@ -213,12 +217,10 @@ fun HomeScreen(
         }
 
         if (week != null) {
-            val groups: List<Triple<String, Long, Color>> = if (useFolders) {
-                week.byApp.entries.groupBy { e -> apps.orEmpty().firstOrNull { it.pkg == e.key }?.let { folderOf(it, family.moved) } ?: Folder.TOOLS }
-                    .map { (f, es) -> Triple(f.label, es.sumOf { it.value }, Color(f.neon)) }
-            } else {
-                week.byApp.entries.map { e -> Triple(apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key, e.value, Color(p.neon)) }
-            }.sortedByDescending { it.second }.take(3)
+            // Always by app: "which apps", not "which kind of app", is what a parent wants to know.
+            val rank = listOf(Color(p.neon), Color(0xFF8B7BFF), Color(0xFFFFD23D))
+            val groups: List<Triple<String, Long, Color>> = week.byApp.entries.sortedByDescending { it.value }.take(3)
+                .mapIndexed { i, e -> Triple(apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key, e.value, rank[i]) }
             ScreenTimePanel(p, week, groups, now, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.u))
         }
     }

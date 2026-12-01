@@ -44,7 +44,7 @@ private val DAY = listOf(
     Line("M1240 300 l 56 80 -56 92 -56 -92 z", Color(0xFFFF8AD6)),
     Line("M1240 300 v 172", null, 2.5f), Line("M1184 380 h 112", null, 2.5f),
     Line("M1240 472 c -14 26 14 40 0 66 c -14 26 14 40 0 66", null, 3f),
-    Line("M1236 440 C 1190 560, 1130 680, 1070 800", null, 2.5f),
+    Line("M1240 472 C 1196 580, 1136 690, 1070 800", null, 2.5f), // string leaves from the bottom corner, clear of the kite
     Line("M300 260 q 16 -14 30 0 q 14 -14 30 0", null, 4f),
     Line("M380 220 q 12 -11 24 0 q 12 -11 24 0", null, 4f),
     Line("M700 200 c 30 -40 90 -40 110 0 c 40 -10 70 30 40 50 h -170 c -30 -20 -10 -60 20 -50", Color(0xFFFFFFFF)),
