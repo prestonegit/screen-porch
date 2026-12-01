@@ -193,8 +193,14 @@ class MainActivity : ComponentActivity() {
                 "welcome" -> screen = Screen.Welcome
                 "pick" -> screen = Screen.Pick
                 "people" -> screen = Screen.People
+                "finish" -> screen = Screen.Finish
+                "home" -> session.active?.let { screen = Screen.Home(it) }
                 "expire" -> session.active?.let { session.expireNow(); screen = Screen.TimeUp(it) }
                 "five" -> session.endIn(5 * 60_000L - 5_000L)
+                "demo" -> {
+                    family.seedDemo(setOf("org.pbskids.video", "com.google.android.youtube.tvkids").filter { AppRepo(this).launchable().contains(it) }.toSet())
+                    session.end(); screen = Screen.Pick
+                }
             }
         }
     }

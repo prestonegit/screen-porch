@@ -94,7 +94,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.u),
         ) {
             Words("Our privacy promise", 28, INK, bold = true)
-            Words("Read it at screenporch.app/privacy", 24, QUIET)
+            Words("Full policy on our Play Store page", 24, QUIET)
             Words("Open source · see every line", 24, TEAL)
         }
     }

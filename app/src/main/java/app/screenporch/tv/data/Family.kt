@@ -90,6 +90,19 @@ class Family private constructor(ctx: Context) {
         moved = moved + (pkg to folderKey)
         prefs.edit().putString("moved", JSONObject(moved as Map<*, *>).toString()).apply()
     }
+    /** Debug builds only: a ready-made family for demos and screenshots. */
+    fun seedDemo(kidApps: Set<String>) {
+        people.forEach { pins.clear(it.id) }
+        val sam = Person(UUID.randomUUID().toString(), "Sam", avatar = 0, color = 0)
+        val jo = Person(UUID.randomUUID().toString(), "Jo", avatar = 5, color = 3)
+        val leo = Person(UUID.randomUUID().toString(), "Leo", avatar = 2, color = 2, allApps = false, apps = kidApps, needsGrownUp = true, sessionMin = 45)
+        people = listOf(sam, jo, leo)
+        savePeople()
+        pins.set(sam.id, "1234")
+        chooseLayout("folders")
+        finishSetup()
+    }
+
     fun finishSetup() { setupDone = true; prefs.edit().putBoolean("setup_done", true).apply() }
 
     private fun loadPeople(): List<Person> {
