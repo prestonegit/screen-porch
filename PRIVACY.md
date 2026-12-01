@@ -31,8 +31,8 @@ Screen Porch is used by parents and guardians to set up the TV for their househo
 
 ## Open source
 
-Screen Porch is open source under the GPL-3.0 licence, so anyone can check exactly what it does: [REPOSITORY LINK].
+Screen Porch is open source under the GPL-3.0 licence, so anyone can check exactly what it does: https://github.com/prestonegit/screen-porch.
 
 ## Contact
 
-Questions: [CONTACT EMAIL].
+Questions: intentionaltech42@gmail.com.
