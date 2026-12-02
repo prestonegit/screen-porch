@@ -110,6 +110,8 @@ class Family private constructor(ctx: Context) {
         hidden = if (key in hidden) hidden - key else hidden + key
         prefs.edit().putStringSet("hidden", hidden).apply()
     }
+    /** Debug builds only: show every folder (for screenshots). */
+    fun showAllFolders() { hidden = emptySet(); prefs.edit().putStringSet("hidden", hidden).apply() }
     fun move(pkg: String, folderKey: String) {
         moved = moved + (pkg to folderKey)
         prefs.edit().putString("moved", JSONObject(moved as Map<*, *>).toString()).apply()

@@ -107,10 +107,12 @@ fun FocusBox(
     selected: Boolean = false,
     shape: RoundedCornerShape = RoundedCornerShape(28.u),
     dashed: Boolean = false,
+    /** Porch only: the card's paper colour (default the theme's panel). */
+    fill: Color? = null,
     onClick: () -> Unit,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
-    if (Themes.current.porch) return PaperBox(modifier, fr, selected, shape, dashed, onClick, content)
+    if (Themes.current.porch) return PaperBox(modifier, fr, selected, shape, dashed, fill, onClick, content)
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     // A small, settled lift: no overshoot into the neighbours.
@@ -345,20 +347,22 @@ private fun PaperBox(
     selected: Boolean,
     shape: RoundedCornerShape,
     dashed: Boolean,
+    fill: Color?,
     onClick: () -> Unit,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val s by animateFloatAsState(if (focused) 1.06f else 1f, tween(150), label = "paper")
+    val edge = if (fill != null) SPOT_INK else INK
     val d = androidx.compose.ui.platform.LocalDensity.current
     Box(
         modifier
             .graphicsLayer { scaleX = s; scaleY = s }
             .paperFocus(focused, shape, PINK, with(d) { 6.u.toPx() }, with(d) { 5.u.toPx() }, with(d) { 10.u.toPx() })
             .clip(shape)
-            .background(PANEL)
-            .border(INK_LINE.u, if (selected && !focused) PINK else INK.copy(alpha = if (dashed) .45f else 1f), shape)
+            .background(fill ?: PANEL)
+            .border(INK_LINE.u, if (selected && !focused) PINK else edge.copy(alpha = if (dashed) .45f else 1f), shape)
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,

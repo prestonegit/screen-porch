@@ -26,9 +26,16 @@ private const val MID_BASE = 955f
 internal val PORCH_INK = Color(0xFF2B2542)
 
 /** One drawn piece: filled, and outlined in ink when [ink]. [tone] darkens (+) or lightens (-) the layer colour. */
-internal class Piece(val path: Path, val layer: Int, val tone: Float, val ink: Boolean, val tree: Boolean = false)
+internal class Piece(val path: Path, val layer: Int, val tone: Float, val ink: Boolean, val tree: Boolean = false) {
+    /** A house's door and windows ride on its last piece, so they're drawn with the house and a neighbour in front hides them. */
+    var doors: List<Pair<Rect, Float>> = emptyList()
+    var panes: List<Pane> = emptyList()
+}
 
-internal class Pane(val r: Rect, val layer: Int, var lit: Boolean, val delay: Float, val trim: Boolean)
+internal class Pane(val r: Rect, val layer: Int, var lit: Boolean, val delay: Float, val trim: Boolean) {
+    /** Fixes this window's bedtime when the lights go out one by one. */
+    val seed = (r.left * 31 + r.top * 7).toInt()
+}
 
 internal class Town(val ridge: Path, val pieces: List<Piece>, val panes: List<Pane>, val doors: List<Pair<Rect, Float>>, val lamps: List<Offset>)
 
@@ -74,6 +81,7 @@ internal fun genTown(): Town {
 
     fun house(kind: Int, x: Float, base: Float, k: Float, layer: Int, tone: Float, ink: Boolean): Float {
         // Returns the house's width. All sizes are at full scale, times k.
+        val panes0 = panes.size; val doors0 = doors.size
         val w: Float; val wall: Float; val pitch: Float; val oh: Float; val side: Boolean
         when (kind) {
             0 -> { w = rnd.f(190f, 230f); wall = rnd.f(110f, 125f); pitch = rnd.f(.78f, .9f); oh = 16f; side = false } // gable cottage
@@ -99,7 +107,7 @@ internal fun genTown(): Town {
         }
         if (kind == 1) { // attached garage with a flat roof
             val gw = 110f * k; val gh = 80f * k
-            val gx = if (rnd.chance(.5f)) x - gw + 2f else x + W - 2f
+            val gx = x + W - 2f // always on the right, inside this house's own width
             pieces += Piece(rect(gx, base - gh, gx + gw, base), layer, tone + .04f, ink)
             pieces += Piece(rect(gx - 6f * k, base - gh - 6f * k, gx + gw + 6f * k, base - gh), layer, roofTone, ink)
             if (layer == 2) doors += Rect(gx + 16f * k, base - 58f * k, gx + gw - 16f * k, base) to .22f
@@ -154,6 +162,8 @@ internal fun genTown(): Town {
                 panes += Pane(Rect(wx, top + H * .3f, wx + ww, top + H * .3f + wh), layer, rnd.chance(.6f), rnd.f(.7f, 2f), layer == 2)
             }
         }
+        pieces.last().doors = doors.subList(doors0, doors.size).toList()
+        pieces.last().panes = panes.subList(panes0, panes.size).toList()
         return W + if (kind == 1) 110f * k else 0f
     }
 
@@ -248,26 +258,23 @@ internal fun DrawScope.drawTown(town: Town, look: SkyLook, iv: Float) {
     drawPath(town.ridge, look.far)
     val glass = lerp(Color(0xFF5E7A93), look.near, .45f * look.night + .2f)
     val trim = lerp(Color(0xFFEDE3D0), look.near, .55f + .3f * look.night)
-    for (layer in 1..2) {
-        town.pieces.forEach { p ->
-            if (p.layer != layer) return@forEach
-            val base = when (p.layer) { 0 -> look.far; 1 -> look.mid; else -> if (p.tree) lerp(look.near, look.lawn, .35f) else look.near }
-            drawPath(p.path, shade(base, p.tone))
-            if (p.ink) drawPath(p.path, inkColor, style = line)
-        }
-        if (layer == 2) town.doors.forEach { (r, t) ->
+    town.pieces.forEach { p ->
+        val base = when (p.layer) { 0 -> look.far; 1 -> look.mid; else -> if (p.tree) lerp(look.near, look.lawn, .35f) else look.near }
+        drawPath(p.path, shade(base, p.tone))
+        if (p.ink) drawPath(p.path, inkColor, style = line)
+        p.doors.forEach { (r, t) ->
             drawRect(shade(look.near, t), r.topLeft, r.size)
             drawRect(inkColor, r.topLeft, r.size, style = line)
         }
-        drawPanes(town, layer, look, iv, glass, trim)
+        drawPanes(p.panes, look, iv, glass, trim)
     }
     drawLawn(look)
 }
 
-/** Windows of one layer: glass, the warm light if someone's home, then frame, cross bars and sill. */
-private fun DrawScope.drawPanes(town: Town, layer: Int, look: SkyLook, iv: Float, glass: Color, trim: Color) {
-    town.panes.forEachIndexed { i, w ->
-        if (w.layer != layer) return@forEachIndexed
+/** A house's windows: glass, the warm light if someone's home, then frame, cross bars and sill. */
+private fun DrawScope.drawPanes(list: List<Pane>, look: SkyLook, iv: Float, glass: Color, trim: Color) {
+    list.forEach { w ->
+        val i = w.seed
         val r = w.r
         drawRect(glass, r.topLeft, r.size)
         if (w.lit) {

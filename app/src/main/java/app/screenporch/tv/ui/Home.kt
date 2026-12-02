@@ -111,8 +111,16 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
         Scrim()
         Column(Modifier.fillMaxWidth().padding(top = 110.u), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.u)) {
-                Avatar(p, 96.u)
-                Headline(if (extending) "More time for ${p.name}?" else "Ask a grown-up to start", Themes.current.grownUp, 76)
+                // On the porch a round avatar beside the title read as a second moon, so the name says who it's for.
+                if (!Themes.current.porch) Avatar(p, 96.u)
+                Headline(
+                    when {
+                        extending -> "More time for ${p.name}?"
+                        Themes.current.porch -> "${p.name} needs a grown-up to start"
+                        else -> "Ask a grown-up to start"
+                    },
+                    Themes.current.grownUp, 76,
+                )
             }
             Spacer(Modifier.height(56.u))
             if (!askPin) {
@@ -216,8 +224,11 @@ fun HomeScreen(
         if (useFolders) {
             val first = remember { FocusRequester() }
             RequestInitialFocus(first, folders.size)
-            Row(Modifier.align(Alignment.TopCenter).padding(top = 300.u), horizontalArrangement = Arrangement.spacedBy(64.u)) {
-                folders.forEachIndexed { i, f -> FolderSign(f, if (i == 0) first else null) { onFolder(f) } }
+            // Up to six folders fit across: tiles shrink a little when there are more than four.
+            val gap = if (folders.size > 4) 44 else 64
+            val k = ((1728f - (folders.size - 1) * gap) / (folders.size * 280f)).coerceAtMost(1f)
+            Row(Modifier.align(Alignment.TopCenter).padding(top = 300.u), horizontalArrangement = Arrangement.spacedBy(gap.u)) {
+                folders.forEachIndexed { i, f -> FolderSign(f, if (i == 0) first else null, k) { onFolder(f) } }
             }
         } else {
             AppGrid(mine, repo, Modifier.padding(top = 200.u, bottom = 200.u))
@@ -251,26 +262,57 @@ private fun TopIcon(g: Glyph, onClick: () -> Unit) {
 }
 
 /** On the porch: a paper card with a pastel spot and the folder drawn in ink. Told apart by drawing and name, not loud colour. */
+/** Debug builds: which folder tile to show while we choose ("card", "paint" or "sign"). */
+object FolderTiles { var style by mutableStateOf("card") }
+
 @Composable
-private fun PaperFolder(f: Folder, fr: FocusRequester?, onClick: () -> Unit) {
+private fun PaperFolder(f: Folder, fr: FocusRequester?, k: Float, onClick: () -> Unit) {
     val sky = LocalSky.current
-    val baked = rememberBaked(Glyphs.folder(f.key), 110.u, INK, sky.look.daylit, onSpot = true)
-    // The name sits inside the card, so it reads against any sky.
-    FocusBox(INK, Modifier.size(280.u, 320.u), fr = fr, shape = RoundedCornerShape(36.u), onClick = onClick) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(160.u).clip(CircleShape).background(Color(f.neon)), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(110.u).neon(baked) { 1f })
+    val spot = Color(f.neon)
+    when (FolderTiles.style) {
+        "paint" -> { // one shape: the card is the pastel, drawing and name in ink
+            val big = rememberBaked(Glyphs.folder(f.key), (130 * k).u, INK, sky.look.daylit, onSpot = true)
+            FocusBox(INK, Modifier.size((280 * k).u, (320 * k).u), fr = fr, shape = RoundedCornerShape((36 * k).u), fill = spot, onClick = onClick) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size((130 * k).u).neon(big) { 1f })
+                    Spacer(Modifier.height((34 * k).u))
+                    Words(f.label, (42 * k).toInt(), SPOT_INK, neonFace = true)
+                }
             }
-            Spacer(Modifier.height(22.u))
-            NeonText(f.label, INK, 42.us, Modifier.wrapContentWidth(unbounded = true))
+            return
+        }
+        "sign" -> { // no card: a painted disc, its name on a paper tag below
+            val big = rememberBaked(Glyphs.folder(f.key), (130 * k).u, INK, sky.look.daylit, onSpot = true)
+            Column(Modifier.width((280 * k).u), horizontalAlignment = Alignment.CenterHorizontally) {
+                FocusBox(INK, Modifier.size((230 * k).u), fr = fr, shape = RoundedCornerShape(50), fill = spot, onClick = onClick) {
+                    Box(Modifier.size((130 * k).u).neon(big) { 1f })
+                }
+                Spacer(Modifier.height((26 * k).u))
+                Box(
+                    Modifier.clip(RoundedCornerShape((14 * k).u)).background(PANEL).border((3 * k).u, INK, RoundedCornerShape((14 * k).u))
+                        .padding(horizontal = (26 * k).u, vertical = (8 * k).u)
+                ) { Words(f.label, (36 * k).toInt(), INK, neonFace = true) }
+            }
+            return
+        }
+    }
+    val baked = rememberBaked(Glyphs.folder(f.key), (110 * k).u, INK, sky.look.daylit, onSpot = true)
+    // The name sits inside the card, so it reads against any sky.
+    FocusBox(INK, Modifier.size((280 * k).u, (320 * k).u), fr = fr, shape = RoundedCornerShape((36 * k).u), onClick = onClick) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size((160 * k).u).clip(CircleShape).background(Color(f.neon)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size((110 * k).u).neon(baked) { 1f })
+            }
+            Spacer(Modifier.height((22 * k).u))
+            NeonText(f.label, INK, (42 * k).us, Modifier.wrapContentWidth(unbounded = true))
         }
     }
 }
 
 /** A folder as a neon sign; its name lights when you land on it. */
 @Composable
-private fun FolderSign(f: Folder, fr: FocusRequester?, onClick: () -> Unit) {
-    if (Themes.current.porch) return PaperFolder(f, fr, onClick)
+private fun FolderSign(f: Folder, fr: FocusRequester?, k: Float = 1f, onClick: () -> Unit) {
+    if (Themes.current.porch) return PaperFolder(f, fr, k, onClick)
     val sky = LocalSky.current
     val color = Color(f.neon)
     val baked = rememberBaked(Glyphs.folder(f.key), 180.u, color, sky.look.daylit)
