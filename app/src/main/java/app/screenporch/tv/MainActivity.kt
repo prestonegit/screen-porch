@@ -295,7 +295,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
             intent.getStringExtra("sp_layout")?.let { family.chooseLayout(it) }
-            intent.getStringExtra("sp_tile")?.let { app.screenporch.tv.ui.FolderTiles.style = it }
             if (intent.getBooleanExtra("sp_all_folders", false)) family.showAllFolders()
             intent.getStringExtra("sp_move")?.split(",")?.forEach { m -> m.split(":").takeIf { it.size == 2 }?.let { (pkg, f) -> family.move(pkg, f) } }
             intent.getStringExtra("sp_look")?.let { k -> app.screenporch.tv.ui.Themes.all.firstOrNull { it.key == k }?.let { app.screenporch.tv.ui.Themes.choose(this, it) } }

@@ -261,50 +261,15 @@ private fun TopIcon(g: Glyph, onClick: () -> Unit) {
     )
 }
 
-/** On the porch: a paper card with a pastel spot and the folder drawn in ink. Told apart by drawing and name, not loud colour. */
-/** Debug builds: which folder tile to show while we choose ("card", "paint" or "sign"). */
-object FolderTiles { var style by mutableStateOf("card") }
-
+/** On the porch: the card is the pastel, the folder drawn and named in ink. One shape, told apart by drawing and name. */
 @Composable
 private fun PaperFolder(f: Folder, fr: FocusRequester?, k: Float, onClick: () -> Unit) {
-    val sky = LocalSky.current
-    val spot = Color(f.neon)
-    when (FolderTiles.style) {
-        "paint" -> { // one shape: the card is the pastel, drawing and name in ink
-            val big = rememberBaked(Glyphs.folder(f.key), (130 * k).u, INK, sky.look.daylit, onSpot = true)
-            FocusBox(INK, Modifier.size((280 * k).u, (320 * k).u), fr = fr, shape = RoundedCornerShape((36 * k).u), fill = spot, onClick = onClick) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size((130 * k).u).neon(big) { 1f })
-                    Spacer(Modifier.height((34 * k).u))
-                    Words(f.label, (42 * k).toInt(), SPOT_INK, neonFace = true)
-                }
-            }
-            return
-        }
-        "sign" -> { // no card: a painted disc, its name on a paper tag below
-            val big = rememberBaked(Glyphs.folder(f.key), (130 * k).u, INK, sky.look.daylit, onSpot = true)
-            Column(Modifier.width((280 * k).u), horizontalAlignment = Alignment.CenterHorizontally) {
-                FocusBox(INK, Modifier.size((230 * k).u), fr = fr, shape = RoundedCornerShape(50), fill = spot, onClick = onClick) {
-                    Box(Modifier.size((130 * k).u).neon(big) { 1f })
-                }
-                Spacer(Modifier.height((26 * k).u))
-                Box(
-                    Modifier.clip(RoundedCornerShape((14 * k).u)).background(PANEL).border((3 * k).u, INK, RoundedCornerShape((14 * k).u))
-                        .padding(horizontal = (26 * k).u, vertical = (8 * k).u)
-                ) { Words(f.label, (36 * k).toInt(), INK, neonFace = true) }
-            }
-            return
-        }
-    }
-    val baked = rememberBaked(Glyphs.folder(f.key), (110 * k).u, INK, sky.look.daylit, onSpot = true)
-    // The name sits inside the card, so it reads against any sky.
-    FocusBox(INK, Modifier.size((280 * k).u, (320 * k).u), fr = fr, shape = RoundedCornerShape((36 * k).u), onClick = onClick) {
+    val big = rememberBaked(Glyphs.folder(f.key), (130 * k).u, INK, LocalSky.current.look.daylit, onSpot = true)
+    FocusBox(INK, Modifier.size((280 * k).u, (320 * k).u), fr = fr, shape = RoundedCornerShape((36 * k).u), fill = Color(f.neon), onClick = onClick) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size((160 * k).u).clip(CircleShape).background(Color(f.neon)), contentAlignment = Alignment.Center) {
-                Box(Modifier.size((110 * k).u).neon(baked) { 1f })
-            }
-            Spacer(Modifier.height((22 * k).u))
-            NeonText(f.label, INK, (42 * k).us, Modifier.wrapContentWidth(unbounded = true))
+            Box(Modifier.size((130 * k).u).neon(big) { 1f })
+            Spacer(Modifier.height((34 * k).u))
+            Words(f.label, (42 * k).toInt(), SPOT_INK, neonFace = true)
         }
     }
 }

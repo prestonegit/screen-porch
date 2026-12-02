@@ -6,11 +6,11 @@ import androidx.compose.runtime.setValue
 
 /** The folders a home screen can show. Apps start in one by their own Android category. */
 enum class Folder(val key: String, val label: String, private val tube: Long, private val paint: Long) {
-    WATCH("watch", "Watch", 0xFF3FF0D0, 0xFFA9D5A9),
-    LISTEN("listen", "Listen", 0xFF8B7BFF, 0xFFF2B8C9),
-    GAMES("games", "Play", 0xFFFFD23D, 0xFFF7D99B),
-    SOCIAL("social", "Chat", 0xFFFF8AD6, 0xFFD9C4E8),
-    NEWS("news", "Read", 0xFF7FC8FF, 0xFFE8D3B4),
+    WATCH("watch", "Video", 0xFF3FF0D0, 0xFFA9D5A9),
+    LISTEN("listen", "Audio", 0xFF8B7BFF, 0xFFF2B8C9),
+    GAMES("games", "Games", 0xFFFFD23D, 0xFFF7D99B),
+    SOCIAL("social", "Social", 0xFFFF8AD6, 0xFFD9C4E8),
+    NEWS("news", "News", 0xFF7FC8FF, 0xFFE8D3B4),
     TOOLS("tools", "Tools", 0xFFFF9A6B, 0xFFB7C9E2);
 
     /** Its colour in the current theme: neon tube in City lights, a soft pastel spot on the porch. */
