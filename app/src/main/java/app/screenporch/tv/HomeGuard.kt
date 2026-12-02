@@ -30,6 +30,7 @@ import app.screenporch.tv.data.verdict
 class HomeGuard : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var current: String? = null
+    private var currentClass: String? = null
     private var launchable: Set<String> = emptySet()
     private var launchableAt = 0L
 
@@ -98,6 +99,9 @@ class HomeGuard : AccessibilityService() {
         if (!isApp(pkg)) return // system overlays, keyboards, screensavers: not ours to judge
         if (!isForegroundChange(pkg, event.className?.toString(), packageName, MainActivity::class.java.name)) return
         current = pkg
+        currentClass = event.className?.toString()
+        // A Settings pass lasts only while the grown-up stays in Settings.
+        if (pkg !in GUARDED_SYSTEM) SettingsPass.end()
         check()
     }
 
@@ -107,7 +111,15 @@ class HomeGuard : AccessibilityService() {
         val family = Family.get(this)
         if (!family.setupDone) return
         val session = SessionStore.get(this)
-        when (verdict(family.setupDone, family.people.any { it.restricted }, family.person(session.active), session.expired(), pkg)) {
+        val v = verdict(family.setupDone, family.people.any { it.restricted }, family.person(session.active), session.expired(), pkg)
+        if (pkg in GUARDED_SYSTEM && v != Verdict.ALLOW) {
+            // Settings isn't on anyone's list, but grown-ups need it (Wi-Fi drops, and so on): ask for a grown-up PIN.
+            // With no grown-up PIN in the household there's nothing to ask for, so it stays open.
+            if (SettingsPass.valid() || !family.grownUpPinExists) return
+            bringSettings(pkg, currentClass)
+            return
+        }
+        when (v) {
             Verdict.ALLOW -> Unit
             Verdict.ASK_WHO -> bring(null)
             Verdict.TIME_UP -> bring(REASON_TIME_UP)
@@ -122,6 +134,16 @@ class HomeGuard : AccessibilityService() {
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 .apply { if (reason != null) putExtra(EXTRA_REASON, reason) }
+        )
+    }
+
+    private fun bringSettings(pkg: String, cls: String?) {
+        badge?.hide()
+        current = packageName
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                .putExtra(EXTRA_REASON, REASON_SETTINGS).putExtra(EXTRA_PKG, pkg).putExtra(EXTRA_CLASS, cls)
         )
     }
 
@@ -142,6 +164,9 @@ class HomeGuard : AccessibilityService() {
         const val EXTRA_REASON = "reason"
         const val REASON_TIME_UP = "time_up"
         const val REASON_BLOCKED = "blocked"
+        const val REASON_SETTINGS = "settings"
+        const val EXTRA_PKG = "pkg"
+        const val EXTRA_CLASS = "cls"
         /**
          * Android's settings and installer often have no app icon, so they'd slip past the "is this an
          * app?" check. From there a kid could switch Screen Porch off or clear it, so they're judged like
@@ -158,4 +183,16 @@ class HomeGuard : AccessibilityService() {
             "com.google.android.tvlauncher.MainActivity",
         )
     }
+}
+
+/**
+ * A grown-up typed their PIN to open Settings. It holds while they stay in Settings, for at most
+ * ten minutes, then the next visit asks again. Leaving Settings ends it.
+ */
+object SettingsPass {
+    private const val MAX_MS = 10 * 60_000L
+    @Volatile private var until = 0L
+    fun grant() { until = SystemClock.elapsedRealtime() + MAX_MS }
+    fun valid() = SystemClock.elapsedRealtime() < until
+    fun end() { until = 0L }
 }

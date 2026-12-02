@@ -18,6 +18,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
+import app.screenporch.tv.ui.u
+import app.screenporch.tv.ui.Themes
+import app.screenporch.tv.ui.Headline
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -106,6 +113,8 @@ sealed interface Screen {
     data class NewPin(val id: String, val back: Screen) : Screen
     /** The household's recovery code, shown once, then on to [next]. */
     data class ShowCode(val code: String, val next: Screen) : Screen
+    /** Someone opened Android Settings while a kid is watching (or nobody's picked): a grown-up PIN lets them in. */
+    data class SettingsPin(val pkg: String, val cls: String?, val back: Screen) : Screen
 }
 
 private val Screen.isSetup get() = this is Screen.Welcome || this is Screen.People || this is Screen.EditPerson ||
@@ -211,6 +220,15 @@ class MainActivity : ComponentActivity() {
             screen = withCode(gate(Screen.Home(id), null))
         }
         fun leaveSettings() { screen = entry() }
+        /** A grown-up PIN opened Settings: back to the screen they were heading for if it can be opened directly, else Settings' front page. The kid's session carries on. */
+        fun openSettings(s: Screen.SettingsPin) {
+            SettingsPass.grant()
+            screen = s.back
+            val direct = s.cls?.let { Intent().setClassName(s.pkg, it).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            if (direct == null || runCatching { startActivity(direct) }.isFailure) {
+                runCatching { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }
         fun withCode(next: Screen) = this@MainActivity.withCode(next)
         /** Whose PIN the recovery code resets: the grown-up who forgot it, else the first grown-up. */
         fun recoverFor(id: String?) = id?.takeIf { family.person(it)?.allApps == true } ?: firstGrownUp()?.id
@@ -246,6 +264,10 @@ class MainActivity : ComponentActivity() {
     private fun readIntent(intent: Intent?) {
         when (intent?.getStringExtra(HomeGuard.EXTRA_REASON)) {
             HomeGuard.REASON_TIME_UP -> session.active?.let { screen = Screen.TimeUp(it) }
+            HomeGuard.REASON_SETTINGS -> {
+                val back = screen.takeIf { it !is Screen.SettingsPin } ?: entry()
+                screen = Screen.SettingsPin(intent.getStringExtra(HomeGuard.EXTRA_PKG) ?: "", intent.getStringExtra(HomeGuard.EXTRA_CLASS), back)
+            }
             HomeGuard.REASON_BLOCKED -> {
                 val p = family.person(session.active)
                 if (p != null) { screen = Screen.Home(p.id); note = "That app isn't on ${p.name}'s list" }
@@ -425,6 +447,16 @@ private fun PorchApp(
                         }
                     }
                     is Screen.ShowCode -> RecoveryCodeScreen(s.code) { go(s.next) }
+                    is Screen.SettingsPin -> Box(Modifier.fillMaxSize()) {
+                        Scrim()
+                        Column(Modifier.align(Alignment.TopCenter).padding(top = 110.u), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Headline("Settings needs a grown-up", Themes.current.grownUp, 72)
+                            Spacer(Modifier.height(30.u))
+                            CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
+                                PinPad("Enter a grown-up PIN", Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { act.openSettings(s) }, { go(s.back) }, titleSize = 48)
+                            }
+                        }
+                    }
                     is Screen.Home -> person(s.id)?.let { p ->
                         val left = if (p.restricted && session.endsAt > 0) ((session.endsAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) else null
                         HomeScreen(
