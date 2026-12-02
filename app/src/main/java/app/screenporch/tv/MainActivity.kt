@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
@@ -34,6 +35,7 @@ import app.screenporch.tv.data.AppRepo
 import app.screenporch.tv.data.Family
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
+import app.screenporch.tv.data.Plan
 import app.screenporch.tv.data.ScreenTime
 import app.screenporch.tv.data.SessionStore
 import app.screenporch.tv.data.TvApp
@@ -57,6 +59,7 @@ import app.screenporch.tv.ui.FoldersStep
 import app.screenporch.tv.ui.HomeScreen
 import app.screenporch.tv.ui.LayoutStep
 import app.screenporch.tv.ui.LocalU
+import app.screenporch.tv.ui.KeepHousehold
 import app.screenporch.tv.ui.PeopleStep
 import app.screenporch.tv.ui.PersonAppsStep
 import app.screenporch.tv.ui.PickPerson
@@ -87,6 +90,8 @@ sealed interface Screen {
     data class Home(val id: String) : Screen
     data class FolderOpen(val id: String, val folder: Folder) : Screen
     data class TimeUp(val id: String) : Screen
+    /** Free days over: get the Household Key or keep one profile, then carry on to [next]. */
+    data class Keep(val next: Screen, val keepId: String?) : Screen
 }
 
 private val Screen.isSetup get() = this is Screen.Welcome || this is Screen.People || this is Screen.EditPerson ||
@@ -95,6 +100,7 @@ private val Screen.isSetup get() = this is Screen.Welcome || this is Screen.Peop
 class MainActivity : ComponentActivity() {
     private lateinit var family: Family
     private lateinit var session: SessionStore
+    private lateinit var plan: Plan
     private var screen by mutableStateOf<Screen>(Screen.Pick)
     private var note by mutableStateOf<String?>(null)
     private var resumeTick by mutableIntStateOf(0)
@@ -134,6 +140,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         family = Family.get(this)
         session = SessionStore.get(this)
+        plan = Plan.get(this)
         screen = entry()
         readIntent(intent)
         ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -148,6 +155,7 @@ class MainActivity : ComponentActivity() {
                 go = { screen = it },
                 act = Actions(),
                 family = family,
+                plan = plan,
                 session = session,
                 repo = repo,
                 screenTime = screenTime,
@@ -161,13 +169,42 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Once the free days are over, a household stops at the Household Key screen on the way to [next]. */
+    private fun gate(next: Screen, keepId: String?): Screen =
+        if (plan.mustUnlock(family.people.size)) Screen.Keep(next, keepId ?: firstGrownUp()?.id ?: family.people.firstOrNull()?.id) else next
+
+    /** Who stays if the household goes down to one profile: a grown-up with a PIN, else any every-app person. */
+    private fun firstGrownUp() = family.people.firstOrNull { it.allApps && family.hasPin(it.id) } ?: family.people.firstOrNull { it.allApps }
+
     /** What screens can ask the activity to do. */
     inner class Actions {
-        fun pick(p: Person) { screen = this@MainActivity.pick(p) }
-        fun unlocked(id: String) { session.start(id, null); screen = Screen.Home(id) }
+        // The key screen comes up right after a grown-up's PIN. A household with no grown-up PIN sees it on "who's watching?".
+        fun pick(p: Person) {
+            val next = this@MainActivity.pick(p)
+            screen = if (family.grownUpPinExists) next else gate(next, p.id.takeIf { p.allApps })
+        }
+        fun unlocked(id: String) {
+            session.start(id, null)
+            screen = gate(Screen.Home(id), id.takeIf { family.person(id)?.allApps == true })
+        }
         fun started(id: String, minutes: Int, extending: Boolean) {
             if (extending && session.active == id) session.extend(minutes) else session.start(id, minutes)
+            screen = gate(Screen.Home(id), null)
+        }
+        fun keepOnly(id: String) {
+            family.keepOnly(id)
+            session.end(); session.start(id, null)
             screen = Screen.Home(id)
+        }
+        fun getKey() {
+            val play = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${Plan.KEY_PACKAGE}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { startActivity(play) }.onFailure {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${Plan.KEY_PACKAGE}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }
+        /** Adding a second profile after the free days needs the key; this asks for it first. */
+        fun addPerson(add: () -> Unit) {
+            if (plan.mayAddPerson(family.people.size)) add() else screen = Screen.Keep(Screen.People, null)
         }
         fun switchPerson() { session.end(); screen = Screen.Pick }
         fun finishSetup() { family.finishSetup(); screen = entry() }
@@ -206,6 +243,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             intent.getStringExtra("sp_layout")?.let { family.chooseLayout(it) }
+            if (intent.hasExtra("sp_trial")) plan.debugTrial(intent.getFloatExtra("sp_trial", 0f))
+            if (intent.getBooleanExtra("sp_trial_off", false)) plan.debugTrial(null)
             if (intent.hasExtra("sp_endin")) session.endIn(intent.getIntExtra("sp_endin", 60) * 1000L)
             when (intent.getStringExtra("sp_week")) {
                 "demo" -> DemoWeeks.on = true
@@ -214,7 +253,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() { super.onStart(); resumeTick++ }
+    override fun onStart() { super.onStart(); plan.refresh(); resumeTick++ }
     override fun onResume() { super.onResume(); lastInput = SystemClock.elapsedRealtime(); resumed = true }
     override fun onPause() { resumed = false; super.onPause() }
     override fun onStop() { super.onStop(); note = null }
@@ -242,6 +281,7 @@ private fun PorchApp(
     go: (Screen) -> Unit,
     act: MainActivity.Actions,
     family: Family,
+    plan: Plan,
     session: SessionStore,
     repo: AppRepo,
     screenTime: ScreenTime,
@@ -310,7 +350,7 @@ private fun PorchApp(
                     Screen.People -> PeopleStep(
                         family,
                         onEdit = { go(Screen.EditPerson(it, isNew = false)) },
-                        onAdd = { go(Screen.EditPerson(family.newPerson(), isNew = true)) },
+                        onAdd = { act.addPerson { go(Screen.EditPerson(family.newPerson(), isNew = true)) } },
                         onNext = { go(Screen.SetPin(0)) },
                         onTvSettings = if (family.setupDone) ({ repo.openSettings(Settings.ACTION_SETTINGS) }) else null,
                     )
@@ -346,6 +386,18 @@ private fun PorchApp(
                         )
                     }
                     is Screen.FolderOpen -> person(s.id)?.let { p -> FolderScreen(family, p, s.folder, apps, repo) { go(Screen.Home(p.id)) } }
+                    is Screen.Keep -> {
+                        // Back from Google Play with the key: carry straight on.
+                        LaunchedEffect(plan.hasKey) { if (plan.hasKey) go(s.next) }
+                        val household = family.people.size > 1
+                        KeepHousehold(
+                            keepName = family.person(s.keepId)?.name,
+                            household = household,
+                            onGetKey = { act.getKey() },
+                            onKeepOnly = { s.keepId?.let { act.keepOnly(it) } },
+                            onNotNow = if (household) null else ({ go(s.next) }),
+                        )
+                    }
                     is Screen.TimeUp -> person(s.id)?.let { p ->
                         TimeUpScreen(p, windDown.value, if (BuildConfig.DEBUG && DemoWeeks.on) null else week, apps, onAddTime = { go(Screen.Start(p.id, extending = true)) }, onDone = { act.switchPerson() })
                     }

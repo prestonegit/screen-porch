@@ -18,6 +18,8 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- the Screen Porch Household Key, which unlocks household features -->
+        <package android:name="app.screenporch.tv.key" />
         <!-- to leave other home screens out of the app list -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

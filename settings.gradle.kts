@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "ScreenPorch"
-include(":app")
+include(":app", ":key")

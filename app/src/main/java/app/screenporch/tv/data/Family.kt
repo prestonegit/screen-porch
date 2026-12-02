@@ -72,6 +72,14 @@ class Family private constructor(ctx: Context) {
         savePeople()
     }
 
+    /** Down to one profile (the free plan): everyone else goes, with their PINs; [id] can open every app. */
+    fun keepOnly(id: String) {
+        val p = person(id) ?: return
+        people.filter { it.id != id }.forEach { pins.clear(it.id) }
+        people = listOf(p.copy(allApps = true, needsGrownUp = false))
+        savePeople()
+    }
+
     fun hasPin(id: String) = pins.isSet(id)
     fun setPin(id: String, pin: String) = pins.set(id, pin)
     fun clearPin(id: String) = pins.clear(id)
