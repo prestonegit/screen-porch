@@ -133,7 +133,7 @@ class HomeGuard : AccessibilityService() {
             launchable = AppRepo(this).launchable()
             launchableAt = now
         }
-        return pkg in launchable || pkg == packageName
+        return pkg in launchable || pkg in GUARDED_SYSTEM || pkg == packageName
     }
 
     override fun onInterrupt() = Unit
@@ -142,6 +142,15 @@ class HomeGuard : AccessibilityService() {
         const val EXTRA_REASON = "reason"
         const val REASON_TIME_UP = "time_up"
         const val REASON_BLOCKED = "blocked"
+        /**
+         * Android's settings and installer often have no app icon, so they'd slip past the "is this an
+         * app?" check. From there a kid could switch Screen Porch off or clear it, so they're judged like
+         * any other app: fine for every-app people, not on a kid's list.
+         */
+        val GUARDED_SYSTEM = setOf(
+            "com.android.tv.settings", "com.google.android.tv.settings", "com.android.settings",
+            "com.android.packageinstaller", "com.google.android.packageinstaller",
+        )
         val STOCK_HOMES = setOf("com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher")
         /** Only the stock home screens themselves, never their boot/sleep/setup flows. */
         val HOME_ACTIVITIES = setOf(

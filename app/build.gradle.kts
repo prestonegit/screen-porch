@@ -6,7 +6,7 @@ plugins {
 }
 
 // Optional: put screenporch.lat / screenporch.lon in local.properties (gitignored) so the
-// sky follows your real sunrise/sunset. Defaults are the NYC metro area.
+// sky follows your exact sunrise/sunset. Otherwise longitude is estimated from the TV's timezone.
 val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
@@ -21,8 +21,8 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "0.9.0-beta"
-        buildConfigField("double", "SKY_LAT", localProps.getProperty("screenporch.lat", "40.7"))
-        buildConfigField("double", "SKY_LON", localProps.getProperty("screenporch.lon", "-74.0"))
+        buildConfigField("double", "SKY_LAT", localProps.getProperty("screenporch.lat", "Double.NaN"))
+        buildConfigField("double", "SKY_LON", localProps.getProperty("screenporch.lon", "Double.NaN"))
     }
 
     buildFeatures {

@@ -1,5 +1,6 @@
 package app.screenporch.tv.ui
 
+import android.os.SystemClock
 import android.view.KeyEvent as AndroidKey
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -40,7 +42,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.screenporch.tv.data.Family
 import app.screenporch.tv.sky.LocalSky
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -49,13 +53,17 @@ import kotlin.math.sin
 
 /** Check an existing PIN, or make a new one (typed twice). */
 sealed interface PinMode {
-    class Enter(val check: (String) -> Boolean) : PinMode
+    /** [lock] names the wrong-guess counter: every grown-up PIN screen shares one, so hopping between them doesn't help. */
+    class Enter(val lock: String = "pin", val check: (String) -> Boolean) : PinMode
     class Create(val onSet: (String) -> Unit) : PinMode
 }
 
 private enum class Stage { Enter, Create, Confirm }
 
 private const val PIN_LEN = 4
+
+/** Where "Forgot PIN?" goes from the PIN screen now showing, or null to leave it out. */
+val LocalForgotPin = staticCompositionLocalOf<(() -> Unit)?> { null }
 private const val MAX_TRIES = 5
 private const val LOCKOUT_MS = 30_000L
 private const val DEL = "⌫"
@@ -75,27 +83,30 @@ private val PAD = listOf(
  * Down from the last row leaves the pad, so buttons placed below it can be reached.
  */
 @Composable
-fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, onCancel: () -> Unit, titleSize: Int = 84, takeFocus: Boolean = true) {
+fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, onCancel: () -> Unit, titleSize: Int = 84, takeFocus: Boolean = true, length: Int = PIN_LEN) {
+    val family = Family.get(LocalContext.current)
+    val lock = (mode as? PinMode.Enter)?.lock
+    val forgot = if (mode is PinMode.Enter) LocalForgotPin.current else null
     val scope = rememberCoroutineScope()
     var stage by remember { mutableStateOf(if (mode is PinMode.Enter) Stage.Enter else Stage.Create) }
     var firstPin by remember { mutableStateOf("") }
     var entered by remember { mutableStateOf("") }
     var row by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var fails by remember { mutableIntStateOf(0) }
-    var lockedUntil by remember { mutableLongStateOf(0L) }
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var mismatch by remember { mutableStateOf(false) }
+    var lockedUntil by remember { mutableLongStateOf(lock?.let { family.lockedUntil(it) } ?: 0L) }
+    var nowMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     val wrong = remember { Animatable(0f) }
     val pulse = remember { Animatable(1f) }
     val padFr = remember { FocusRequester() }
     if (takeFocus) RequestInitialFocus(padFr)
 
     LaunchedEffect(lockedUntil) {
-        while (System.currentTimeMillis() < lockedUntil) {
-            nowMs = System.currentTimeMillis()
+        while (SystemClock.elapsedRealtime() < lockedUntil) {
+            nowMs = SystemClock.elapsedRealtime()
             delay(250)
         }
-        nowMs = System.currentTimeMillis()
+        nowMs = SystemClock.elapsedRealtime()
     }
     val locked = nowMs < lockedUntil
 
@@ -112,18 +123,19 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
             delay(160)
             when (stage) {
                 Stage.Enter -> if ((mode as PinMode.Enter).check(pin)) {
+                    family.passed(mode.lock)
                     onSuccess()
                 } else {
-                    fails++
-                    if (fails >= MAX_TRIES) { fails = 0; lockedUntil = System.currentTimeMillis() + LOCKOUT_MS }
+                    val until = family.fail(mode.lock, MAX_TRIES, LOCKOUT_MS)
+                    if (until > 0) lockedUntil = until
                     miss()
                 }
-                Stage.Create -> { firstPin = pin; entered = ""; stage = Stage.Confirm }
+                Stage.Create -> { firstPin = pin; entered = ""; mismatch = false; stage = Stage.Confirm }
                 Stage.Confirm -> if (pin == firstPin) {
                     (mode as PinMode.Create).onSet(pin)
                     onSuccess()
                 } else {
-                    miss(); firstPin = ""; stage = Stage.Create
+                    miss(); firstPin = ""; mismatch = true; stage = Stage.Create
                 }
             }
             busy = false
@@ -139,7 +151,7 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
         when (key) {
             "" -> Unit
             DEL -> entered = entered.dropLast(1)
-            else -> { entered += key; if (entered.length == PIN_LEN) submit(entered) }
+            else -> { entered += key; if (entered.length == length) submit(entered) }
         }
     }
 
@@ -152,7 +164,11 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
 
     val sky = LocalSky.current
     val delBaked = rememberBaked(Glyphs.backspace, 56.u, color, sky.look.daylit)
-    val shown = if (stage == Stage.Confirm) "Once more" else title
+    val shown = when {
+        stage == Stage.Confirm -> "Once more"
+        mismatch -> "Those didn't match. Try again."
+        else -> title
+    }
     val w = wrong.value
     val shakeX = if (w > 0f) sin(w * PI.toFloat() * 6f) * (1f - w) * 26f else 0f
 
@@ -160,7 +176,7 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
         NeonText(shown, color, titleSize.us, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
         Spacer(Modifier.height(24.u))
         Row(Modifier.graphicsLayer { translationX = shakeX * density }, horizontalArrangement = Arrangement.spacedBy(46.u)) {
-            repeat(PIN_LEN) { i -> Dot(on = i < entered.length, color = color) }
+            repeat(length) { i -> Dot(on = i < entered.length, color = color) }
         }
         Spacer(Modifier.height(26.u))
         Column(
@@ -208,6 +224,10 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
         if (locked) {
             Spacer(Modifier.height(18.u))
             NeonText("${((lockedUntil - nowMs) / 1000) + 1}s", color, 40.us, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
+        }
+        if (forgot != null) {
+            Spacer(Modifier.height(28.u))
+            Pill("Forgot PIN?", color = QUIET, strong = false, onClick = forgot)
         }
     }
 }

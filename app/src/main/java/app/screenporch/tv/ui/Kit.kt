@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -266,6 +267,7 @@ fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: 
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     var editing by remember { mutableStateOf(startEditing || onDone != null) }
+    LaunchedEffect(focused) { if (!focused && onDone == null) editing = false }
     val min = if (allowNoLimit) 0 else 15
     fun step(d: Int) = (minutes + d * 15).coerceIn(min, 480)
     val live = focused && editing

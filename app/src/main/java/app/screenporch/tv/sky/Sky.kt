@@ -133,7 +133,9 @@ object Skies {
 object SkyClock {
     fun look(now: ZonedDateTime, lat: Double, lon: Double): SkyLook {
         val date = now.toLocalDate()
-        val sun = Sun.times(date, lat, lon)
+        val useLat = if (lat.isNaN()) 40.0 else lat
+        val useLon = if (lon.isNaN()) now.offset.totalSeconds / 240.0 else lon
+        val sun = Sun.times(date, useLat, useLon)
         val rise = (sun.rise ?: date.atTime(7, 0).atZone(now.zone).toInstant()).epochSecond
         val set = (sun.set ?: date.atTime(17, 0).atZone(now.zone).toInstant()).epochSecond
         val h = 3600L

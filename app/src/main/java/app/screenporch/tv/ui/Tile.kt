@@ -69,13 +69,17 @@ fun SceneTile(
         label = "lift",
     )
     var center by remember { mutableStateOf(Offset.Unspecified) }
-    val bobT by rememberInfiniteTransition(label = "bob").animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
-        label = "bobT",
-    )
+    val bobState = if (bob && !look.reducedMotion) {
+        rememberInfiniteTransition(label = "bob").animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
+            label = "bobT",
+        )
+    } else null
     val shadowPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
     val glowPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    var lastShadowRadius = remember { -1f }
+    var lastGlowRadius = remember { -1f }
     val shape = RoundedCornerShape(corner)
 
     Box(
@@ -86,8 +90,8 @@ fun SceneTile(
                 val s = 1f + liftScale * lift
                 scaleX = s
                 scaleY = s
-                if (bob && !look.reducedMotion) {
-                    translationY = -5.dp.toPx() * lift * sin(bobT * 2f * PI.toFloat())
+                if (bobState != null) {
+                    translationY = -5.dp.toPx() * lift * sin(bobState.value * 2f * PI.toFloat())
                 }
             }
             .drawBehind {
@@ -100,13 +104,21 @@ fun SceneTile(
                 }
                 val o = dir * (8.dp.toPx() + 14.dp.toPx() * lift)
                 shadowPaint.color = Color.Black.copy(alpha = 0.22f + 0.18f * look.daylight).toArgb()
-                shadowPaint.maskFilter = BlurMaskFilter(14.dp.toPx() + 10.dp.toPx() * lift, BlurMaskFilter.Blur.NORMAL)
+                val sr = 14.dp.toPx() + 10.dp.toPx() * lift
+                if (sr != lastShadowRadius) {
+                    lastShadowRadius = sr
+                    shadowPaint.maskFilter = BlurMaskFilter(sr, BlurMaskFilter.Blur.NORMAL)
+                }
                 drawIntoCanvas {
                     it.nativeCanvas.drawRoundRect(o.x, o.y, size.width + o.x, size.height + o.y, cr, cr, shadowPaint)
                 }
                 if (lift > 0.01f) {
                     glowPaint.color = look.palette.light.copy(alpha = (0.6f * lift).coerceIn(0f, 1f)).toArgb()
-                    glowPaint.maskFilter = BlurMaskFilter(26.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                    val gr = 26.dp.toPx()
+                    if (gr != lastGlowRadius) {
+                        lastGlowRadius = gr
+                        glowPaint.maskFilter = BlurMaskFilter(gr, BlurMaskFilter.Blur.NORMAL)
+                    }
                     drawIntoCanvas {
                         it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, cr, cr, glowPaint)
                     }

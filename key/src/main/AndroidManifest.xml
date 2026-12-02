@@ -12,7 +12,7 @@
     <application
         android:allowBackup="false"
         android:banner="@drawable/banner"
-        android:icon="@drawable/banner"
+        android:icon="@drawable/ic_key"
         android:label="Screen Porch Household Key"
         android:theme="@android:style/Theme.Material.NoActionBar">
 

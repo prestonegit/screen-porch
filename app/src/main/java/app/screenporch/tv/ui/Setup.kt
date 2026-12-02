@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +71,7 @@ fun Scrim() {
 fun WelcomeScreen(onStart: () -> Unit) {
     val go = remember { FocusRequester() }
     RequestInitialFocus(go)
+    BackHandler { }
     val sky = LocalSky.current
     Box(Modifier.fillMaxSize()) {
         Scrim()
@@ -92,10 +94,10 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 .border(2.u, INK.copy(alpha = .15f), RoundedCornerShape(28.u)).padding(28.u),
             verticalArrangement = Arrangement.spacedBy(8.u),
         ) {
-            Words("Our privacy promise", 28, INK, bold = true)
+            Words("Privacy", 28, INK, bold = true)
             Words("No account. No internet permission.", 24, QUIET)
-            Words("Nothing about your family leaves this TV.", 24, QUIET)
-            Words("Fully open source", 24, TEAL)
+            Words("Nothing about your household leaves this TV.", 24, QUIET)
+            Words("Open source", 24, TEAL)
         }
     }
 }
@@ -103,10 +105,18 @@ fun WelcomeScreen(onStart: () -> Unit) {
 /* ---------------------------------------------------------------- people */
 
 @Composable
-fun PeopleStep(family: Family, onEdit: (Person) -> Unit, onAdd: () -> Unit, onNext: () -> Unit, onTvSettings: (() -> Unit)? = null) {
+fun PeopleStep(
+    family: Family,
+    onEdit: (Person) -> Unit,
+    onAdd: () -> Unit,
+    onNext: () -> Unit,
+    onTvSettings: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
+) {
     LaunchedEffect(Unit) { if (family.people.isEmpty()) family.upsert(family.newPerson()) }
-    val next = remember { FocusRequester() }
-    RequestInitialFocus(next)
+    val first = remember { FocusRequester() }
+    RequestInitialFocus(first, family.people.isNotEmpty())
+    BackHandler { onBack?.invoke() }
     Box(Modifier.fillMaxSize()) {
         Scrim()
         StepBar(1, "People")
@@ -117,7 +127,8 @@ fun PeopleStep(family: Family, onEdit: (Person) -> Unit, onAdd: () -> Unit, onNe
             Spacer(Modifier.height(60.u))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(36.u), contentPadding = PaddingValues(horizontal = 96.u)) {
                 items(family.people, key = { it.id }) { p ->
-                    FocusBox(Color(p.neon), Modifier.size(300.u, 360.u), onClick = { onEdit(p) }) { f ->
+                    val isFirst = family.people.firstOrNull()?.id == p.id
+                    FocusBox(Color(p.neon), Modifier.size(300.u, 360.u), fr = if (isFirst) first else null, onClick = { onEdit(p) }) { f ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.u)) {
                             Avatar(p, 150.u, if (f) 1f else .7f)
                             Words(p.name, 36, INK, neonFace = true)
@@ -136,8 +147,9 @@ fun PeopleStep(family: Family, onEdit: (Person) -> Unit, onAdd: () -> Unit, onNe
             }
             Spacer(Modifier.height(60.u))
             Row(horizontalArrangement = Arrangement.spacedBy(28.u)) {
+                if (onBack != null) Pill("Done", color = QUIET, strong = false, onClick = onBack)
                 if (onTvSettings != null) Pill("TV settings", color = QUIET, strong = false, onClick = onTvSettings)
-                Pill("Continue", fr = next, onClick = onNext)
+                Pill("Continue", onClick = onNext)
             }
         }
     }
@@ -151,9 +163,11 @@ fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, onDone: () -
     var typing by remember { mutableStateOf(false) }
     val nameFr = remember { FocusRequester() }
     val fieldFr = remember { FocusRequester() }
-    RequestInitialFocus(nameFr)
     // The keyboard only opens when you press OK on the name, never just by moving past it.
-    LaunchedEffect(typing) { if (typing) runCatching { fieldFr.requestFocus() } else runCatching { nameFr.requestFocus() } }
+    LaunchedEffect(typing) {
+        withFrameNanos { }
+        if (typing) runCatching { fieldFr.requestFocus() } else runCatching { nameFr.requestFocus() }
+    }
     BackHandler { if (typing) typing = false else onDone() }
     val preview = draft.copy(name = name.ifBlank { draft.name }, avatar = avatar, color = color)
     val c = Color(preview.neon)
@@ -261,9 +275,10 @@ fun PinStep(family: Family, index: Int, onNext: () -> Unit, onBack: () -> Unit) 
 /* ---------------------------------------------------------------- layout */
 
 @Composable
-fun LayoutStep(family: Family, onNext: (String) -> Unit) {
+fun LayoutStep(family: Family, onBack: (() -> Unit)? = null, onNext: (String) -> Unit) {
     val first = remember { FocusRequester() }
     RequestInitialFocus(first)
+    BackHandler { onBack?.invoke() }
     Box(Modifier.fillMaxSize()) {
         Scrim()
         StepBar(3, "Layout")
@@ -281,7 +296,7 @@ fun LayoutStep(family: Family, onNext: (String) -> Unit) {
                             }
                         }
                         Words("Folders", 48, INK, neonFace = true)
-                        Words("Apps grouped into neon signs", 26, QUIET)
+                        Words("Watch, Games, Listen and more", 26, QUIET)
                     }
                 }
                 FocusBox(QUIET, Modifier.size(640.u, 440.u), selected = family.layout == "grid", onClick = { family.chooseLayout("grid"); onNext("grid") }) {
@@ -305,10 +320,11 @@ fun LayoutStep(family: Family, onNext: (String) -> Unit) {
 /* ---------------------------------------------------------------- folders */
 
 @Composable
-fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: () -> Unit) {
+fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: () -> Unit, onBack: (() -> Unit)? = null) {
     var current by remember { mutableStateOf(Folder.WATCH) }
     val first = remember { FocusRequester() }
     RequestInitialFocus(first)
+    BackHandler { onBack?.invoke() }
     val byFolder = apps.orEmpty().groupBy { folderOf(it, family.moved) }
     Box(Modifier.fillMaxSize()) {
         Scrim()
@@ -447,7 +463,8 @@ fun PersonAppsStep(family: Family, index: Int, apps: List<TvApp>?, onNext: () ->
 /* ---------------------------------------------------------------- finish */
 
 @Composable
-fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, onDone: () -> Unit) {
+fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, onBack: (() -> Unit)? = null, onDone: () -> Unit) {
+    BackHandler { onBack?.invoke() }
     val ctx = LocalContext.current
     val guard = remember(resumeTick) {
         Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().contains("${ctx.packageName}/")
@@ -493,8 +510,8 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, onDone: (
         Scrim()
         StepBar(6, "Finish")
         Column(Modifier.fillMaxWidth().padding(top = 140.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.u)) {
-            Headline("Three switches and you're done")
-            Words("Each one opens the right Android screen. Come back here when it's on.", 28, QUIET)
+            Headline("Turn on three settings")
+            Words("Each button opens the Android screen for it. Come back here after.", 28, QUIET)
             Spacer(Modifier.height(20.u))
             Row3(1, guard, "Keep the Home button and house rules working", "Turn on Screen Porch in Accessibility. It reads nothing on screen.", first, Settings.ACTION_ACCESSIBILITY_SETTINGS)
             Row3(2, usage, "Count screen time", "Usage access. It stays on this TV, never sent anywhere.", null, Settings.ACTION_USAGE_ACCESS_SETTINGS)

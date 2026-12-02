@@ -5,6 +5,9 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -15,12 +18,13 @@ import kotlin.random.Random
  * kept quiet, faded in over a few seconds, and stopped the moment the screen goes away.
  */
 private class Ambience {
-    private val rate = 22_050
+    private val rate = 48_000
     @Volatile private var running = true
+    private val minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
     private val track = AudioTrack.Builder()
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-        .setBufferSizeInBytes(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT) * 4)
+        .setBufferSizeInBytes((minBuf.takeIf { it > 0 } ?: (rate / 5)) * 4)
         .setTransferMode(AudioTrack.MODE_STREAM)
         .build()
 
@@ -39,8 +43,8 @@ private class Ambience {
             for (i in buf.indices) {
                 val t = n + i
                 val fade = (t / (rate * 4.0)).coerceAtMost(1.0) // 4 s fade-in
-                lp += 0.02 * (rnd.nextDouble(-1.0, 1.0) - lp)
-                lp2 += 0.02 * (lp - lp2)
+                lp += 0.0092 * (rnd.nextDouble(-1.0, 1.0) - lp)
+                lp2 += 0.0092 * (lp - lp2)
                 val gust = 0.6 + 0.4 * sin(2 * PI * t / (rate * 7.0))
                 var s = lp2 * 1.8 * gust
 
@@ -77,11 +81,31 @@ private class Ambience {
     fun stop() { running = false }
 }
 
-/** Plays the evening sounds while this is on screen. */
+/** Plays the evening sounds while this is on screen and resumed. */
 @Composable
 fun EveningSounds(enabled: Boolean) {
-    DisposableEffect(enabled) {
-        val a = if (enabled) runCatching { Ambience().also { it.start() } }.getOrNull() else null
-        onDispose { a?.stop() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(enabled, lifecycle) {
+        var current: Ambience? = null
+        fun start() {
+            if (enabled && current == null) current = runCatching { Ambience().also { it.start() } }.getOrNull()
+        }
+        fun stop() {
+            current?.stop()
+            current = null
+        }
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) start()
+        val obs = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> start()
+                Lifecycle.Event.ON_PAUSE -> stop()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose {
+            lifecycle.removeObserver(obs)
+            stop()
+        }
     }
 }

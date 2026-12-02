@@ -24,27 +24,42 @@ data class TvApp(
 
 class AppRepo(private val ctx: Context) {
     private val pm = ctx.packageManager
+    private val cache = HashMap<String, TvApp>()
 
     private fun launchIntent(pkg: String): Intent? =
         pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
 
-    fun load(pkg: String): TvApp? {
+    fun load(pkg: String): TvApp? = runCatching {
         val intent = launchIntent(pkg) ?: return null
         val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return null
         val banner = runCatching { pm.getActivityBanner(intent) ?: pm.getApplicationBanner(info) }.getOrNull()
         val icon = runCatching { pm.getApplicationIcon(info) }.getOrNull()
         @Suppress("DEPRECATION")
         val game = info.category == ApplicationInfo.CATEGORY_GAME || (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
-        return TvApp(
+        TvApp(
             pkg = pkg,
             label = pm.getApplicationLabel(info).toString(),
             // Draw at the art's own size (capped), not a thumbnail, so nothing gets scaled up blurry.
-            banner = banner?.let { it.toBitmap(it.intrinsicWidth.takeIf { w -> w > 0 }?.coerceAtMost(640) ?: 640, it.intrinsicHeight.takeIf { h -> h > 0 }?.coerceAtMost(360) ?: 360) }?.asImageBitmap(),
-            icon = icon?.let { it.toBitmap(it.intrinsicWidth.takeIf { w -> w > 0 }?.coerceAtMost(320) ?: 320, it.intrinsicHeight.takeIf { h -> h > 0 }?.coerceAtMost(320) ?: 320) }?.asImageBitmap(),
+            banner = banner?.let {
+                runCatching {
+                    it.toBitmap(
+                        it.intrinsicWidth.takeIf { w -> w > 0 }?.coerceAtMost(640) ?: 640,
+                        it.intrinsicHeight.takeIf { h -> h > 0 }?.coerceAtMost(360) ?: 360,
+                    ).asImageBitmap()
+                }.getOrNull()
+            },
+            icon = icon?.let {
+                runCatching {
+                    it.toBitmap(
+                        it.intrinsicWidth.takeIf { w -> w > 0 }?.coerceAtMost(320) ?: 320,
+                        it.intrinsicHeight.takeIf { h -> h > 0 }?.coerceAtMost(320) ?: 320,
+                    ).asImageBitmap()
+                }.getOrNull()
+            },
             category = info.category,
             isGame = game,
         )
-    }
+    }.getOrNull()
 
     /** Packages that show up in an app list: ours and other launchers excluded. Cheap: no icons. */
     fun launchable(): Set<String> {
@@ -57,7 +72,16 @@ class AppRepo(private val ctx: Context) {
             .toSet()
     }
 
-    fun everything(): List<TvApp> = launchable().mapNotNull { load(it) }.sortedBy { it.label.lowercase() }
+    fun everything(): List<TvApp> {
+        val pkgs = launchable()
+        synchronized(cache) {
+            cache.keys.retainAll(pkgs)
+            for (pkg in pkgs) {
+                if (pkg !in cache) load(pkg)?.let { cache[pkg] = it }
+            }
+            return cache.values.sortedBy { it.label.lowercase() }
+        }
+    }
 
     fun launch(pkg: String): Boolean {
         val intent = launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false

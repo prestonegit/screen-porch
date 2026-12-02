@@ -323,8 +323,8 @@ private fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, L
                 Row(Modifier.width(560.u).height(16.u).clip(RoundedCornerShape(8.u)), horizontalArrangement = Arrangement.spacedBy(6.u)) {
                     groups.forEach { (_, ms, c) -> Box(Modifier.weight(ms.toFloat().coerceAtLeast(1f)).fillMaxHeight().background(c)) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(28.u)) {
-                    groups.forEach { (name, ms, _) -> Words("$name ${durText(ms)}", 24, INK.copy(alpha = .85f)) }
+                Row(Modifier.widthIn(max = 560.u), horizontalArrangement = Arrangement.spacedBy(28.u)) {
+                    groups.forEach { (name, ms, _) -> Words("$name ${durText(ms)}", 24, INK.copy(alpha = .85f), Modifier.weight(1f, fill = false)) }
                 }
             }
         }

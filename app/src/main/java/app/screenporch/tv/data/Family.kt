@@ -81,6 +81,21 @@ class Family private constructor(ctx: Context) {
     }
 
     fun hasPin(id: String) = pins.isSet(id)
+
+    /**
+     * The household's recovery code: shown once, when a grown-up first has a PIN, and the only way
+     * to reset a forgotten one. Kept hashed like a PIN.
+     */
+    val hasRecovery get() = pins.isSet(PinStore.RECOVERY)
+    fun checkRecovery(code: String) = pins.check(PinStore.RECOVERY, code)
+    /** Makes a new code (the old one stops working) and returns it, to show the grown-up once. */
+    fun newRecovery(): String = PinStore.newRecoveryCode().also { pins.set(PinStore.RECOVERY, it) }
+    /** A grown-up has a PIN but no recovery code has been shown yet (new PIN, or set before codes existed). */
+    val needsRecovery get() = grownUpPinExists && !hasRecovery
+
+    fun lockedUntil(lock: String) = pins.lockedUntil(lock)
+    fun fail(lock: String, maxTries: Int, lockMs: Long) = pins.fail(lock, maxTries, lockMs)
+    fun passed(lock: String) = pins.passed(lock)
     fun setPin(id: String, pin: String) = pins.set(id, pin)
     fun clearPin(id: String) = pins.clear(id)
     fun checkPin(id: String, pin: String) = pins.check(id, pin)
@@ -100,7 +115,7 @@ class Family private constructor(ctx: Context) {
     }
     /** Debug builds only: a ready-made family for demos and screenshots. */
     fun seedDemo(kidApps: Set<String>) {
-        people.forEach { pins.clear(it.id) }
+        people.forEach { pins.clear(it.id) }; pins.clear(PinStore.RECOVERY)
         val sam = Person(UUID.randomUUID().toString(), "Sam", avatar = 0, color = 0)
         val jo = Person(UUID.randomUUID().toString(), "Jo", avatar = 5, color = 3)
         val leo = Person(UUID.randomUUID().toString(), "Leo", avatar = 2, color = 2, allApps = false, apps = kidApps, needsGrownUp = true, sessionMin = 45)
@@ -115,7 +130,7 @@ class Family private constructor(ctx: Context) {
 
     /** Debug builds only: one person, every app, no PIN, a plain grid (the simplest setup). */
     fun seedSolo() {
-        people.forEach { pins.clear(it.id) }
+        people.forEach { pins.clear(it.id) }; pins.clear(PinStore.RECOVERY)
         people = listOf(Person(UUID.randomUUID().toString(), "Person 1"))
         savePeople()
         chooseLayout("grid")

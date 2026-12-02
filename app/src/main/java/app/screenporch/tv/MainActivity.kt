@@ -17,7 +17,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +61,12 @@ import app.screenporch.tv.ui.FolderScreen
 import app.screenporch.tv.ui.FoldersStep
 import app.screenporch.tv.ui.HomeScreen
 import app.screenporch.tv.ui.LayoutStep
+import app.screenporch.tv.ui.LocalForgotPin
+import app.screenporch.tv.ui.PinMode
+import app.screenporch.tv.ui.PinPad
+import app.screenporch.tv.ui.RecoverScreen
+import app.screenporch.tv.ui.RecoveryCodeScreen
+import app.screenporch.tv.ui.Scrim
 import app.screenporch.tv.ui.LocalU
 import app.screenporch.tv.ui.KeepHousehold
 import app.screenporch.tv.ui.PeopleStep
@@ -92,6 +101,11 @@ sealed interface Screen {
     data class TimeUp(val id: String) : Screen
     /** Free days over: get the Household Key or keep one profile, then carry on to [next]. */
     data class Keep(val next: Screen, val keepId: String?) : Screen
+    /** Forgot PIN: the recovery code, then a new PIN for [id] (a grown-up), then back to [back]. */
+    data class Recover(val id: String?, val back: Screen) : Screen
+    data class NewPin(val id: String, val back: Screen) : Screen
+    /** The household's recovery code, shown once, then on to [next]. */
+    data class ShowCode(val code: String, val next: Screen) : Screen
 }
 
 private val Screen.isSetup get() = this is Screen.Welcome || this is Screen.People || this is Screen.EditPerson ||
@@ -173,6 +187,10 @@ class MainActivity : ComponentActivity() {
     private fun gate(next: Screen, keepId: String?): Screen =
         if (plan.mustUnlock(family.people.size)) Screen.Keep(next, keepId ?: firstGrownUp()?.id ?: family.people.firstOrNull()?.id) else next
 
+    /** A grown-up PIN exists but its recovery code was never shown: show it now, before [next]. */
+    private fun withCode(next: Screen): Screen =
+        if (family.needsRecovery) Screen.ShowCode(family.newRecovery(), next) else next
+
     /** Who stays if the household goes down to one profile: a grown-up with a PIN, else any every-app person. */
     private fun firstGrownUp() = family.people.firstOrNull { it.allApps && family.hasPin(it.id) } ?: family.people.firstOrNull { it.allApps }
 
@@ -185,11 +203,20 @@ class MainActivity : ComponentActivity() {
         }
         fun unlocked(id: String) {
             session.start(id, null)
-            screen = gate(Screen.Home(id), id.takeIf { family.person(id)?.allApps == true })
+            screen = withCode(gate(Screen.Home(id), id.takeIf { family.person(id)?.allApps == true }))
         }
         fun started(id: String, minutes: Int, extending: Boolean) {
             if (extending && session.active == id) session.extend(minutes) else session.start(id, minutes)
-            screen = gate(Screen.Home(id), null)
+            screen = withCode(gate(Screen.Home(id), null))
+        }
+        fun leaveSettings() { screen = entry() }
+        fun withCode(next: Screen) = this@MainActivity.withCode(next)
+        /** Whose PIN the recovery code resets: the grown-up who forgot it, else the first grown-up. */
+        fun recoverFor(id: String?) = id?.takeIf { family.person(it)?.allApps == true } ?: firstGrownUp()?.id
+        /** A new grown-up PIN after the recovery code: that code is used up, so a fresh one is shown. */
+        fun newPin(id: String, pin: String, back: Screen) {
+            family.setPin(id, pin)
+            screen = Screen.ShowCode(family.newRecovery(), back)
         }
         fun keepOnly(id: String) {
             family.keepOnly(id)
@@ -353,29 +380,49 @@ private fun PorchApp(
                         onAdd = { act.addPerson { go(Screen.EditPerson(family.newPerson(), isNew = true)) } },
                         onNext = { go(Screen.SetPin(0)) },
                         onTvSettings = if (family.setupDone) ({ repo.openSettings(Settings.ACTION_SETTINGS) }) else null,
+                        onBack = if (family.setupDone) ({ act.leaveSettings() }) else null,
                     )
                     is Screen.EditPerson -> EditPersonScreen(family, s.draft, s.isNew) { go(Screen.People) }
                     is Screen.SetPin -> PinStep(
                         family, s.index,
-                        onNext = { go(if (s.index + 1 < family.people.size) Screen.SetPin(s.index + 1) else Screen.Layout) },
+                        onNext = { go(act.withCode(if (s.index + 1 < family.people.size) Screen.SetPin(s.index + 1) else Screen.Layout)) },
                         onBack = { go(if (s.index > 0) Screen.SetPin(s.index - 1) else Screen.People) },
                     )
-                    Screen.Layout -> LayoutStep(family) { go(if (it == "folders") Screen.Folders else Screen.PersonApps(0)) }
-                    Screen.Folders -> FoldersStep(family, apps, onNext = { go(Screen.PersonApps(0)) }, onGrid = { family.chooseLayout("grid"); go(Screen.PersonApps(0)) })
+                    Screen.Layout -> LayoutStep(family, onBack = { go(Screen.People) }) { go(if (it == "folders") Screen.Folders else Screen.PersonApps(0)) }
+                    Screen.Folders -> FoldersStep(family, apps, onNext = { go(Screen.PersonApps(0)) }, onGrid = { family.chooseLayout("grid"); go(Screen.PersonApps(0)) }, onBack = { go(Screen.Layout) })
                     is Screen.PersonApps -> PersonAppsStep(
                         family, s.index, apps,
                         onNext = { go(if (s.index + 1 < family.people.size) Screen.PersonApps(s.index + 1) else Screen.Finish) },
                         onBack = { go(if (s.index > 0) Screen.PersonApps(s.index - 1) else Screen.Layout) },
                     )
-                    Screen.Finish -> FinishStep(repo, screenTime, resumeTick) { act.finishSetup() }
+                    Screen.Finish -> FinishStep(repo, screenTime, resumeTick, onBack = { go(Screen.PersonApps((family.people.size - 1).coerceAtLeast(0))) }) { act.finishSetup() }
 
                     Screen.Pick -> PickPerson(family, clockNow) { act.pick(it) }
-                    is Screen.Unlock -> person(s.id)?.let { p -> UnlockPerson(p, family, { act.unlocked(p.id) }, { go(Screen.Pick) }) }
-                    is Screen.Start -> person(s.id)?.let { p ->
-                        StartSession(p, family, s.extending, onStart = { act.started(p.id, it, s.extending) }, onCancel = {
-                            go(if (s.extending) Screen.TimeUp(p.id) else Screen.Pick)
-                        })
+                    is Screen.Unlock -> person(s.id)?.let { p ->
+                        CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(p.id, s)) }) {
+                            UnlockPerson(p, family, { act.unlocked(p.id) }, { go(Screen.Pick) })
+                        }
                     }
+                    is Screen.Start -> person(s.id)?.let { p ->
+                        CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
+                            StartSession(p, family, s.extending, onStart = { act.started(p.id, it, s.extending) }, onCancel = {
+                                go(if (s.extending) Screen.TimeUp(p.id) else Screen.Pick)
+                            })
+                        }
+                    }
+                    is Screen.Recover -> RecoverScreen(family, onOk = {
+                        val id = act.recoverFor(s.id)
+                        go(if (id != null) Screen.NewPin(id, s.back) else s.back)
+                    }, onCancel = { go(s.back) })
+                    is Screen.NewPin -> person(s.id)?.let { p ->
+                        Box(Modifier.fillMaxSize()) {
+                            Scrim()
+                            Box(Modifier.align(Alignment.Center)) {
+                                PinPad("New PIN for ${p.name}", Color(p.neon), PinMode.Create { act.newPin(p.id, it, s.back) }, {}, { go(s.back) }, titleSize = 72)
+                            }
+                        }
+                    }
+                    is Screen.ShowCode -> RecoveryCodeScreen(s.code) { go(s.next) }
                     is Screen.Home -> person(s.id)?.let { p ->
                         val left = if (p.restricted && session.endsAt > 0) ((session.endsAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) else null
                         HomeScreen(
