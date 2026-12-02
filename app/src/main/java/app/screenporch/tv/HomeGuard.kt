@@ -101,7 +101,7 @@ class HomeGuard : AccessibilityService() {
         current = pkg
         currentClass = event.className?.toString()
         // A Settings pass lasts only while the grown-up stays in Settings.
-        if (pkg !in GUARDED_SYSTEM) SettingsPass.end()
+        if (leavesSettings(pkg)) SettingsPass.end()
         check()
     }
 
@@ -115,8 +115,7 @@ class HomeGuard : AccessibilityService() {
         if (pkg in GUARDED_SYSTEM && v != Verdict.ALLOW) {
             // Settings isn't on anyone's list, but grown-ups need it (Wi-Fi drops, and so on): ask for a grown-up PIN.
             // With no grown-up PIN in the household there's nothing to ask for, so it stays open.
-            if (SettingsPass.valid() || !family.grownUpPinExists) return
-            bringSettings(pkg, currentClass)
+            if (asksForSettingsPin(pkg, v, SettingsPass.valid(), family.grownUpPinExists)) bringSettings(pkg, currentClass)
             return
         }
         when (v) {
@@ -176,6 +175,17 @@ class HomeGuard : AccessibilityService() {
             "com.android.tv.settings", "com.google.android.tv.settings", "com.android.settings",
             "com.android.packageinstaller", "com.google.android.packageinstaller",
         )
+
+        /**
+         * Settings or the installer, opened by someone it isn't allowed for: ask for a grown-up PIN.
+         * Not while a grown-up's pass is open, and not when no grown-up has a PIN (nothing to ask for).
+         */
+        fun asksForSettingsPin(pkg: String, v: Verdict, passValid: Boolean, grownUpPinExists: Boolean) =
+            pkg in GUARDED_SYSTEM && v != Verdict.ALLOW && !passValid && grownUpPinExists
+
+        /** Any app outside Settings ends a grown-up's Settings pass. */
+        fun leavesSettings(pkg: String) = pkg !in GUARDED_SYSTEM
+
         val STOCK_HOMES = setOf("com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher")
         /** Only the stock home screens themselves, never their boot/sleep/setup flows. */
         val HOME_ACTIVITIES = setOf(
@@ -192,7 +202,7 @@ class HomeGuard : AccessibilityService() {
 object SettingsPass {
     private const val MAX_MS = 10 * 60_000L
     @Volatile private var until = 0L
-    fun grant() { until = SystemClock.elapsedRealtime() + MAX_MS }
-    fun valid() = SystemClock.elapsedRealtime() < until
+    fun grant(now: Long = SystemClock.elapsedRealtime()) { until = now + MAX_MS }
+    fun valid(now: Long = SystemClock.elapsedRealtime()) = now < until
     fun end() { until = 0L }
 }

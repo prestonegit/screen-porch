@@ -1,6 +1,7 @@
 package app.screenporch.tv.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.SystemClock
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -11,8 +12,12 @@ import java.util.Base64
  * recovery code. Backups are off in the manifest. Wrong guesses are counted here too, so leaving
  * the PIN screen and coming back doesn't reset the wait.
  */
-class PinStore(ctx: Context) {
-    private val prefs = ctx.getSharedPreferences("pins", Context.MODE_PRIVATE)
+class PinStore(
+    private val prefs: SharedPreferences,
+    /** The [SystemClock.elapsedRealtime] clock; tests pass their own. */
+    private val clock: () -> Long = { SystemClock.elapsedRealtime() },
+) {
+    constructor(ctx: Context) : this(ctx.getSharedPreferences("pins", Context.MODE_PRIVATE))
 
     private fun key(id: String) = "pin_$id"
 
@@ -36,7 +41,7 @@ class PinStore(ctx: Context) {
     /** When [lock] (a PIN screen kind) opens again, on the [SystemClock.elapsedRealtime] clock; 0 when open now. */
     fun lockedUntil(lock: String): Long {
         val until = prefs.getLong("lock_$lock", 0L)
-        val now = SystemClock.elapsedRealtime()
+        val now = clock()
         // After a restart the clock starts again from zero: a wait that now looks far too long is from before.
         return if (until <= now || until - now > MAX_LOCK_MS) 0L else until
     }
@@ -45,7 +50,7 @@ class PinStore(ctx: Context) {
     fun fail(lock: String, maxTries: Int, lockMs: Long): Long {
         val fails = prefs.getInt("fails_$lock", 0) + 1
         return if (fails >= maxTries) {
-            val until = SystemClock.elapsedRealtime() + lockMs
+            val until = clock() + lockMs
             prefs.edit().putInt("fails_$lock", 0).putLong("lock_$lock", until).apply()
             until
         } else {
