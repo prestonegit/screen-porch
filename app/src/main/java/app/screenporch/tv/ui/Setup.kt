@@ -196,7 +196,7 @@ fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, onDone: () -
             }
             Words("AVATAR", 24, QUIET)
             Row(horizontalArrangement = Arrangement.spacedBy(20.u)) {
-                Glyphs.avatars.indices.forEach { i ->
+                Themes.current.icons.avatars.indices.forEach { i ->
                     FocusBox(c, Modifier.size(112.u), selected = i == avatar, shape = RoundedCornerShape(999.u), onClick = { avatar = i }) {
                         Avatar(preview.copy(avatar = i), 100.u, if (i == avatar) 1f else .55f)
                     }
@@ -290,7 +290,7 @@ fun LayoutStep(family: Family, onBack: (() -> Unit)? = null, onNext: (String) ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.u)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(24.u)) {
                             listOf(Folder.WATCH, Folder.GAMES, Folder.LISTEN).forEach { f ->
-                                Box(Modifier.size(120.u).neon(rememberBaked(Glyphs.folder(f.key), 120.u, Color(f.neon), LocalSky.current.look.daylit)) { 1f })
+                                Box(Modifier.size(120.u).neon(rememberBaked(Themes.current.icons.folder(f.key), 120.u, Color(f.neon), LocalSky.current.look.daylit)) { 1f })
                             }
                         }
                         Words("Folders", 48, INK, neonFace = true)

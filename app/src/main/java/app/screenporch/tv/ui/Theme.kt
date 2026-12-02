@@ -36,13 +36,16 @@ val Figtree = FontFamily(
     }
 )
 
-/** Crisp 8-bit pixel face: Pixelify Sans (SIL OFL). */
+/** Crisp 8-bit pixel body face: Pixelify Sans (SIL OFL). */
 @OptIn(ExperimentalTextApi::class)
 val PixelifySans = FontFamily(
     listOf(400, 500, 600, 700).map { w ->
         Font(R.font.pixelify_sans, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
     }
 )
+
+/** Razor-sharp 8-bit display & numeral face: Silkscreen (SIL OFL). */
+val Silkscreen = FontFamily(Font(R.font.silkscreen, FontWeight.Normal))
 
 /**
  * The rendering family a theme uses for cards, buttons, tiles, folders, and the sky.
@@ -104,6 +107,8 @@ data class Theme(
     val capsLabels: Boolean,
     /** Corner radius of buttons, in design px (999 = a pill). */
     val buttonRadius: Int,
+    /** Profile, category, and chrome icons used by this theme. */
+    val icons: IconSet = Glyphs.defaultIcons,
     /** Optional dark-sky variant swapped in automatically when [Themes.dark] is true. */
     val night: Theme? = null,
 )
@@ -175,9 +180,9 @@ object Themes {
         second = Color(0xFF00E436), grownUp = Color(0xFFFFA300), clock = Color(0xFFFFEC27),
         people = listOf(0xFF29ADFF, 0xFFFF004D, 0xFF00E436, 0xFFFFA300, 0xFFFF77A8),
         folders = pixelFolders, scrim = Color(0xB30D1326),
-        glow = false, display = PixelifySans, body = PixelifySans, headsupFont = R.font.pixelify_sans,
-        displayBold = true, textShadow = true, coloredText = true, askHeaderAvatar = true,
-        capsLabels = true, buttonRadius = 0,
+        glow = false, display = Silkscreen, body = PixelifySans, headsupFont = R.font.silkscreen,
+        displayBold = false, textShadow = true, coloredText = true, askHeaderAvatar = true,
+        capsLabels = true, buttonRadius = 0, icons = Glyphs.pixelIcons,
     )
     private val choices = listOf(porchDay, city, pixel)
 

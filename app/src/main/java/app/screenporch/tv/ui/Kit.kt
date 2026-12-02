@@ -31,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -85,8 +87,9 @@ fun Words(
         fontWeight = if (neonFace && Themes.current.displayBold) FontWeight.SemiBold else if (bold) FontWeight.SemiBold else FontWeight.Medium,
         fontSize = (if (neonFace) size else size.coerceAtLeast(26)).us,
         color = color,
+        letterSpacing = if (Themes.current.style == ThemeStyle.PIXEL_8BIT) 1.5.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
         textAlign = if (center) TextAlign.Center else TextAlign.Unspecified,
-        shadow = if (Themes.current.textShadow) androidx.compose.ui.graphics.Shadow(Color(0xCC0A0720), androidx.compose.ui.geometry.Offset(0f, 2f), 12f) else null,
+        shadow = if (Themes.current.textShadow) androidx.compose.ui.graphics.Shadow(Color(0xCC0A0720), androidx.compose.ui.geometry.Offset(0f, 2f), if (Themes.current.style == ThemeStyle.PIXEL_8BIT) 0f else 12f) else null,
     ),
     maxLines = lines, overflow = TextOverflow.Ellipsis,
 )
@@ -112,9 +115,9 @@ fun FocusBox(
     onClick: () -> Unit,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) = when (Themes.current.style) {
-    ThemeStyle.PORCH -> PaperBox(modifier, fr, selected, shape, dashed, fill, onClick, content)
-    ThemeStyle.CITY -> NeonBox(color, modifier, fr, selected, shape, dashed, onClick, content)
-    ThemeStyle.PIXEL_8BIT -> PixelBox(color, modifier, fr, selected, dashed, onClick, content)
+    ThemeStyle.PORCH -> PaperBox(modifier.semantics { if (selected) stateDescription = "Selected" }, fr, selected, shape, dashed, fill, onClick, content)
+    ThemeStyle.CITY -> NeonBox(color, modifier.semantics { if (selected) stateDescription = "Selected" }, fr, selected, shape, dashed, onClick, content)
+    ThemeStyle.PIXEL_8BIT -> PixelBox(color, modifier.semantics { if (selected) stateDescription = "Selected" }, fr, selected, dashed, onClick, content)
 }
 
 @Composable
@@ -130,8 +133,8 @@ private fun NeonBox(
 ) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
-    // A small, settled lift: no overshoot into the neighbours.
-    val s by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "focus")
+    // A settled lift + luminous halo in the card's colour (no extra box drawn around it).
+    val s by animateFloatAsState(if (focused) 1.07f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "focus")
     val edge = when {
         focused -> color
         selected -> color.copy(alpha = .8f)
@@ -145,10 +148,8 @@ private fun NeonBox(
             .graphicsLayer { scaleX = s; scaleY = s }
             .drawBehind {
                 if (focused) {
-                    // A soft halo in the card's colour, not a second box.
                     halo.color = android.graphics.Color.TRANSPARENT
-                    // On the porch it's a warm wash of light, not a tube's glow.
-                    halo.setShadowLayer(if (Themes.current.glow) 36f else 28f, 0f, 0f, color.copy(alpha = if (Themes.current.glow) .6f else .3f).toArgb())
+                    halo.setShadowLayer(if (Themes.current.glow) 46f else 32f, 0f, 0f, color.copy(alpha = if (Themes.current.glow) .75f else .4f).toArgb())
                     val r = shape.topStart.toPx(size, this)
                     drawIntoCanvas { it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, halo) }
                 }
@@ -247,7 +248,7 @@ fun StepBar(step: Int, label: String, total: Int = 6) {
 @Composable
 fun Switch(on: Boolean, color: Color) {
     Box(
-        Modifier.size(76.u, 44.u).clip(RoundedCornerShape(999.u))
+        Modifier.semantics { stateDescription = if (on) "On" else "Off" }.size(76.u, 44.u).clip(RoundedCornerShape(999.u))
             .background(if (on) color else Color.Transparent)
             .border(4.u, if (on) color else QUIET.copy(alpha = .5f), RoundedCornerShape(999.u))
     ) {
@@ -263,7 +264,7 @@ fun Switch(on: Boolean, color: Color) {
 fun Avatar(p: Person, size: Dp, lit: Float = 1f) {
     val sky = LocalSky.current
     val color = Color(p.neon)
-    val glyph = Glyphs.avatars[p.avatar.mod(Glyphs.avatars.size)]
+    val glyph = Themes.current.icons.avatar(p.avatar)
     when (Themes.current.style) {
         ThemeStyle.PORCH -> {
             // A pastel spot with the drawing in ink, outlined like the time's-up scene.
@@ -437,17 +438,13 @@ val Color.forText: Color get() = if (Themes.current.coloredText) this else INK
 
 private val PIXEL_SHADOW = Color(0xCC090E1C)
 
-/** Hard pixel offset shadow + crisp square gold frame on focus. */
-private fun Modifier.pixelChrome(focused: Boolean, dropPx: Float, ringPx: Float, gapPx: Float): Modifier = drawBehind {
+/** Hard pixel offset shadow + luminous outer glow on focus (no extra box drawn around the box). */
+private fun Modifier.pixelFocusGlow(focused: Boolean, glowColor: Color, dropPx: Float, halo: android.graphics.Paint): Modifier = drawBehind {
     drawRect(PIXEL_SHADOW, topLeft = androidx.compose.ui.geometry.Offset(dropPx, dropPx), size = size)
     if (!focused) return@drawBehind
-    val o = gapPx + ringPx / 2f
-    drawRect(
-        PINK,
-        topLeft = androidx.compose.ui.geometry.Offset(-o, -o),
-        size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
-        style = androidx.compose.ui.graphics.drawscope.Stroke(ringPx),
-    )
+    halo.color = android.graphics.Color.TRANSPARENT
+    halo.setShadowLayer(42f, 0f, 0f, glowColor.copy(alpha = .8f).toArgb())
+    drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, halo) }
 }
 
 @Composable
@@ -462,7 +459,8 @@ private fun PixelBox(
 ) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
-    val s by animateFloatAsState(if (focused) 1.05f else 1f, tween(110), label = "pixelBox")
+    val s by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = .75f, stiffness = 380f), label = "pixelBox")
+    val halo = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
     val edge = when {
         focused -> PINK
         selected -> color
@@ -473,10 +471,10 @@ private fun PixelBox(
     Box(
         modifier
             .graphicsLayer { scaleX = s; scaleY = s }
-            .pixelChrome(focused, with(d) { (if (focused) 10 else 6).u.toPx() }, with(d) { 5.u.toPx() }, with(d) { 4.u.toPx() })
+            .pixelFocusGlow(focused, PINK, with(d) { (if (focused) 10 else 6).u.toPx() }, halo)
             .background(PANEL)
-            .background(if (focused) color.copy(alpha = .14f) else if (selected) color.copy(alpha = .1f) else Color.Transparent)
-            .border(4.u, edge)
+            .background(if (focused) color.copy(alpha = .16f) else if (selected) color.copy(alpha = .1f) else Color.Transparent)
+            .border(if (focused) 5.u else 4.u, edge)
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -487,7 +485,8 @@ private fun PixelBox(
 private fun PixelButton(text: String, color: Color, modifier: Modifier, fr: FocusRequester?, strong: Boolean, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
-    val s by animateFloatAsState(if (focused) 1.05f else 1f, tween(110), label = "pixelBtn")
+    val s by animateFloatAsState(if (focused) 1.07f else 1f, spring(dampingRatio = .75f, stiffness = 380f), label = "pixelBtn")
+    val halo = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
     val filled = strong || focused
     val bg = when {
         focused -> PINK
@@ -499,7 +498,7 @@ private fun PixelButton(text: String, color: Color, modifier: Modifier, fr: Focu
     Box(
         modifier
             .graphicsLayer { scaleX = s; scaleY = s }
-            .pixelChrome(focused, with(d) { (if (focused) 8 else 5).u.toPx() }, with(d) { 4.u.toPx() }, with(d) { 5.u.toPx() })
+            .pixelFocusGlow(focused, PINK, with(d) { (if (focused) 8 else 5).u.toPx() }, halo)
             .background(bg)
             .border(4.u, if (focused) INK else if (strong) PINK else INK.copy(alpha = .8f))
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
@@ -510,7 +509,7 @@ private fun PixelButton(text: String, color: Color, modifier: Modifier, fr: Focu
     ) {
         BasicText(
             text.uppercase(),
-            style = TextStyle(fontFamily = Themes.current.body, fontWeight = FontWeight.Bold, fontSize = 30.us, color = fg, letterSpacing = 1.sp),
+            style = TextStyle(fontFamily = Themes.current.body, fontWeight = FontWeight.Medium, fontSize = 30.us, color = fg, letterSpacing = 1.5.sp),
         )
     }
 }

@@ -108,17 +108,19 @@ fun SceneTile(
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr + o), style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
                         }
                     }
-                    ThemeStyle.PIXEL_8BIT -> { // hard pixel drop shadow + crisp square gold focus frame
+                    ThemeStyle.PIXEL_8BIT -> { // hard pixel drop shadow + bright gold outer glow (no outer box)
                         val drop = 6.dp.toPx() + 4.dp.toPx() * lift
                         drawRect(Color(0xCC090E1C), topLeft = Offset(drop, drop), size = size)
                         if (lift > 0.01f) {
-                            val o = 5.dp.toPx()
-                            drawRect(
-                                PINK.copy(alpha = lift.coerceIn(0f, 1f)),
-                                topLeft = Offset(-o, -o),
-                                size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()),
-                            )
+                            glowPaint.color = PINK.copy(alpha = (0.78f * lift).coerceIn(0f, 1f)).toArgb()
+                            val gr = 32.dp.toPx()
+                            if (gr != lastGlowRadius) {
+                                lastGlowRadius = gr
+                                glowPaint.maskFilter = BlurMaskFilter(gr, BlurMaskFilter.Blur.NORMAL)
+                            }
+                            drawIntoCanvas {
+                                it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, glowPaint)
+                            }
                         }
                     }
                     ThemeStyle.CITY -> {

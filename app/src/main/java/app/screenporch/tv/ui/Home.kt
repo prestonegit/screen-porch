@@ -216,9 +216,9 @@ fun HomeScreen(
                 }
             }
             Spacer(Modifier.width(12.u))
-            if (!p.restricted) TopIcon(Glyphs.gear, onSettings)
-            TopIcon(Glyphs.lock, onSwitch)
-            NeonText(now.format(timeFmt), AMBER, 56.us, Modifier.padding(start = 20.u), daylit = sky.look.daylit)
+            if (!p.restricted) TopIcon(Themes.current.icons.gear, onSettings)
+            TopIcon(Themes.current.icons.lock, onSwitch)
+            NeonText(now.format(timeFmt), AMBER, if (Themes.current.style == ThemeStyle.PIXEL_8BIT) 44.us else 56.us, Modifier.padding(start = 20.u), daylit = sky.look.daylit)
         }
         if (note != null) {
             Words(note, 28, INK, Modifier.align(Alignment.TopCenter).padding(top = 150.u).clip(RoundedCornerShape(999.u)).background(PANEL).padding(horizontal = 34.u, vertical = 14.u))
@@ -278,7 +278,7 @@ private fun TopIcon(g: Glyph, onClick: () -> Unit) {
 /** On the porch: the card is the pastel, the folder drawn and named in ink. One shape, told apart by drawing and name. */
 @Composable
 private fun PaperFolder(f: Folder, fr: FocusRequester?, k: Float, onClick: () -> Unit) {
-    val big = rememberBaked(Glyphs.folder(f.key), (130 * k).u, INK, LocalSky.current.look.daylit, onSpot = true)
+    val big = rememberBaked(Themes.current.icons.folder(f.key), (130 * k).u, INK, LocalSky.current.look.daylit, onSpot = true)
     FocusBox(INK, Modifier.size((280 * k).u, (320 * k).u), fr = fr, shape = RoundedCornerShape((36 * k).u), fill = Color(f.neon), onClick = onClick) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size((130 * k).u).neon(big) { 1f })
@@ -288,16 +288,16 @@ private fun PaperFolder(f: Folder, fr: FocusRequester?, k: Float, onClick: () ->
     }
 }
 
-/** Retro 8-bit folder: a sharp RPG menu card with a coloured icon and crisp label. */
+/** Retro 8-bit folder: a sharp RPG menu card with a coloured pixel icon and crisp label. */
 @Composable
 private fun PixelFolder(f: Folder, fr: FocusRequester?, k: Float, onClick: () -> Unit) {
     val color = Color(f.neon)
-    val big = rememberBaked(Glyphs.folder(f.key), (130 * k).u, color, LocalSky.current.look.daylit)
+    val big = rememberBaked(Themes.current.icons.folder(f.key), (130 * k).u, color, LocalSky.current.look.daylit)
     FocusBox(color, Modifier.size((280 * k).u, (320 * k).u), fr = fr, onClick = onClick) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size((130 * k).u).neon(big) { 1f })
-            Spacer(Modifier.height((34 * k).u))
-            Words(f.label.uppercase(), (40 * k).toInt(), color, neonFace = true)
+            Spacer(Modifier.height((30 * k).u))
+            Words(f.label.uppercase(), (32 * k).toInt(), color, neonFace = true)
         }
     }
 }
@@ -316,7 +316,7 @@ private fun FolderSign(f: Folder, fr: FocusRequester?, k: Float = 1f, onClick: (
 private fun NeonFolder(f: Folder, fr: FocusRequester?, onClick: () -> Unit) {
     val sky = LocalSky.current
     val color = Color(f.neon)
-    val baked = rememberBaked(Glyphs.folder(f.key), 180.u, color, sky.look.daylit)
+    val baked = rememberBaked(Themes.current.icons.folder(f.key), 180.u, color, sky.look.daylit)
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val s by animateFloatAsState(if (focused) 1.15f else 1f, spring(dampingRatio = .55f, stiffness = 380f), label = "sign")
@@ -364,8 +364,8 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
     Box(Modifier.fillMaxSize()) {
         Scrim()
         Row(Modifier.padding(top = 90.u, start = 120.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.u)) {
-            Box(Modifier.size(110.u).neon(rememberBaked(Glyphs.folder(f.key), 110.u, Color(f.neon).forText, sky.look.daylit)) { 1f })
-            NeonText(f.label, Color(f.neon), 84.us, daylit = sky.look.daylit)
+            Box(Modifier.size(110.u).neon(rememberBaked(Themes.current.icons.folder(f.key), 110.u, Color(f.neon).forText, sky.look.daylit)) { 1f })
+            NeonText(f.label, Color(f.neon), if (Themes.current.style == ThemeStyle.PIXEL_8BIT) 64.us else 84.us, daylit = sky.look.daylit)
             Words(appCount(mine.size), 26, QUIET)
         }
         AppGrid(mine, repo, Modifier.padding(top = 260.u))
@@ -377,39 +377,41 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
 private fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, Long, Color>>, now: ZonedDateTime, modifier: Modifier) {
     val today = (now.dayOfWeek.value - 1).let { if (now.hour < 5) (it + 6) % 7 else it }
     val maxDay = (week.byDay.maxOrNull() ?: 0L).coerceAtLeast(1L)
-    val panelShape = when (Themes.current.style) {
-        ThemeStyle.PORCH, ThemeStyle.CITY -> RoundedCornerShape(36.u)
-        ThemeStyle.PIXEL_8BIT -> RoundedCornerShape(0.u)
-    }
+    val pixel = Themes.current.style == ThemeStyle.PIXEL_8BIT
+    val panelShape = if (pixel) RoundedCornerShape(0.u) else RoundedCornerShape(36.u)
+    val barShape = if (pixel) RoundedCornerShape(0.u) else RoundedCornerShape(8.u)
+    val dayBarShape = if (pixel) RoundedCornerShape(0.u) else RoundedCornerShape(6.u)
+    val barWidth = if (pixel) 480.u else 560.u
+    val totalSize = if (pixel) 36 else 48
     val border = when (Themes.current.style) {
         ThemeStyle.PORCH -> 3.u to INK
         ThemeStyle.CITY -> 2.u to INK.copy(alpha = .12f)
         ThemeStyle.PIXEL_8BIT -> 4.u to INK.copy(alpha = .85f)
     }
     Row(
-        modifier.clip(panelShape).background(PANEL).border(border.first, border.second, panelShape)
-            .padding(horizontal = 44.u, vertical = 20.u),
+        modifier.widthIn(max = 1728.u).clip(panelShape).background(PANEL).border(border.first, border.second, panelShape)
+            .padding(horizontal = 40.u, vertical = 20.u),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(36.u),
+        horizontalArrangement = Arrangement.spacedBy(32.u),
     ) {
-        Column {
-            Words(label("${p.name} this week"), 20, QUIET.copy(alpha = .8f))
-            Words(durText(week.total), 48, INK, neonFace = true)
+        Column(verticalArrangement = Arrangement.spacedBy(4.u)) {
+            Words(label("${p.name} this week"), 20, QUIET.copy(alpha = .85f))
+            Words(durText(week.total), totalSize, INK, neonFace = true)
         }
         if (groups.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.u)) {
-                Row(Modifier.width(560.u).height(16.u).clip(RoundedCornerShape(8.u)), horizontalArrangement = Arrangement.spacedBy(6.u)) {
+                Row(Modifier.width(barWidth).height(16.u).clip(barShape), horizontalArrangement = Arrangement.spacedBy(6.u)) {
                     groups.forEach { (_, ms, c) -> Box(Modifier.weight(ms.toFloat().coerceAtLeast(1f)).fillMaxHeight().background(c)) }
                 }
-                Row(Modifier.widthIn(max = 560.u), horizontalArrangement = Arrangement.spacedBy(28.u)) {
+                Row(Modifier.widthIn(max = barWidth), horizontalArrangement = Arrangement.spacedBy(24.u)) {
                     groups.forEach { (name, ms, _) -> Words("$name ${durText(ms)}", 24, INK.copy(alpha = .85f), Modifier.weight(1f, fill = false)) }
                 }
             }
         }
-        Row(Modifier.height(64.u).border(0.u, Color.Transparent), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.u)) {
+        Row(Modifier.height(64.u), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.u)) {
             week.byDay.forEachIndexed { d, ms ->
                 val h = if (d > today) 8f else (8f + 56f * ms / maxDay)
-                Box(Modifier.width(12.u).height(h.u).clip(RoundedCornerShape(6.u)).background(
+                Box(Modifier.width(12.u).height(h.u).clip(dayBarShape).background(
                     when { d == today -> PINK; d < today -> INK.copy(alpha = .55f); else -> INK.copy(alpha = .15f) }
                 ))
             }

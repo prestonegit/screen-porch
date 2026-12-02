@@ -30,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
@@ -166,7 +169,7 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
     BackHandler { back() }
 
     val sky = LocalSky.current
-    val delBaked = rememberBaked(Glyphs.backspace, 56.u, color, sky.look.daylit)
+    val delBaked = rememberBaked(Themes.current.icons.backspace, 56.u, color, sky.look.daylit)
     val shown = when {
         stage == Stage.Confirm -> "Once more"
         mismatch -> "Those didn't match. Try again."
@@ -185,7 +188,10 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
         Column(
             Modifier
                 .focusRequester(padFr)
-                .focusable()
+                .semantics {
+                    contentDescription = "PIN keypad. Up and down choose a row; left, OK and right enter its numbers."
+                    stateDescription = "${entered.length} of $length digits entered. Row ${row + 1}."
+                }
                 .onKeyEvent { ev ->
                     if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (val code = ev.nativeKeyEvent.keyCode) {
@@ -199,7 +205,8 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                         in AndroidKey.KEYCODE_NUMPAD_0..AndroidKey.KEYCODE_NUMPAD_9 -> { press((code - AndroidKey.KEYCODE_NUMPAD_0).toString()); true }
                         else -> false
                     }
-                },
+                }
+                .focusable(),
             verticalArrangement = Arrangement.spacedBy(4.u),
         ) {
             PAD.forEachIndexed { i, keys ->
@@ -228,11 +235,12 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                     ),
                 ) {
                     keys.forEach { k ->
+                        val digitSize = if (style == ThemeStyle.PIXEL_8BIT) 58.us else 72.us
                         Box(Modifier.width(130.u).height(80.u), contentAlignment = Alignment.Center) {
                             when {
                                 k == DEL -> Box(Modifier.size(52.u).neon(delBaked) { if (on) 1f else .8f })
-                                on -> NeonText(k, color, 72.us, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
-                                else -> Txt(k, TextStyle(fontFamily = Themes.current.display, fontSize = 72.us, color = INK))
+                                on -> NeonText(k, color, digitSize, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
+                                else -> Txt(k, TextStyle(fontFamily = Themes.current.display, fontSize = digitSize, color = INK))
                             }
                         }
                     }

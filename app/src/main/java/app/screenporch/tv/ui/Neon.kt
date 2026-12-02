@@ -55,7 +55,7 @@ val Number.u: Dp
     @Composable @ReadOnlyComposable get() = (toFloat() * LocalU.current).dp
 
 val Number.us: TextUnit
-    @Composable @ReadOnlyComposable get() = (toFloat() * LocalU.current / LocalDensity.current.fontScale).sp
+    @Composable @ReadOnlyComposable get() = (toFloat() * LocalU.current).sp
 
 /* ---------------------------------------------------------------- type */
 
@@ -82,13 +82,15 @@ fun NeonText(
 ) {
     if (!Themes.current.glow && !sign) {
         val textColor = if (Themes.current.coloredText) color else Themes.current.ink
-        val shadow = if (Themes.current.style == ThemeStyle.PIXEL_8BIT) {
-            Shadow(Color(0xE6090E1C), Offset(4f, 4f), blurRadius = 0f)
+        val pixel = Themes.current.style == ThemeStyle.PIXEL_8BIT
+        val shadow = if (pixel) {
+            Shadow(Color(0xD9090E1C), Offset(3f, 3f), blurRadius = 0f)
         } else null
         val style = TextStyle(
             fontFamily = if (family == TiltNeon) Themes.current.display else family,
-            fontWeight = if (family == TiltNeon) FontWeight.SemiBold else null,
-            fontSize = size, color = textColor.copy(alpha = alpha), letterSpacing = (-0.01).em,
+            fontWeight = if (family == TiltNeon && Themes.current.displayBold) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = size, color = textColor.copy(alpha = alpha),
+            letterSpacing = if (pixel) 0.04.em else (-0.01).em,
             shadow = shadow,
         )
         BasicText(text, modifier, style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
@@ -136,8 +138,24 @@ data class GPath(val d: String) : Part
 data class GCircle(val x: Float, val y: Float, val r: Float) : Part
 data class GRect(val x: Float, val y: Float, val w: Float, val h: Float, val rx: Float) : Part
 data class GText(val text: String, val x: Float, val y: Float, val size: Float) : Part
+/** Crisp 8-bit pixel bitmap: 'X' = primary colour, '#' = bright highlight, '.' = transparent. */
+data class GPixel(val grid: List<String>) : Part
 
 class Glyph(val viewBox: Float, val stroke: Float, val parts: List<Part>)
+
+/** Profile, category, and chrome icons owned by a theme. */
+data class IconSet(
+    val avatars: List<Glyph>,
+    val folders: Map<String, Glyph>,
+    val gear: Glyph,
+    val lock: Glyph,
+    val backspace: Glyph,
+) {
+    fun avatar(index: Int): Glyph = avatars[index.mod(avatars.size)]
+    fun folder(key: String): Glyph = folders[key] ?: folders.getValue("tools")
+}
+
+private fun pxGlyph(vararg rows: String) = Glyph(rows.size.toFloat(), 1f, listOf(GPixel(rows.toList())))
 
 object Glyphs {
     // Home signs share one optical box: centered on (80,80) in the 160 viewBox, about 120 units tall.
@@ -220,6 +238,265 @@ object Glyphs {
         "news" -> news
         else -> tools
     }
+
+    /** Default vector icons (used by Porch and City lights). */
+    val defaultIcons = IconSet(
+        avatars = avatars,
+        folders = mapOf(
+            "watch" to watch,
+            "listen" to listen,
+            "games" to games,
+            "social" to social,
+            "news" to news,
+            "tools" to tools,
+        ),
+        gear = gear,
+        lock = lock,
+        backspace = backspace,
+    )
+
+    // Retro 8-bit 12×12 pixel-art icons (matching the 8 avatars and 6 categories 1-to-1).
+    private val pxWatch = pxGlyph(
+        "..X......X..",
+        "...X....X...",
+        "....X..X....",
+        ".XXXXXXXXXX.",
+        ".X########X.",
+        ".X..XX....X.",
+        ".X..XXXX..X.",
+        ".X..XX....X.",
+        ".X........X.",
+        ".XXXXXXXXXX.",
+        "...XX..XX...",
+        "..XXXXXXXX..",
+    )
+    private val pxListen = pxGlyph(
+        "......XXXXX.",
+        "....XXXXXXX.",
+        "....XX...XX.",
+        "....XX...XX.",
+        "....XX...XX.",
+        "....XX...XX.",
+        "....XX..XXX.",
+        "..XXXX.XXXX.",
+        ".XXXXX.XXXX.",
+        ".XXXXX..XX..",
+        "..XXX.......",
+        "............",
+    )
+    private val pxGames = pxGlyph(
+        "............",
+        "............",
+        "..XXXXXXXX..",
+        ".XXXXXXXXXX.",
+        "XXX#XXXX#XXX",
+        "XX###XX##XXX",
+        "XXX#XXXX#XXX",
+        "XXXXXXXXXXXX",
+        "XXXX....XXXX",
+        ".XX......XX.",
+        "............",
+        "............",
+    )
+    private val pxSocial = pxGlyph(
+        "............",
+        ".XXXXXXXXXX.",
+        "XXXXXXXXXXXX",
+        "XX........XX",
+        "XX.#..#..#XX",
+        "XX........XX",
+        "XXXXXXXXXXXX",
+        ".XXXXXXXXXX.",
+        "...XXX......",
+        "..XX........",
+        ".X..........",
+        "............",
+    )
+    private val pxNews = pxGlyph(
+        ".XXXXXXXXXX.",
+        ".X........X.",
+        ".X.######.X.",
+        ".X........X.",
+        ".X.XXXXXX.X.",
+        ".X........X.",
+        ".X.XXXXXX.X.",
+        ".X........X.",
+        ".X.XXXX...X.",
+        ".X........X.",
+        ".XXXXXXXXXX.",
+        "............",
+    )
+    private val pxTools = pxGlyph(
+        "............",
+        ".XXXX..XXXX.",
+        ".X##X..X##X.",
+        ".X##X..X##X.",
+        ".XXXX..XXXX.",
+        "............",
+        ".XXXX..XXXX.",
+        ".X##X..X##X.",
+        ".X##X..X##X.",
+        ".XXXX..XXXX.",
+        "............",
+        "............",
+    )
+
+    private val pxStar = pxGlyph(
+        ".....XX.....",
+        ".....XX.....",
+        "....X##X....",
+        ".XXXXXXXXXX.",
+        "..X######X..",
+        "...XXXXXX...",
+        "...XXXXXX...",
+        "..XXX..XXX..",
+        ".XXX....XXX.",
+        ".XX......XX.",
+        "............",
+        "............",
+    )
+    private val pxMoon = pxGlyph(
+        "....XXXX....",
+        "..XXXXXX....",
+        ".XXXXX......",
+        ".XXXX.......",
+        "XXXX........",
+        "XXXX........",
+        "XXXX........",
+        ".XXXX.......",
+        ".XXXXX......",
+        "..XXXXXX....",
+        "....XXXX....",
+        "............",
+    )
+    private val pxRocket = pxGlyph(
+        ".....XX.....",
+        "....XXXX....",
+        "...XXXXXX...",
+        "...XX##XX...",
+        "...XX##XX...",
+        "...XXXXXX...",
+        "..XXXXXXXX..",
+        ".XX.XXXX.XX.",
+        ".X..XXXX..X.",
+        "....#..#....",
+        ".....##.....",
+        "............",
+    )
+    private val pxBolt = pxGlyph(
+        "......XXXX..",
+        ".....XXXX...",
+        "....XXXX....",
+        "...XXXX.....",
+        "..XXXXXXXXX.",
+        "..XXXXXXXX..",
+        "......XXXX..",
+        ".....XXXX...",
+        "....XXXX....",
+        "...XXX......",
+        "..XX........",
+        "............",
+    )
+    private val pxPlanet = pxGlyph(
+        ".........XX.",
+        "....XXXX.XX.",
+        "...XXXXXX...",
+        "..XXXX#XXX..",
+        "..XXXXXXXX..",
+        ".XXXXXXXXXX.",
+        "XXX.XXXX.XX.",
+        "XX..XXXX....",
+        "....XXXX....",
+        "............",
+        "............",
+        "............",
+    )
+    private val pxLeaf = pxGlyph(
+        ".......XXXX.",
+        ".....XXXXXX.",
+        "....XXXX#XX.",
+        "...XXXX#XXX.",
+        "..XXXX#XXX..",
+        "..XXX#XXXX..",
+        ".XXX#XXXX...",
+        ".XX#XXXX....",
+        ".XXXXXX.....",
+        "..XXXX......",
+        ".XX.........",
+        "X...........",
+    )
+    private val pxCat = pxGlyph(
+        ".XX......XX.",
+        ".XXX....XXX.",
+        ".XXXX..XXXX.",
+        ".XXXXXXXXXX.",
+        ".XXXXXXXXXX.",
+        ".XX#XXXX#XX.",
+        ".XXXXXXXXXX.",
+        ".XXXX##XXXX.",
+        ".XXXXXXXXXX.",
+        "..XXXXXXXX..",
+        "............",
+        "............",
+    )
+    private val pxGear = pxGlyph(
+        ".....XX.....",
+        "..X..XX..X..",
+        ".XXXXXXXXXX.",
+        "..XX....XX..",
+        "XXXX....XXXX",
+        "XXXX....XXXX",
+        "..XX....XX..",
+        ".XXXXXXXXXX.",
+        "..X..XX..X..",
+        ".....XX.....",
+        "............",
+        "............",
+    )
+    private val pxLock = pxGlyph(
+        "....XXXX....",
+        "...XX..XX...",
+        "...XX..XX...",
+        "...XX..XX...",
+        ".XXXXXXXXXX.",
+        ".XXXXXXXXXX.",
+        ".XXXX##XXXX.",
+        ".XXXX##XXXX.",
+        ".XXXXXXXXXX.",
+        ".XXXXXXXXXX.",
+        "............",
+        "............",
+    )
+    private val pxBackspace = pxGlyph(
+        "............",
+        "....XXXXXXXX",
+        "...XXXXXXXXX",
+        "..XXXX#XXX#X",
+        ".XXXXXX#X#XX",
+        "XXXXXXXX#XXX",
+        ".XXXXXX#X#XX",
+        "..XXXX#XXX#X",
+        "...XXXXXXXXX",
+        "....XXXXXXXX",
+        "............",
+        "............",
+    )
+
+    /** Retro 8-bit pixel-art icons for [ThemeStyle.PIXEL_8BIT]. */
+    val pixelIcons = IconSet(
+        avatars = listOf(pxStar, pxMoon, pxRocket, pxBolt, pxPlanet, pxLeaf, pxCat, pxListen),
+        folders = mapOf(
+            "watch" to pxWatch,
+            "listen" to pxListen,
+            "games" to pxGames,
+            "social" to pxSocial,
+            "news" to pxNews,
+            "tools" to pxTools,
+        ),
+        gear = pxGear,
+        lock = pxLock,
+        backspace = pxBackspace,
+    )
 }
 
 /**
@@ -237,6 +514,48 @@ fun bakeNeon(g: Glyph, sizePx: Float, color: Color, daylit: Boolean, typeface: T
     val cv = android.graphics.Canvas(bmp)
     val m = Matrix().apply { setScale(s, s); postTranslate(pad, pad) }
 
+    val pixelPart = g.parts.filterIsInstance<GPixel>().firstOrNull()
+    if (pixelPart != null) {
+        val grid = pixelPart.grid
+        val rows = grid.size.coerceAtLeast(1)
+        val cols = (grid.maxOfOrNull { it.length } ?: 1).coerceAtLeast(1)
+        val cell = sizePx / maxOf(rows, cols)
+        val x0 = pad + (sizePx - cols * cell) / 2f
+        val y0 = pad + (sizePx - rows * cell) / 2f
+        val pxPaint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+        val drop = (cell * .28f).coerceAtLeast(1f)
+        val shadowArgb = Color(0x99090E1C).toArgb()
+        val mainArgb = color.toArgb()
+        val hiArgb = lerp(color, Color.White, .42f).toArgb()
+        // Crisp 1-step pixel shadow underneath
+        pxPaint.color = shadowArgb
+        grid.forEachIndexed { r, row ->
+            row.forEachIndexed { c, ch ->
+                if (ch != '.') {
+                    val l = kotlin.math.floor((x0 + c * cell + drop).toDouble()).toFloat()
+                    val t = kotlin.math.floor((y0 + r * cell + drop).toDouble()).toFloat()
+                    val ri = kotlin.math.ceil((x0 + (c + 1) * cell + drop).toDouble()).toFloat()
+                    val b = kotlin.math.ceil((y0 + (r + 1) * cell + drop).toDouble()).toFloat()
+                    cv.drawRect(l, t, ri, b, pxPaint)
+                }
+            }
+        }
+        // Main pixel cells
+        grid.forEachIndexed { r, row ->
+            row.forEachIndexed { c, ch ->
+                if (ch != '.') {
+                    pxPaint.color = if (ch == '#') hiArgb else mainArgb
+                    val l = kotlin.math.floor((x0 + c * cell).toDouble()).toFloat()
+                    val t = kotlin.math.floor((y0 + r * cell).toDouble()).toFloat()
+                    val ri = kotlin.math.ceil((x0 + (c + 1) * cell).toDouble()).toFloat()
+                    val b = kotlin.math.ceil((y0 + (r + 1) * cell).toDouble()).toFloat()
+                    cv.drawRect(l, t, ri, b, pxPaint)
+                }
+            }
+        }
+        return Baked(bmp.asImageBitmap(), pad)
+    }
+
     val path = android.graphics.Path()
     val textParts = mutableListOf<GText>()
     g.parts.forEach { p ->
@@ -245,6 +564,7 @@ fun bakeNeon(g: Glyph, sizePx: Float, color: Color, daylit: Boolean, typeface: T
             is GCircle -> path.addCircle(p.x, p.y, p.r, android.graphics.Path.Direction.CW)
             is GRect -> path.addRoundRect(RectF(p.x, p.y, p.x + p.w, p.y + p.h), p.rx, p.rx, android.graphics.Path.Direction.CW)
             is GText -> textParts += p
+            is GPixel -> Unit
         }
     }
     textParts.forEach { t ->

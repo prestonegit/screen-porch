@@ -1,12 +1,15 @@
 package app.screenporch.tv
 
 import androidx.compose.ui.graphics.Color
+import app.screenporch.tv.data.AVATAR_COUNT
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.FolderPaint
 import app.screenporch.tv.data.PERSON_COLORS
 import app.screenporch.tv.data.PersonPaints
 import app.screenporch.tv.sky.Skies
 import app.screenporch.tv.sky.genPixelWorld
+import app.screenporch.tv.ui.GPixel
+import app.screenporch.tv.ui.Glyphs
 import app.screenporch.tv.ui.ThemeStyle
 import app.screenporch.tv.ui.Themes
 import app.screenporch.tv.ui.forText
@@ -110,9 +113,39 @@ class ThemeTest {
         assertEquals(ThemeStyle.PIXEL_8BIT, p.style)
         assertEquals(0, p.buttonRadius)
         assertFalse(p.glow)
+        assertFalse(p.displayBold)
         assertTrue(p.capsLabels)
         assertTrue(p.coloredText)
-        assertEquals(R.font.pixelify_sans, p.headsupFont)
+        assertEquals(R.font.silkscreen, p.headsupFont)
+        assertEquals(Glyphs.pixelIcons, p.icons)
+    }
+
+    @Test fun everyThemeHasCompleteIconSet() {
+        Themes.all.forEach { t ->
+            assertEquals("Expected $AVATAR_COUNT avatars for ${t.key}", AVATAR_COUNT, t.icons.avatars.size)
+            Folder.entries.forEach { f ->
+                assertTrue("Missing folder icon ${f.key} in ${t.key}", f.key in t.icons.folders)
+                assertTrue("Empty folder glyph ${f.key} in ${t.key}", t.icons.folder(f.key).parts.isNotEmpty())
+            }
+            assertTrue(t.icons.gear.parts.isNotEmpty())
+            assertTrue(t.icons.lock.parts.isNotEmpty())
+            assertTrue(t.icons.backspace.parts.isNotEmpty())
+        }
+    }
+
+    @Test fun eightBitIconsAreValidPixelGrids() {
+        val icons = Themes.pixel.icons
+        val allGlyphs = icons.avatars + icons.folders.values + listOf(icons.gear, icons.lock, icons.backspace)
+        allGlyphs.forEach { g ->
+            val px = g.parts.filterIsInstance<GPixel>().singleOrNull()
+            assertTrue("Expected a GPixel part in 8-bit icon", px != null)
+            val rows = px!!.grid
+            assertTrue("Pixel grid must be non-empty", rows.isNotEmpty())
+            val width = rows.first().length
+            assertTrue("Pixel grid rows must be non-empty", width > 0)
+            assertTrue("Pixel grid must be rectangular", rows.all { it.length == width })
+            assertTrue("Pixel grid must have drawn cells", rows.any { row -> row.any { it != '.' } })
+        }
     }
 
     @Test fun labelRespectsCapsLabelsSetting() {
