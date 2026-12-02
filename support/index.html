@@ -115,8 +115,6 @@
 </main>
 
 <script>
-  // TODO: Replace this placeholder with your real support email address before hosting.
-  const SUPPORT_EMAIL = "support@example.com";
 
   function b64urlToBytes(str) {
     const clean = str.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
@@ -177,9 +175,6 @@
 
   function renderData(d) {
     const plain = buildPlainSummary(d);
-    const subject = encodeURIComponent(`Screen Porch support (${d.v}, Android ${d.rel})`);
-    const body = encodeURIComponent("Describe what happened:\n\n\n--- Diagnostic summary ---\n" + plain);
-    const mailto = `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`;
     const buf = Array.isArray(d.b) ? d.b : [];
 
     const eventsHtml = buf.length === 0
@@ -195,7 +190,7 @@
 
     document.getElementById("output").innerHTML = `
       <div class="actions">
-        <a class="btn" href="${mailto}">Email this to support</a>
+        <a class="btn" href="https://github.com/prestonegit/screen-porch/issues">Open support issues</a>
         <button class="btn secondary" id="copy-btn" type="button">Copy summary</button>
       </div>
       <div class="card">
