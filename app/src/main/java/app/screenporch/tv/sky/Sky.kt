@@ -82,6 +82,9 @@ data class SkyLook(
     val night: Float,    // 1 = full night
     val winTint: Float = 0f, // 1 = windows reflect the daytime sky
     val lightsOut: Float = 0f, // 0..1: share of the city's windows switched off for the night, one at a time
+    val mid: Color = Color.Transparent,  // porch: the row of houses behind the street
+    val lawn: Color = Color.Transparent, // porch: the grass
+    val sun: Color = Color.Transparent,  // porch: the sun's fill
 ) {
     /** In daylight, neon tubes get a dark backing and a shadow so they keep their contrast. */
     val daylit get() = night < 0.5f
@@ -97,30 +100,30 @@ object Skies {
     val day get() = if (porch) porchDay else cityDay
     val evening get() = if (porch) porchEvening else cityEvening
 
-    // The porch: a real blue hour, no magenta.
+    // The porch: muted, low-saturation skies in the spirit of the painted time's-up scene.
     private val porchNight = SkyLook(
-        stops = listOf(c(0xFF060A16), c(0xFF0B1226), c(0xFF111B33), c(0xFF18233D), c(0xFF1F2B45), c(0xFF26324B)),
-        far = c(0xFF141B2C), near = c(0xFF070A12), windows = 1f, cloud = Color.Transparent,
-        stars = 1f, moon = 1f, sol = 0f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-        ground = Color(0x8C03050C), night = 1f,
+        stops = listOf(c(0xFF0D1426), c(0xFF131C33), c(0xFF1A2540), c(0xFF222E4A), c(0xFF2A3753), c(0xFF2A3753)),
+        far = c(0xFF1B2338), near = c(0xFF0B101C), windows = 1f, cloud = Color.Transparent,
+        stars = .8f, moon = 1f, sol = 0f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
+        ground = Color(0x5903050C), night = 1f, mid = c(0xFF131A2B), lawn = c(0xFF0F1A20), sun = c(0xFFF3C48F),
     )
     private val porchMorning = SkyLook(
-        stops = listOf(c(0xFF1B3156), c(0xFF34588A), c(0xFF6E8DB6), c(0xFFC2B4B9), c(0xFFF0D2AE), c(0xFFF6E1C4)),
-        far = c(0xFF55668A), near = c(0xFF1A2236), windows = .5f, cloud = Color(0x40FFE4CC),
-        stars = .2f, moon = 0f, sol = 0f, dawnSun = .8f, duskSun = 0f, scrim = .7f,
-        ground = Color(0x8C03050C), night = 0f,
+        stops = listOf(c(0xFF5E7FA3), c(0xFF8CA3B6), c(0xFFC4B7B5), c(0xFFE8CBB2), c(0xFFF5DFC4), c(0xFFF5DFC4)),
+        far = c(0xFF8E9BAE), near = c(0xFF4A586E), windows = .45f, cloud = Color(0xCCF6E3D2),
+        stars = .1f, moon = 0f, sol = 0f, dawnSun = .9f, duskSun = 0f, scrim = 0f,
+        ground = Color(0x4003050C), night = 0f, mid = c(0xFF6B7A92), lawn = c(0xFF5D7058), sun = c(0xFFF6D9A8),
     )
     private val porchDay = SkyLook(
-        stops = listOf(c(0xFF3D86CC), c(0xFF5A9DD8), c(0xFF84B8E2), c(0xFFAFD2EC), c(0xFFD5E8F3), c(0xFFEEF5F7)),
-        far = c(0xFF8AA9C4), near = c(0xFF3E5D7C), windows = .3f, cloud = Color(0xBFFFFFFF),
+        stops = listOf(c(0xFF9CC4DE), c(0xFFB4D4E6), c(0xFFCFE2EC), c(0xFFE4EEF0), c(0xFFF2F1E8), c(0xFFF2F1E8)),
+        far = c(0xFFB4C4D2), near = c(0xFF6F86A3), windows = 0f, cloud = Color(0xE6F7F3EA),
         stars = 0f, moon = 0f, sol = 1f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-        ground = Color(0x730A1E36), night = 0f, winTint = 1f,
+        ground = Color(0x2603050C), night = 0f, mid = c(0xFF95A9BC), lawn = c(0xFF9DBE8D), sun = c(0xFFF8E7BC),
     )
     private val porchEvening = SkyLook(
-        stops = listOf(c(0xFF19223F), c(0xFF2C3A64), c(0xFF56628C), c(0xFFA58690), c(0xFFE3A982), c(0xFFF0C493)),
-        far = c(0xFF4A4A68), near = c(0xFF181A28), windows = .5f, cloud = Color(0x40FFC8A8),
-        stars = .3f, moon = 0f, sol = 0f, dawnSun = 0f, duskSun = .95f, scrim = .7f,
-        ground = Color(0x8C03050C), night = 0f,
+        stops = listOf(c(0xFF3A4468), c(0xFF6A6C8C), c(0xFFA98B94), c(0xFFD9A58A), c(0xFFEFC59A), c(0xFFEFC59A)),
+        far = c(0xFF6A6580), near = c(0xFF33324A), windows = .55f, cloud = Color(0xB3F0CDB4),
+        stars = .2f, moon = 0f, sol = 0f, dawnSun = 0f, duskSun = .95f, scrim = 0f,
+        ground = Color(0x4003050C), night = 0f, mid = c(0xFF4D4A66), lawn = c(0xFF3E4A44), sun = c(0xFFF3C48F),
     )
 
     private val cityNight = SkyLook(
@@ -157,6 +160,7 @@ object Skies {
             sol = f(a.sol, b.sol), dawnSun = f(a.dawnSun, b.dawnSun), duskSun = f(a.duskSun, b.duskSun),
             scrim = f(a.scrim, b.scrim), ground = lerp(a.ground, b.ground, t), night = f(a.night, b.night), winTint = f(a.winTint, b.winTint),
             lightsOut = f(a.lightsOut, b.lightsOut),
+            mid = lerp(a.mid, b.mid, t), lawn = lerp(a.lawn, b.lawn, t), sun = lerp(a.sun, b.sun, t),
         )
     }
 }
@@ -292,73 +296,6 @@ private fun genCity(): City {
     return City(far, near, wins, beacons)
 }
 
-/**
- * The porch view: a street of houses with pitched roofs and trees between them, a tree line
- * behind, warm windows and porch lamps (in [City.beacons]).
- */
-private fun genTown(): City {
-    val rnd = Random(23)
-    fun r() = rnd.nextFloat()
-    val wl = DH
-    val lawn = wl - 70f
-    val far = Path()
-    var x = -40f
-    while (x < 1980f) { // a soft tree line behind the street
-        val rad = 50 + r() * 45
-        val cy = lawn - 120 - r() * 60
-        far.addOval(Rect(Offset(x, cy), rad))
-        far.addRect(Rect(x - rad, cy, x + rad, wl))
-        x += rad * 1.1f
-    }
-    val near = Path()
-    near.addRect(Rect(-20f, lawn, 1940f, wl))
-    val wins = mutableListOf<Win>()
-    val lamps = mutableListOf<Offset>()
-    fun win(wx: Float, wy: Float, w: Float, h: Float) {
-        if (r() < .62f) {
-            val col = if (r() < .75f) Color(0xFFFFC98A) else Color(0xFFFFE6B8)
-            val delay = .7f + abs(wx - 960) / 960 * 1.1f + r() * .25f
-            wins += Win(Rect(wx, wy, wx + w, wy + h), col, r() < .75f, delay)
-        }
-    }
-    x = -30f
-    while (x < 1960f) {
-        if (r() < .55f) { // a tree in the gap
-            val tx = x + 30 + r() * 30
-            val th = 150 + r() * 110
-            near.addRect(Rect(tx - 6, lawn - th * .45f, tx + 6, lawn))
-            val cr = 42 + r() * 30
-            near.addOval(Rect(Offset(tx, lawn - th + cr * .6f), cr))
-            near.addOval(Rect(Offset(tx - cr * .55f, lawn - th + cr * 1.2f), cr * .8f))
-            near.addOval(Rect(Offset(tx + cr * .55f, lawn - th + cr * 1.15f), cr * .8f))
-            x += 70 + r() * 40
-        } else x += 24 + r() * 30
-        val w = 170 + r() * 110
-        val wall = 105 + r() * 55
-        val roof = 55 + r() * 40
-        val top = lawn - wall
-        near.addRect(Rect(x, top, x + w, lawn))
-        near.moveTo(x - 14, top + 2); near.lineTo(x + w / 2, top - roof); near.lineTo(x + w + 14, top + 2); near.close()
-        if (r() < .45f) { // chimney
-            val cx = x + w * (.68f + r() * .12f)
-            near.addRect(Rect(cx, top - roof * .8f, cx + 18, top - roof * .25f))
-        }
-        // two or three windows, a door with a porch lamp beside it
-        val door = x + w * (.2f + r() * .55f)
-        near.addRect(Rect(x - 6, lawn - 6, x + w + 6, lawn)) // step
-        val ww = 26f; val wh = 30f
-        var wx = x + 22
-        while (wx + ww < x + w - 18) {
-            if (abs(wx + ww / 2 - door) > 40) win(wx, top + wall * .28f, ww, wh)
-            wx += 48 + r() * 22
-        }
-        if (roof > 70 && r() < .5f) win(x + w / 2 - 10, top - roof * .45f, 20f, 22f) // attic
-        lamps += Offset(door + 22, lawn - 52)
-        x += w
-    }
-    return City(far, near, wins, lamps)
-}
-
 private class SkyStar(val x: Float, val y: Float, val r: Float, val a: Float)
 
 private val STARS = Random(5).let { rnd ->
@@ -390,7 +327,8 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
         cloud = look0.cloud.copy(alpha = look0.cloud.alpha * busy), scrim = look0.scrim * busy,
     )
     val porch = app.screenporch.tv.ui.Themes.current.porch
-    val city = remember(porch) { if (porch) genTown() else genCity() }
+    val city = remember { genCity() }
+    val town = remember { genTown() }
     var winVersion by remember { mutableIntStateOf(0) }
     val intro = remember { Animatable(if (animate) 0f else 3f) }
     LaunchedEffect(introKey) {
@@ -403,7 +341,8 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
     LaunchedEffect(animate) {
         while (animate) {
             kotlinx.coroutines.delay(1300)
-            city.wins[Random.nextInt(city.wins.size)].let { it.lit = !it.lit }
+            if (porch) town.panes[Random.nextInt(town.panes.size)].let { it.lit = !it.lit }
+            else city.wins[Random.nextInt(city.wins.size)].let { it.lit = !it.lit }
             winVersion++
         }
     }
@@ -421,12 +360,17 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
                 val sx = if (sunRight) 1660f + 55f - 285f else 0f // profile/PIN screens: moon and sun sit top right
                 val sy = if (sunRight) -50f else 0f
                 translate(sx, sy) {
-                    if (look.moon > 0f) drawMoon(look.moon)
-                    if (look.sol > 0f) drawSol(look.sol)
+                    if (porch) {
+                        if (look.moon > 0f) drawInkMoon(Offset(285f, 175f), look.moon)
+                        if (look.sol > 0f) drawInkSun(Offset(300f, 170f), look.sol, look.sun)
+                    } else {
+                        if (look.moon > 0f) drawMoon(look.moon)
+                        if (look.sol > 0f) drawSol(look.sol)
+                    }
                 }
                 if (porch) {
-                    if (look.dawnSun > 0f) drawLowSun(DW * .30f, .8f, look.dawnSun, Color(0xFFFFF1D2), Color(0xFFFFC08A))
-                    if (look.duskSun > 0f) drawLowSun(DW * .72f, 1f, look.duskSun, Color(0xFFFFE3B0), Color(0xFFF59A6E))
+                    if (look.dawnSun > 0f) drawLowPorchSun(DW * .30f, look.dawnSun, look.sun)
+                    if (look.duskSun > 0f) drawLowPorchSun(DW * .72f, look.duskSun, look.sun)
                 } else {
                     if (look.dawnSun > 0f) drawStripedSun(DW * .30f, .8f, look.dawnSun, Color(0xFFFFF3C4), Color(0xFFFFA38A))
                     if (look.duskSun > 0f) drawStripedSun(DW * .72f, 1f, look.duskSun, Color(0xFFFFE08A), Color(0xFFFF6A7A))
@@ -442,7 +386,7 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
             }
         }
         // Midday sun rays: a layer just the size of the rays, turned by the GPU (never redrawn).
-        if (look.sol > 0.02f) {
+        if (look.sol > 0.02f && !porch) {
             val c = if (sunRight) Offset(1730f, 120f) else Offset(300f, 170f)
             Canvas(
                 Modifier
@@ -463,7 +407,7 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
                     val t = tick.value
                     translationX = if (t == 0L) 0f else sin(t / 110_000.0 * 2 * PI).toFloat() * 80f * size.width / DW
                 }
-            ) { design { translate(0f, -480f) { CLOUDS.forEach { drawCloud(it, look.cloud) } } } }
+            ) { design { translate(0f, -480f) { CLOUDS.forEach { if (porch) drawInkCloud(it.x, it.y - it.h * .3f, it.w * .55f, it.h * 1.1f, look.cloud) else drawCloud(it, look.cloud) } } } }
         }
         if (busy > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = busy }) {
         // Small moving things, drawn directly (tiny areas, no layers): twinkles, plane, birds, shooting stars.
@@ -474,6 +418,11 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
             val iv = intro.value
             design {
                 translate(0f, -CITY_TOP) {
+                    if (porch) {
+                        drawTown(town, look, iv)
+                        drawPorchRail(look)
+                        return@translate
+                    }
                     drawPath(city.far, look.far)
                     drawPath(city.near, look.near)
                     city.wins.forEachIndexed { i, w ->
@@ -485,7 +434,6 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
                         if (a > 0f) drawRect(lerp(w.color, Color(0xFFDDF2FF), look.winTint).copy(alpha = a), w.r.topLeft, w.r.size)
                     }
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, look.ground), startY = DH - 200f, endY = DH), Offset(0f, DH - 200f), Size(DW, 200f))
-                    if (porch) drawRail(lerp(look.near, Color.Black, .45f))
                 }
             }
         }
@@ -499,7 +447,7 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
                     if (porch) {
                         // Porch lamps: steady, warmer as it gets dark.
                         val lit = (.25f + .75f * look.night).coerceAtMost(1f) * (1f - look.lightsOut * .5f)
-                        city.beacons.forEach {
+                        town.lamps.forEach {
                             drawCircle(Brush.radialGradient(listOf(Color(0xFFFFC27A).copy(alpha = .35f * lit), Color.Transparent), it, 34f), 34f, it)
                             drawCircle(Color(0xFFFFE2B0).copy(alpha = lit), 4.5f, it)
                         }
@@ -561,30 +509,6 @@ private fun DrawScope.drawRays(c: Offset) {
     drawPath(ray, Brush.radialGradient(0f to Color(0x33FFFCE6), .12f to Color(0x29FFFCE6), 1f to Color.Transparent, center = c, radius = 450f))
 }
 
-/** The porch's sun: a plain warm disc low over the roofs, with a soft halo. */
-private fun DrawScope.drawLowSun(cx: Float, scale: Float, a: Float, top: Color, bottom: Color) {
-    val r = 120f * scale
-    val c = Offset(cx, HORIZON - 150f)
-    drawCircle(Brush.radialGradient(listOf(top.copy(alpha = .35f * a), Color.Transparent), c, r * 3f), r * 3f, c)
-    drawCircle(Brush.verticalGradient(listOf(top, bottom), startY = c.y - r, endY = c.y + r), r, c, alpha = a)
-}
-
-/** The porch rail along the bottom: the view is from the porch. */
-private fun DrawScope.drawRail(color: Color) {
-    val top = DH - 118f
-    drawRect(color, Offset(0f, top), Size(DW, 14f))
-    drawRect(color, Offset(0f, DH - 26f), Size(DW, 26f))
-    var x = 18f
-    var i = 0
-    while (x < DW) {
-        val post = i % 11 == 0
-        val w = if (post) 26f else 11f
-        drawRect(color, Offset(x - w / 2, if (post) top - 16f else top), Size(w, DH - top))
-        if (post) drawRect(color, Offset(x - 19f, top - 22f), Size(38f, 10f))
-        x += 44f; i++
-    }
-}
-
 /** Retro striped half-sun sitting on the horizon, behind the city. */
 private fun DrawScope.drawStripedSun(cx: Float, scale: Float, a: Float, top: Color, bottom: Color) {
     val r = 230f * scale
@@ -620,7 +544,7 @@ private fun DrawScope.drawCloud(c: Cloud, color: Color) {
 
 /* ---------------------------------------------------------------- plane, birds, shooting stars */
 
-private val FIREFLIES = Random(9).let { rnd -> List(16) { Offset(80f + rnd.nextFloat() * 1760f, 800f + rnd.nextFloat() * 150f) } }
+private val FIREFLIES = Random(9).let { rnd -> List(16) { Offset(80f + rnd.nextFloat() * 1760f, 840f + rnd.nextFloat() * 130f) } }
 
 @Composable
 private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {

@@ -62,7 +62,8 @@ private val AMBER get() = Themes.current.grownUp
 /** Darkens the top of the sky so words stay readable over it. */
 @Composable
 fun Scrim() {
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xB30A0720), .7f to Color(0x660A0720), 1f to Color.Transparent)))
+    val c = Themes.current.scrim
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to c, .7f to c.copy(alpha = c.alpha * .55f), 1f to Color.Transparent)))
 }
 
 /* ---------------------------------------------------------------- welcome */
@@ -76,8 +77,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Scrim()
         Column(Modifier.align(Alignment.TopCenter).padding(top = 150.u), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (Themes.current.porch) NeonText("Screen Porch", PINK, 170.us, family = Yellowtail, daylit = sky.look.daylit, sign = true)
-            else NeonText("Screen Porch", PINK, 150.us, daylit = sky.look.daylit)
+            NeonText("Screen Porch", PINK, 150.us, daylit = sky.look.daylit)
             Spacer(Modifier.height(70.u))
             Words("A calmer home screen for everyone who watches this TV.", 40, INK)
             Spacer(Modifier.height(80.u))
@@ -181,7 +181,7 @@ fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, onDone: () -
                     value = name,
                     onValueChange = { name = it.take(20) },
                     singleLine = true,
-                    textStyle = TextStyle(fontFamily = TiltNeon, fontSize = 48.us, color = INK),
+                    textStyle = TextStyle(fontFamily = Themes.current.display, fontSize = 48.us, color = INK),
                     cursorBrush = SolidColor(PINK),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { typing = false }),
@@ -345,7 +345,7 @@ fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: 
                             onClick = { family.toggleHidden(f.key) },
                         ) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 28.u), verticalAlignment = Alignment.CenterVertically) {
-                                Words(f.label, 38, if (shown) Color(f.neon) else INK.copy(alpha = .45f), Modifier.weight(1f), neonFace = true)
+                                Words(f.label, 38, if (shown) Color(f.neon).forText else if (Themes.current.porch) QUIET else INK.copy(alpha = .45f), Modifier.weight(1f), neonFace = true)
                                 Words("${appCount(byFolder[f]?.size ?: 0)}${if (shown) "" else " · hidden"}", 24, QUIET, Modifier.padding(end = 20.u))
                                 Switch(shown, Color(f.neon))
                             }
@@ -353,7 +353,7 @@ fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: 
                     }
                 }
                 Column(Modifier.weight(1f).height(640.u).clip(RoundedCornerShape(28.u)).background(PANEL).padding(28.u)) {
-                    Words(label("In ${current.label}"), 24, Color(current.neon))
+                    Words(label("In ${current.label}"), 24, Color(current.neon).forText)
                     Spacer(Modifier.height(18.u))
                     LazyVerticalGrid(GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(18.u), verticalArrangement = Arrangement.spacedBy(18.u)) {
                         items(byFolder[current].orEmpty(), key = { it.pkg }) { app ->
@@ -380,8 +380,8 @@ fun AppChip(app: TvApp, color: Color, hint: String? = null, on: Boolean? = null,
             Box(Modifier.size(140.u, 64.u), contentAlignment = Alignment.Center) { AppArt(app, 56.u) }
             Words(app.label, 22, if (on == false) INK.copy(alpha = .5f) else INK, Modifier.padding(horizontal = 8.u))
             when {
-                on == true -> Words("✓ Chosen", 26, color, bold = true)
-                hint != null && f -> Words(hint, 18, color)
+                on == true -> Words("✓ Chosen", 26, color.forText, bold = true)
+                hint != null && f -> Words(hint, 18, color.forText)
             }
         }
     }

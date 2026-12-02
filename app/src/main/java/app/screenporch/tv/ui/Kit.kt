@@ -81,12 +81,12 @@ fun Words(
 ) = BasicText(
     text, modifier,
     style = TextStyle(
-        fontFamily = if (neonFace) Themes.current.display else null,
-        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium,
+        fontFamily = if (neonFace) Themes.current.display else Themes.current.body,
+        fontWeight = if (neonFace && Themes.current.porch) FontWeight.SemiBold else if (bold) FontWeight.SemiBold else FontWeight.Medium,
         fontSize = (if (neonFace) size else size.coerceAtLeast(26)).us,
         color = color,
         textAlign = if (center) TextAlign.Center else TextAlign.Unspecified,
-        shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC0A0720), androidx.compose.ui.geometry.Offset(0f, 2f), 12f),
+        shadow = if (Themes.current.porch) null else androidx.compose.ui.graphics.Shadow(Color(0xCC0A0720), androidx.compose.ui.geometry.Offset(0f, 2f), 12f),
     ),
     maxLines = lines, overflow = TextOverflow.Ellipsis,
 )
@@ -110,6 +110,7 @@ fun FocusBox(
     onClick: () -> Unit,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
+    if (Themes.current.porch) return PaperBox(modifier, fr, selected, shape, dashed, onClick, content)
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     // A small, settled lift: no overshoot into the neighbours.
@@ -164,6 +165,7 @@ fun FocusBox(
  */
 @Composable
 fun Pill(text: String, color: Color = PINK, modifier: Modifier = Modifier, fr: FocusRequester? = null, strong: Boolean = true, onClick: () -> Unit) {
+    if (Themes.current.porch) return PaperButton(text, modifier, fr, strong, onClick)
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val s by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "pill")
@@ -238,7 +240,15 @@ fun Avatar(p: Person, size: Dp, lit: Float = 1f) {
     val sky = LocalSky.current
     val color = Color(p.neon)
     val glyph = Glyphs.avatars[p.avatar.mod(Glyphs.avatars.size)]
-    val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit)
+    val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit, onSpot = Themes.current.porch)
+    if (Themes.current.porch) {
+        // A pastel spot with the drawing in ink, outlined like the time's-up scene.
+        Box(
+            Modifier.size(size).clip(CircleShape).background(color).border(3.u, INK, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.size(size * .56f).neon(baked) { 1f }) }
+        return
+    }
     Box(
         Modifier.size(size).clip(CircleShape).background(PANEL).border(5.u, color.copy(alpha = .5f + .5f * lit), CircleShape),
         contentAlignment = Alignment.Center,
@@ -297,10 +307,89 @@ fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: 
                 .border(if (focused) 4.u else 2.u, color.copy(alpha = if (focused) 1f else .5f), RoundedCornerShape(22.u))
                 .padding(vertical = 14.u),
             contentAlignment = Alignment.Center,
-        ) { Words(lengthText(minutes), 56, Color(0xFFFFF6D6), neonFace = true) }
+        ) { Words(lengthText(minutes), 56, if (Themes.current.porch) INK else Color(0xFFFFF6D6), neonFace = true) }
         Words(if (live && minutes < 480) "▼  " + lengthText(step(1)) else " ", 28, QUIET)
     }
 }
 
 /** "1 app", "3 apps". */
 fun appCount(n: Int) = if (n == 1) "1 app" else "$n apps"
+
+/* ---------------------------------------------------------------- paper and ink (the porch) */
+
+private val INK_LINE = 3
+
+/**
+ * The focus cue on the porch: the card grows a little, a terracotta ring floats just outside it,
+ * and it casts a flat ink shadow. No glow. Unmistakable from the couch, quiet everywhere else.
+ */
+fun Modifier.paperFocus(focused: Boolean, shape: RoundedCornerShape, ring: Color, ringPx: Float, gapPx: Float, liftPx: Float): Modifier = drawBehind {
+    if (!focused) return@drawBehind
+    val r = shape.topStart.toPx(size, this)
+    drawRoundRect(
+        Color(0x402A2240), topLeft = androidx.compose.ui.geometry.Offset(0f, liftPx), size = size,
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
+    )
+    val o = gapPx + ringPx / 2
+    drawRoundRect(
+        ring, topLeft = androidx.compose.ui.geometry.Offset(-o, -o),
+        size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + o), style = androidx.compose.ui.graphics.drawscope.Stroke(ringPx),
+    )
+}
+
+@Composable
+private fun PaperBox(
+    modifier: Modifier,
+    fr: FocusRequester?,
+    selected: Boolean,
+    shape: RoundedCornerShape,
+    dashed: Boolean,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.(focused: Boolean) -> Unit,
+) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val s by animateFloatAsState(if (focused) 1.06f else 1f, tween(150), label = "paper")
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    Box(
+        modifier
+            .graphicsLayer { scaleX = s; scaleY = s }
+            .paperFocus(focused, shape, PINK, with(d) { 6.u.toPx() }, with(d) { 5.u.toPx() }, with(d) { 10.u.toPx() })
+            .clip(shape)
+            .background(PANEL)
+            .border(INK_LINE.u, if (selected && !focused) PINK else INK.copy(alpha = if (dashed) .45f else 1f), shape)
+            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+            .clickable(interactionSource = src, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content(focused) }
+}
+
+@Composable
+private fun PaperButton(text: String, modifier: Modifier, fr: FocusRequester?, primary: Boolean, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val s by animateFloatAsState(if (focused) 1.05f else 1f, tween(150), label = "button")
+    val shape = RoundedCornerShape(Themes.current.buttonRadius.u)
+    val filled = primary || focused
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    Box(
+        modifier
+            .graphicsLayer { scaleX = s; scaleY = s }
+            // A button turns terracotta when focused, so its ring is ink: it never melts into the fill.
+            .paperFocus(focused, shape, INK, with(d) { 4.u.toPx() }, with(d) { 6.u.toPx() }, with(d) { 6.u.toPx() })
+            .clip(shape)
+            .background(if (filled) PINK else PANEL)
+            .border(INK_LINE.u, if (filled) PINK else INK, shape)
+            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
+            .heightIn(min = 88.u)
+            .padding(horizontal = 44.u, vertical = 20.u),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(text, style = TextStyle(fontFamily = Themes.current.body, fontWeight = FontWeight.SemiBold, fontSize = 32.us, color = if (filled) Themes.current.onAccent else INK))
+    }
+}
+
+/** Words in a colour on City lights; plain ink on the porch, where colour is only for spots. */
+val Color.forText: Color get() = if (Themes.current.porch) INK else this

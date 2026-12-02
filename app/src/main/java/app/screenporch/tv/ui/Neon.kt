@@ -81,19 +81,13 @@ fun NeonText(
     sign: Boolean = false,
 ) {
     if (!Themes.current.glow && !sign) {
-        // The porch: plain painted letters with a soft shadow so they hold over any sky.
-        // Against a bright daytime sky the shadow is drawn twice, tight and dark, so pale paint still reads.
+        // The porch: flat ink, like the time's-up drawing. Colours are for spot fills, never for words.
         val style = TextStyle(
             fontFamily = if (family == TiltNeon) Themes.current.display else family,
-            fontWeight = if (family == TiltNeon) FontWeight.Medium else null,
-            fontSize = size, color = color.copy(alpha = alpha), letterSpacing = (-0.01).em,
-            shadow = if (daylit) Shadow(Color(0xF20A1426), androidx.compose.ui.geometry.Offset(0f, 1f), 7f)
-                else Shadow(Color(0xB30A0C16), androidx.compose.ui.geometry.Offset(0f, 3f), 14f),
+            fontWeight = if (family == TiltNeon) FontWeight.SemiBold else null,
+            fontSize = size, color = Themes.current.ink.copy(alpha = alpha), letterSpacing = (-0.01).em,
         )
-        Box(modifier, contentAlignment = Alignment.Center) {
-            if (daylit) BasicText(text, style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
-            BasicText(text, style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
-        }
+        BasicText(text, modifier, style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
         return
     }
     val core = lerp(color, Color.White, .55f).copy(alpha = alpha)
@@ -270,9 +264,8 @@ fun bakeNeon(g: Glyph, sizePx: Float, color: Color, daylit: Boolean, typeface: T
     }
     val argb = color.toArgb()
     if (painted) {
-        // Painted on, not lit: a soft shadow, then a slightly heavier line in the paint colour.
-        stroke(w * 1.3f, Color(0x8C0A0C16).toArgb(), blur = glow * .3f, dy = glow * .25f)
-        stroke(w * 1.15f, argb)
+        // Drawn in ink, like the time's-up scene: one even line, no glow, no shadow.
+        stroke(w, argb)
         return Baked(bmp.asImageBitmap(), pad)
     }
     if (daylit) {
@@ -288,14 +281,19 @@ fun bakeNeon(g: Glyph, sizePx: Float, color: Color, daylit: Boolean, typeface: T
     return Baked(bmp.asImageBitmap(), pad)
 }
 
+/** Ink for drawings that sit on a pastel spot: dark at every time of day. */
+val SPOT_INK = Color(0xFF2A2240)
+
 @Composable
-fun rememberBaked(g: Glyph, size: Dp, color: Color, daylit: Boolean): Baked {
+fun rememberBaked(g: Glyph, size: Dp, color: Color, daylit: Boolean, onSpot: Boolean = false): Baked {
     val px = with(LocalDensity.current) { size.toPx() }
     val ctx = LocalContext.current
     val painted = !Themes.current.glow
-    return remember(g, px, color, daylit, painted) {
-        val tf = if (painted) Typeface.SERIF else runCatching { ResourcesCompat.getFont(ctx, R.font.tilt_neon) }.getOrNull()
-        bakeNeon(g, px, color, daylit, tf, painted)
+    // Ink drawings on the porch; on a pastel spot always the dark ink, whatever the time of day.
+    val paint = if (!painted) color else if (onSpot) SPOT_INK else Themes.current.ink
+    return remember(g, px, paint, daylit, painted) {
+        val tf = runCatching { ResourcesCompat.getFont(ctx, if (painted) R.font.figtree else R.font.tilt_neon) }.getOrNull()
+        bakeNeon(g, px, paint, daylit, tf, painted)
     }
 }
 

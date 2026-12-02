@@ -10,7 +10,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** The colours a person can pick, in the current theme (index 0..4 is stored, so a theme swap keeps the choice). */
-object PersonPaints { var current by mutableStateOf(listOf(0xFF9CC5A1, 0xFFE58C74, 0xFFE9C46A, 0xFF92BCE0, 0xFFC4A0D6)) }
+object PersonPaints { var current by mutableStateOf(listOf(0xFFA9D5A9, 0xFFF2B8C9, 0xFFF7D99B, 0xFFB7C9E2, 0xFFD9C4E8)) }
 val PERSON_COLORS: List<Long> get() = PersonPaints.current
 const val AVATAR_COUNT = 8
 

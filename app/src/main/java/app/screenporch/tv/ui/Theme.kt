@@ -5,15 +5,41 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import app.screenporch.tv.R
+import app.screenporch.tv.data.FolderPaint
 import app.screenporch.tv.data.PersonPaints
+
+/** Titles on the porch: Fraunces (SIL OFL), soft and upright. */
+@OptIn(ExperimentalTextApi::class)
+val Fraunces = FontFamily(
+    Font(
+        R.font.fraunces, FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(600), FontVariation.Setting("opsz", 72f),
+            FontVariation.Setting("SOFT", 100f), FontVariation.Setting("WONK", 0f),
+        ),
+    ),
+)
+
+/** Everything else on the porch: Figtree (SIL OFL). */
+@OptIn(ExperimentalTextApi::class)
+val Figtree = FontFamily(
+    listOf(400, 500, 600).map { w ->
+        Font(R.font.figtree, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+    }
+)
 
 /**
  * How Screen Porch looks. Two themes share every screen:
  *
- * - Porch (the default): the end of the day seen from a front porch. One warm porch light instead
- *   of neon, house-paint colours, a serif for titles, a neighbourhood of rooftops and trees, a rail
- *   along the bottom. Nothing glows except the porch sign itself.
+ * - Porch (the default): the time's-up drawing carried into the whole app. Paper and ink: cream
+ *   cards with an ink outline by day, plum cards with cream ink once the sky is dark. One
+ *   terracotta accent, soft pastel spots instead of bright colours, nothing glows.
  * - City lights: the original neon city.
  */
 data class Theme(
@@ -21,38 +47,48 @@ data class Theme(
     val label: String,
     val ink: Color,
     val quiet: Color,
-    /** Primary buttons, step bars, highlights. */
+    /** The one accent: primary buttons, focus, progress. */
     val accent: Color,
     val onAccent: Color,
     val panel: Color,
-    /** Secondary highlights: "done" ticks and the like. */
+    /** "Done" ticks and the like. */
     val second: Color,
     /** Grown-up things: the "ask a grown-up" screens and their PIN pad. */
     val grownUp: Color,
     val clock: Color,
+    /** Person colours (spot fills on the porch, tubes in the city). */
     val people: List<Long>,
+    /** Over the sky behind setup screens, so words stay readable. */
+    val scrim: Color,
     /** Tube glow on titles and signs (City lights only). */
     val glow: Boolean,
-    /** Titles and big numbers. */
     val display: FontFamily,
-    /** Small labels in capitals with wide spacing (City lights only). */
+    /** Body text; null is the system sans. */
+    val body: FontFamily?,
     val capsLabels: Boolean,
     /** Corner radius of buttons, in design px (999 = a pill). */
     val buttonRadius: Int,
-    /** The neighbourhood from the porch instead of the city skyline. */
+    /** Paper and ink: ink outlines, pastel spots, a terracotta focus ring. */
     val porch: Boolean,
 )
 
 object Themes {
-    val porch = Theme(
+    private val pastels = listOf(0xFFA9D5A9, 0xFFF2B8C9, 0xFFF7D99B, 0xFFB7C9E2, 0xFFD9C4E8) // sage, rose, butter, powder, lilac
+
+    val porchDay = Theme(
         key = "porch", label = "Porch",
-        ink = Color(0xFFF7EEDF), quiet = Color(0xFFD8CCBA),
-        accent = Color(0xFFF2B65E), onAccent = Color(0xFF2B1C0E),
-        panel = Color(0xF21B1D29),
-        second = Color(0xFF9CC5A1), grownUp = Color(0xFFE9C46A), clock = Color(0xFFF2B65E),
-        // sage, brick, mustard, porch-ceiling blue, plum
-        people = listOf(0xFF9CC5A1, 0xFFE58C74, 0xFFE9C46A, 0xFF92BCE0, 0xFFC4A0D6),
-        glow = false, display = FontFamily.Serif, capsLabels = false, buttonRadius = 16, porch = true,
+        ink = Color(0xFF2A2240), quiet = Color(0xFF5E5470),
+        accent = Color(0xFFC4553A), onAccent = Color(0xFFFFF8EC),
+        panel = Color(0xFFFBF3E3),
+        second = Color(0xFF5E8F5E), grownUp = Color(0xFF2A2240), clock = Color(0xFF2A2240),
+        people = pastels, scrim = Color(0x8CF6EBD6),
+        glow = false, display = Fraunces, body = Figtree, capsLabels = false, buttonRadius = 20, porch = true,
+    )
+    val porchNight = porchDay.copy(
+        ink = Color(0xFFF6EBD6), quiet = Color(0xFFD9D0EE),
+        accent = Color(0xFFD9674A), panel = Color(0xFF2B2544),
+        second = Color(0xFFA9D5A9), grownUp = Color(0xFFF6EBD6), clock = Color(0xFFF6EBD6),
+        scrim = Color(0x8C1F1A33),
     )
     val city = Theme(
         key = "city", label = "City lights",
@@ -61,28 +97,34 @@ object Themes {
         panel = Color(0xF2120B2E),
         second = Color(0xFF3FF0D0), grownUp = Color(0xFFFFD23D), clock = Color(0xFFFFB36B),
         people = listOf(0xFF3FF0D0, 0xFFFF8AD6, 0xFFFFD23D, 0xFF8B7BFF, 0xFFFF9A6B),
-        glow = true, display = TiltNeon, capsLabels = true, buttonRadius = 999, porch = false,
+        scrim = Color(0x990A0720),
+        glow = true, display = TiltNeon, body = null, capsLabels = true, buttonRadius = 999, porch = false,
     )
-    val all = listOf(porch, city)
+    private val choices = listOf(porchDay, city)
 
-    var current by mutableStateOf(porch); private set
+    private var chosen by mutableStateOf(porchDay)
+    /** Set from the sky: true once it's too dark behind the words for ink on paper. */
+    var dark by mutableStateOf(false)
+
+    val current: Theme get() = if (chosen.porch) (if (dark) porchNight else porchDay) else chosen
+    val all get() = choices
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("family", Context.MODE_PRIVATE)
 
     /** Read the household's choice (call before the first frame, and from the service). */
-    fun load(ctx: Context) = apply(all.firstOrNull { it.key == prefs(ctx).getString("look", null) } ?: porch)
+    fun load(ctx: Context) = apply(choices.firstOrNull { it.key == prefs(ctx).getString("look", null) } ?: porchDay)
 
     fun choose(ctx: Context, t: Theme) {
         prefs(ctx).edit().putString("look", t.key).apply()
         apply(t)
     }
 
-    fun next(ctx: Context) = choose(ctx, all[(all.indexOf(current) + 1) % all.size])
+    fun next(ctx: Context) = choose(ctx, choices[(choices.indexOfFirst { it.key == chosen.key } + 1) % choices.size])
 
     private fun apply(t: Theme) {
-        current = t
+        chosen = t
         PersonPaints.current = t.people
-        app.screenporch.tv.data.FolderPaint.porch = t.porch
+        FolderPaint.porch = t.porch
     }
 }
 

@@ -96,6 +96,15 @@ fun SceneTile(
             }
             .drawBehind {
                 val cr = corner.toPx()
+                if (Themes.current.porch) { // paper and ink: a terracotta ring when focused, a flat shadow, no glow
+                    if (lift > 0.01f) {
+                        drawRoundRect(Color(0x402A2240), topLeft = Offset(0f, 8.dp.toPx() * lift), size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr))
+                        val o = 6.dp.toPx()
+                        drawRoundRect(PINK.copy(alpha = lift.coerceIn(0f, 1f)), topLeft = Offset(-o, -o), size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr + o), style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
+                    }
+                    return@drawBehind
+                }
                 val dir = if (center.isSpecified) {
                     val v = center - look.lightPx
                     v / v.getDistance().coerceAtLeast(1f)
@@ -127,7 +136,7 @@ fun SceneTile(
             .clip(shape)
             .background(tileColor ?: look.palette.tile)
             .then(
-                if (lift > 0.01f) {
+                if (lift > 0.01f && !Themes.current.porch) {
                     Modifier.border(3.dp * lift, look.palette.light.copy(alpha = lift.coerceIn(0f, 1f)), shape)
                 } else {
                     Modifier

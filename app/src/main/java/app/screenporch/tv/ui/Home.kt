@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -199,7 +200,10 @@ fun HomeScreen(
         Row(Modifier.align(Alignment.TopEnd).padding(top = 56.u, end = 96.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(26.u)) {
             Avatar(p, 60.u)
             Words(p.name, 30, INK)
-            if (minutesLeft != null) Words("$minutesLeft min left", 26, Color(0xFFFFE08A), Modifier.clip(RoundedCornerShape(999.u)).background(Color(0xFFFFD166).copy(alpha = .16f)).padding(horizontal = 20.u, vertical = 6.u), bold = true)
+            if (minutesLeft != null) {
+                if (Themes.current.porch) Words("$minutesLeft min left", 26, INK, Modifier.clip(RoundedCornerShape(999.u)).background(PANEL).border(3.u, INK, RoundedCornerShape(999.u)).padding(horizontal = 20.u, vertical = 6.u), bold = true)
+                else Words("$minutesLeft min left", 26, Color(0xFFFFE08A), Modifier.clip(RoundedCornerShape(999.u)).background(Color(0xFFFFD166).copy(alpha = .16f)).padding(horizontal = 20.u, vertical = 6.u), bold = true)
+            }
             Spacer(Modifier.width(12.u))
             if (!p.restricted) TopIcon(Glyphs.gear, onSettings)
             TopIcon(Glyphs.lock, onSwitch)
@@ -221,7 +225,8 @@ fun HomeScreen(
 
         if (week != null) {
             // Always by app: "which apps", not "which kind of app", is what a parent wants to know.
-            val rank = listOf(Color(p.neon), Color(PERSON_COLORS[3]), Themes.current.grownUp)
+            val rank = if (Themes.current.porch) listOf(Color(PERSON_COLORS[0]), Color(PERSON_COLORS[3]), Color(PERSON_COLORS[2]))
+                else listOf(Color(p.neon), Color(PERSON_COLORS[3]), Themes.current.grownUp)
             val groups: List<Triple<String, Long, Color>> = week.byApp.entries.sortedByDescending { it.value }.take(3)
                 .mapIndexed { i, e -> Triple(apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key, e.value, rank[i]) }
             ScreenTimePanel(p, week, groups, now, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.u))
@@ -236,16 +241,36 @@ private fun TopIcon(g: Glyph, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val s by animateFloatAsState(if (focused) 1.25f else 1f, spring(dampingRatio = .6f, stiffness = 500f), label = "icon")
+    val porch = Themes.current.porch
     Box(
         Modifier.size(72.u).graphicsLayer { scaleX = s; scaleY = s }
-            .neon(baked) { if (focused) 1f else .65f }
+            .then(if (porch && focused) Modifier.clip(CircleShape).background(PANEL).border(4.u, PINK, CircleShape) else Modifier)
+            .neon(baked) { if (focused || porch) 1f else .65f }
             .clickable(interactionSource = src, indication = null, onClick = onClick)
     )
+}
+
+/** On the porch: a paper card with a pastel spot and the folder drawn in ink. Told apart by drawing and name, not loud colour. */
+@Composable
+private fun PaperFolder(f: Folder, fr: FocusRequester?, onClick: () -> Unit) {
+    val sky = LocalSky.current
+    val baked = rememberBaked(Glyphs.folder(f.key), 110.u, INK, sky.look.daylit, onSpot = true)
+    // The name sits inside the card, so it reads against any sky.
+    FocusBox(INK, Modifier.size(280.u, 320.u), fr = fr, shape = RoundedCornerShape(36.u), onClick = onClick) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(160.u).clip(CircleShape).background(Color(f.neon)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(110.u).neon(baked) { 1f })
+            }
+            Spacer(Modifier.height(22.u))
+            NeonText(f.label, INK, 42.us, Modifier.wrapContentWidth(unbounded = true))
+        }
+    }
 }
 
 /** A folder as a neon sign; its name lights when you land on it. */
 @Composable
 private fun FolderSign(f: Folder, fr: FocusRequester?, onClick: () -> Unit) {
+    if (Themes.current.porch) return PaperFolder(f, fr, onClick)
     val sky = LocalSky.current
     val color = Color(f.neon)
     val baked = rememberBaked(Glyphs.folder(f.key), 180.u, color, sky.look.daylit)
@@ -274,7 +299,7 @@ private fun AppGrid(apps: List<TvApp>, repo: AppRepo, modifier: Modifier = Modif
     LazyVerticalGrid(
         columns = GridCells.Fixed(5),
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 120.u, vertical = 20.u),
+        contentPadding = PaddingValues(horizontal = 120.u, vertical = 36.u), // room for the focus ring
         horizontalArrangement = Arrangement.spacedBy(40.u),
         verticalArrangement = Arrangement.spacedBy(40.u),
     ) {
@@ -296,7 +321,7 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
     Box(Modifier.fillMaxSize()) {
         Scrim()
         Row(Modifier.padding(top = 90.u, start = 120.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.u)) {
-            Box(Modifier.size(110.u).neon(rememberBaked(Glyphs.folder(f.key), 110.u, Color(f.neon), sky.look.daylit)) { 1f })
+            Box(Modifier.size(110.u).neon(rememberBaked(Glyphs.folder(f.key), 110.u, Color(f.neon).forText, sky.look.daylit)) { 1f })
             NeonText(f.label, Color(f.neon), 84.us, daylit = sky.look.daylit)
             Words(appCount(mine.size), 26, QUIET)
         }
@@ -310,7 +335,7 @@ private fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, L
     val today = (now.dayOfWeek.value - 1).let { if (now.hour < 5) (it + 6) % 7 else it }
     val maxDay = (week.byDay.maxOrNull() ?: 0L).coerceAtLeast(1L)
     Row(
-        modifier.clip(RoundedCornerShape(36.u)).background(PANEL).border(2.u, INK.copy(alpha = .12f), RoundedCornerShape(36.u))
+        modifier.clip(RoundedCornerShape(36.u)).background(PANEL).border(if (Themes.current.porch) 3.u else 2.u, if (Themes.current.porch) INK else INK.copy(alpha = .12f), RoundedCornerShape(36.u))
             .padding(horizontal = 44.u, vertical = 20.u),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(36.u),

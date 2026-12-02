@@ -30,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -387,6 +389,9 @@ private fun PorchApp(
     }
     // Whatever the time of day, the city empties out: most windows switch off, one by one, as everyone heads outside.
     val skyLook = if (screen is Screen.TimeUp) look.copy(lightsOut = .85f * windDown.value) else look
+    // Paper and ink by day; once the sky behind the words is dark, plum cards and cream ink.
+    val skyDark = look.stops[1].luminance() < .3f
+    SideEffect { app.screenporch.tv.ui.Themes.dark = skyDark }
 
     val sceneLook = SceneLook(Palettes.adultNight, Offset(0f, 0f), 1f - look.night, reducedMotion)
     BoxWithConstraints(Modifier.fillMaxSize()) {

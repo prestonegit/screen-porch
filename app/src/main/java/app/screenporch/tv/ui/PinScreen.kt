@@ -32,6 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -201,20 +204,26 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
         ) {
             PAD.forEachIndexed { i, keys ->
                 val on = i == row && !locked
-                val a by animateFloatAsState(if (on) 1f else 0.42f, tween(160), label = "row")
+                val porch = Themes.current.porch
+                val a by animateFloatAsState(if (on) 1f else if (porch) .62f else 0.42f, tween(160), label = "row")
                 Row(
                     Modifier.graphicsLayer {
                         compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                         alpha = a
                         if (on) { scaleX = pulse.value; scaleY = pulse.value }
-                    },
+                    }.then(
+                        // On the porch the live row sits on a paper strip with a terracotta edge: clear from the couch,
+                        // and still only the row shows, never which number.
+                        if (porch && on) Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.u)).background(PANEL)
+                            .border(3.u, PINK, androidx.compose.foundation.shape.RoundedCornerShape(20.u)) else Modifier
+                    ),
                 ) {
                     keys.forEach { k ->
                         Box(Modifier.width(130.u).height(80.u), contentAlignment = Alignment.Center) {
                             when {
                                 k == DEL -> Box(Modifier.size(52.u).neon(delBaked) { if (on) 1f else .8f })
                                 on -> NeonText(k, color, 72.us, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
-                                else -> Txt(k, TextStyle(fontFamily = TiltNeon, fontSize = 72.us, color = INK))
+                                else -> Txt(k, TextStyle(fontFamily = Themes.current.display, fontSize = 72.us, color = INK))
                             }
                         }
                     }
@@ -240,6 +249,11 @@ private fun Dot(on: Boolean, color: Color) {
             .size(30.u)
             .drawBehind {
                 val r = size.minDimension / 2
+                if (Themes.current.porch) { // an ink dot, filled once a digit is in
+                    drawCircle(INK, radius = r * .62f, style = Stroke(3.dp.toPx()))
+                    if (f > 0f) drawCircle(INK.copy(alpha = f), radius = r * .62f)
+                    return@drawBehind
+                }
                 if (f > 0f) {
                     drawCircle(color.copy(alpha = 0.25f * f), radius = r * 2.2f)
                     drawCircle(color.copy(alpha = 0.45f * f), radius = r * 1.4f)

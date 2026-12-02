@@ -64,11 +64,11 @@ private class Ambience {
                             val u = inNote / noteLen
                             val f = chirpBase * (1.0 + 0.25 * u) * (if (idx % 2 == 1) 1.08 else 1.0)
                             val env = sin(PI * u) * exp(-2.0 * u)
-                            s += 0.22 * env * sin(2 * PI * f * inNote / rate)
+                            s += 0.4 * env * sin(2 * PI * f * inNote / rate)
                         }
                     }
                 }
-                buf[i] = (s * fade * 0.18 * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+                buf[i] = (s * fade * 0.5 * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
             }
             n += buf.size
             if (track.write(buf, 0, buf.size) < 0) break
