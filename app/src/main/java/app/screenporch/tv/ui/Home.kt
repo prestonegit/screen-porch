@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import app.screenporch.tv.data.AppRepo
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.PERSON_COLORS
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.TvApp
@@ -54,7 +55,7 @@ import app.screenporch.tv.sky.LocalSky
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-private val AMBER = Color(0xFFFFB36B)
+private val AMBER get() = Themes.current.clock
 private val timeFmt = DateTimeFormatter.ofPattern("h:mm")
 
 /* ---------------------------------------------------------------- who's watching */
@@ -110,7 +111,7 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
         Column(Modifier.fillMaxWidth().padding(top = 110.u), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.u)) {
                 Avatar(p, 96.u)
-                Headline(if (extending) "More time for ${p.name}?" else "Ask a grown-up to start", Color(0xFFFFD23D), 76)
+                Headline(if (extending) "More time for ${p.name}?" else "Ask a grown-up to start", Themes.current.grownUp, 76)
             }
             Spacer(Modifier.height(56.u))
             if (!askPin) {
@@ -126,7 +127,7 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
             } else {
                 val holders = family.people.filter { it.allApps && family.hasPin(it.id) }.map { it.name }
                 val who = when (holders.size) { 1 -> "${holders[0]}'s"; 2 -> "${holders[0]}'s or ${holders[1]}'s"; else -> "a grown-up's" }
-                PinPad("Enter $who PIN", Color(0xFFFFD23D), PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false }, titleSize = 48)
+                PinPad("Enter $who PIN", Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false }, titleSize = 48)
             }
         }
     }
@@ -220,7 +221,7 @@ fun HomeScreen(
 
         if (week != null) {
             // Always by app: "which apps", not "which kind of app", is what a parent wants to know.
-            val rank = listOf(Color(p.neon), Color(0xFF8B7BFF), Color(0xFFFFD23D))
+            val rank = listOf(Color(p.neon), Color(PERSON_COLORS[3]), Themes.current.grownUp)
             val groups: List<Triple<String, Long, Color>> = week.byApp.entries.sortedByDescending { it.value }.take(3)
                 .mapIndexed { i, e -> Triple(apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key, e.value, rank[i]) }
             ScreenTimePanel(p, week, groups, now, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.u))
@@ -315,8 +316,8 @@ private fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, L
         horizontalArrangement = Arrangement.spacedBy(36.u),
     ) {
         Column {
-            Words("${p.name.uppercase()} THIS WEEK", 20, QUIET.copy(alpha = .8f))
-            Words(durText(week.total), 48, Color(0xFFFFF3F9), neonFace = true)
+            Words(label("${p.name} this week"), 20, QUIET.copy(alpha = .8f))
+            Words(durText(week.total), 48, INK, neonFace = true)
         }
         if (groups.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.u)) {

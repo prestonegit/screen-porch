@@ -152,6 +152,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        app.screenporch.tv.ui.Themes.load(this)
         family = Family.get(this)
         session = SessionStore.get(this)
         plan = Plan.get(this)
@@ -270,6 +271,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             intent.getStringExtra("sp_layout")?.let { family.chooseLayout(it) }
+            intent.getStringExtra("sp_look")?.let { k -> app.screenporch.tv.ui.Themes.all.firstOrNull { it.key == k }?.let { app.screenporch.tv.ui.Themes.choose(this, it) } }
             if (intent.hasExtra("sp_trial")) plan.debugTrial(intent.getFloatExtra("sp_trial", 0f))
             if (intent.getBooleanExtra("sp_trial_off", false)) plan.debugTrial(null)
             if (intent.hasExtra("sp_endin")) session.endIn(intent.getIntExtra("sp_endin", 60) * 1000L)

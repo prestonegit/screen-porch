@@ -56,8 +56,8 @@ import app.screenporch.tv.data.AppRepo
 import app.screenporch.tv.data.folderOf
 import app.screenporch.tv.sky.LocalSky
 
-private val TEAL = Color(0xFF3FF0D0)
-private val AMBER = Color(0xFFFFD23D)
+private val TEAL get() = Themes.current.second
+private val AMBER get() = Themes.current.grownUp
 
 /** Darkens the top of the sky so words stay readable over it. */
 @Composable
@@ -76,16 +76,10 @@ fun WelcomeScreen(onStart: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Scrim()
         Column(Modifier.align(Alignment.TopCenter).padding(top = 150.u), horizontalAlignment = Alignment.CenterHorizontally) {
-            NeonText("Screen Porch", PINK, 150.us, daylit = sky.look.daylit)
-            Spacer(Modifier.height(20.u))
-            Spacer(Modifier.height(60.u))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                NeonText("No ads", TEAL, 48.us, daylit = sky.look.daylit)
-                Words("  ·  ", 48, PINK)
-                NeonText("Your data is never collected", PINK, 48.us, daylit = sky.look.daylit)
-                Words("  ·  ", 48, PINK)
-                NeonText("Everything stays on this TV", AMBER, 48.us, daylit = sky.look.daylit)
-            }
+            if (Themes.current.porch) NeonText("Screen Porch", PINK, 170.us, family = Yellowtail, daylit = sky.look.daylit, sign = true)
+            else NeonText("Screen Porch", PINK, 150.us, daylit = sky.look.daylit)
+            Spacer(Modifier.height(70.u))
+            Words("A calmer home screen for everyone who watches this TV.", 40, INK)
             Spacer(Modifier.height(80.u))
             Pill("Get started", fr = go, onClick = onStart)
         }
@@ -148,7 +142,11 @@ fun PeopleStep(
             Spacer(Modifier.height(60.u))
             Row(horizontalArrangement = Arrangement.spacedBy(28.u)) {
                 if (onBack != null) Pill("Done", color = QUIET, strong = false, onClick = onBack)
-                if (onTvSettings != null) Pill("TV settings", color = QUIET, strong = false, onClick = onTvSettings)
+                if (onTvSettings != null) {
+                    val ctx = LocalContext.current
+                    Pill("Look: ${Themes.current.label}", color = QUIET, strong = false, onClick = { Themes.next(ctx) })
+                    Pill("TV settings", color = QUIET, strong = false, onClick = onTvSettings)
+                }
                 Pill("Continue", onClick = onNext)
             }
         }
@@ -355,7 +353,7 @@ fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: 
                     }
                 }
                 Column(Modifier.weight(1f).height(640.u).clip(RoundedCornerShape(28.u)).background(PANEL).padding(28.u)) {
-                    Words("IN ${current.label.uppercase()}", 24, Color(current.neon))
+                    Words(label("In ${current.label}"), 24, Color(current.neon))
                     Spacer(Modifier.height(18.u))
                     LazyVerticalGrid(GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(18.u), verticalArrangement = Arrangement.spacedBy(18.u)) {
                         items(byFolder[current].orEmpty(), key = { it.pkg }) { app ->

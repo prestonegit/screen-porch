@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -75,7 +77,25 @@ fun NeonText(
     family: FontFamily = TiltNeon,
     daylit: Boolean = false,
     alpha: Float = 1f,
+    /** A lit sign: keeps its glow in every theme (the "Screen Porch" sign on the porch). */
+    sign: Boolean = false,
 ) {
+    if (!Themes.current.glow && !sign) {
+        // The porch: plain painted letters with a soft shadow so they hold over any sky.
+        // Against a bright daytime sky the shadow is drawn twice, tight and dark, so pale paint still reads.
+        val style = TextStyle(
+            fontFamily = if (family == TiltNeon) Themes.current.display else family,
+            fontWeight = if (family == TiltNeon) FontWeight.Medium else null,
+            fontSize = size, color = color.copy(alpha = alpha), letterSpacing = (-0.01).em,
+            shadow = if (daylit) Shadow(Color(0xF20A1426), androidx.compose.ui.geometry.Offset(0f, 1f), 7f)
+                else Shadow(Color(0xB30A0C16), androidx.compose.ui.geometry.Offset(0f, 3f), 14f),
+        )
+        Box(modifier, contentAlignment = Alignment.Center) {
+            if (daylit) BasicText(text, style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
+            BasicText(text, style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
+        }
+        return
+    }
     val core = lerp(color, Color.White, .55f).copy(alpha = alpha)
     val base = TextStyle(fontFamily = family, fontSize = size)
     val wide = size.value * 0.9f * LocalDensity.current.density
@@ -210,7 +230,7 @@ object Glyphs {
  */
 class Baked(val image: ImageBitmap, val pad: Float)
 
-fun bakeNeon(g: Glyph, sizePx: Float, color: Color, daylit: Boolean, typeface: Typeface?): Baked {
+fun bakeNeon(g: Glyph, sizePx: Float, color: Color, daylit: Boolean, typeface: Typeface?, painted: Boolean = false): Baked {
     val s = sizePx / g.viewBox
     val glow = sizePx * 0.17f
     val pad = glow * 1.6f
@@ -249,6 +269,12 @@ fun bakeNeon(g: Glyph, sizePx: Float, color: Color, daylit: Boolean, typeface: T
         if (dy != 0f) cv.restore()
     }
     val argb = color.toArgb()
+    if (painted) {
+        // Painted on, not lit: a soft shadow, then a slightly heavier line in the paint colour.
+        stroke(w * 1.3f, Color(0x8C0A0C16).toArgb(), blur = glow * .3f, dy = glow * .25f)
+        stroke(w * 1.15f, argb)
+        return Baked(bmp.asImageBitmap(), pad)
+    }
     if (daylit) {
         stroke(w * 1.6f, Color(0x590A326E).toArgb(), blur = glow * .35f, dy = glow * .4f) // shadow on the sky
         stroke(w * 2.2f, Color(0x99081C46).toArgb())                                      // dark backing
@@ -266,9 +292,10 @@ fun bakeNeon(g: Glyph, sizePx: Float, color: Color, daylit: Boolean, typeface: T
 fun rememberBaked(g: Glyph, size: Dp, color: Color, daylit: Boolean): Baked {
     val px = with(LocalDensity.current) { size.toPx() }
     val ctx = LocalContext.current
-    return remember(g, px, color, daylit) {
-        val tf = runCatching { ResourcesCompat.getFont(ctx, R.font.tilt_neon) }.getOrNull()
-        bakeNeon(g, px, color, daylit, tf)
+    val painted = !Themes.current.glow
+    return remember(g, px, color, daylit, painted) {
+        val tf = if (painted) Typeface.SERIF else runCatching { ResourcesCompat.getFont(ctx, R.font.tilt_neon) }.getOrNull()
+        bakeNeon(g, px, color, daylit, tf, painted)
     }
 }
 

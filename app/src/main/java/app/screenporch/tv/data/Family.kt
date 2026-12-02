@@ -9,8 +9,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** Neon colors a person can pick. */
-val PERSON_COLORS = listOf(0xFF3FF0D0, 0xFFFF8AD6, 0xFFFFD23D, 0xFF8B7BFF, 0xFFFF9A6B)
+/** The colours a person can pick, in the current theme (index 0..4 is stored, so a theme swap keeps the choice). */
+object PersonPaints { var current by mutableStateOf(listOf(0xFF9CC5A1, 0xFFE58C74, 0xFFE9C46A, 0xFF92BCE0, 0xFFC4A0D6)) }
+val PERSON_COLORS: List<Long> get() = PersonPaints.current
 const val AVATAR_COUNT = 8
 
 /**

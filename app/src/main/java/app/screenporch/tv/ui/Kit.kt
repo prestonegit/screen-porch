@@ -55,12 +55,13 @@ import androidx.compose.ui.unit.sp
 import app.screenporch.tv.data.Person
 import app.screenporch.tv.sky.LocalSky
 
-val INK = Color(0xFFFFE6F0)
-val QUIET = Color(0xFFE4D8F5)
-val PINK = Color(0xFFFF8AD6)
+val INK get() = Themes.current.ink
+val QUIET get() = Themes.current.quiet
+/** The theme's accent: pink in City lights, porch-light amber on the porch. */
+val PINK get() = Themes.current.accent
 /** Cards and panels: nearly opaque, so the sky never bleeds through behind words. */
-val PANEL = Color(0xF2120B2E)
-private val ON_PINK = Color(0xFF1A0A2E)
+val PANEL get() = Themes.current.panel
+private val ON_PINK get() = Themes.current.onAccent
 
 /**
  * Plain words. The neon face is for screen titles, folder names, the clock and PIN digits;
@@ -80,7 +81,7 @@ fun Words(
 ) = BasicText(
     text, modifier,
     style = TextStyle(
-        fontFamily = if (neonFace) TiltNeon else null,
+        fontFamily = if (neonFace) Themes.current.display else null,
         fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium,
         fontSize = (if (neonFace) size else size.coerceAtLeast(26)).us,
         color = color,
@@ -128,7 +129,8 @@ fun FocusBox(
                 if (focused) {
                     // A soft halo in the card's colour, not a second box.
                     halo.color = android.graphics.Color.TRANSPARENT
-                    halo.setShadowLayer(36f, 0f, 0f, color.copy(alpha = .6f).toArgb())
+                    // On the porch it's a warm wash of light, not a tube's glow.
+                    halo.setShadowLayer(if (Themes.current.glow) 36f else 28f, 0f, 0f, color.copy(alpha = if (Themes.current.glow) .6f else .3f).toArgb())
                     val r = shape.topStart.toPx(size, this)
                     drawIntoCanvas { it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, halo) }
                 }
@@ -165,7 +167,7 @@ fun Pill(text: String, color: Color = PINK, modifier: Modifier = Modifier, fr: F
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val s by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "pill")
-    val shape = RoundedCornerShape(999.u)
+    val shape = RoundedCornerShape(Themes.current.buttonRadius.u)
     val fill = when {
         strong && focused -> color
         strong -> color.copy(alpha = .18f)
@@ -196,8 +198,8 @@ fun Pill(text: String, color: Color = PINK, modifier: Modifier = Modifier, fr: F
 fun StepBar(step: Int, label: String, total: Int = 6) {
     Column(Modifier.fillMaxWidth().padding(start = 96.u, end = 96.u, top = 48.u), verticalArrangement = Arrangement.spacedBy(14.u)) {
         BasicText(
-            "STEP $step OF $total  ·  ${label.uppercase()}",
-            style = TextStyle(fontSize = 24.us, fontWeight = FontWeight.Medium, color = QUIET, letterSpacing = 2.sp),
+            label("Step $step of $total  ·  $label"),
+            style = TextStyle(fontSize = 24.us, fontWeight = FontWeight.Medium, color = QUIET, letterSpacing = if (Themes.current.capsLabels) 2.sp else 0.sp),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.u)) {
             repeat(total) { i ->
