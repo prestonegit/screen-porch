@@ -112,11 +112,11 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
         Column(Modifier.fillMaxWidth().padding(top = 110.u), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.u)) {
                 // On the porch a round avatar beside the title read as a second moon, so the name says who it's for.
-                if (!Themes.current.porch) Avatar(p, 96.u)
+                if (Themes.current.askHeaderAvatar) Avatar(p, 96.u)
                 Headline(
                     when {
                         extending -> "More time for ${p.name}?"
-                        Themes.current.porch -> "${p.name} needs a grown-up to start"
+                        !Themes.current.askHeaderAvatar -> "${p.name} needs a grown-up to start"
                         else -> "Ask a grown-up to start"
                     },
                     Themes.current.grownUp, 76,
@@ -209,8 +209,11 @@ fun HomeScreen(
             Avatar(p, 60.u)
             Words(p.name, 30, INK)
             if (minutesLeft != null) {
-                if (Themes.current.porch) Words("$minutesLeft min left", 26, INK, Modifier.clip(RoundedCornerShape(999.u)).background(PANEL).border(3.u, INK, RoundedCornerShape(999.u)).padding(horizontal = 20.u, vertical = 6.u), bold = true)
-                else Words("$minutesLeft min left", 26, Color(0xFFFFE08A), Modifier.clip(RoundedCornerShape(999.u)).background(Color(0xFFFFD166).copy(alpha = .16f)).padding(horizontal = 20.u, vertical = 6.u), bold = true)
+                when (Themes.current.style) {
+                    ThemeStyle.PORCH -> Words("$minutesLeft min left", 26, INK, Modifier.clip(RoundedCornerShape(999.u)).background(PANEL).border(3.u, INK, RoundedCornerShape(999.u)).padding(horizontal = 20.u, vertical = 6.u), bold = true)
+                    ThemeStyle.CITY -> Words("$minutesLeft min left", 26, Color(0xFFFFE08A), Modifier.clip(RoundedCornerShape(999.u)).background(Color(0xFFFFD166).copy(alpha = .16f)).padding(horizontal = 20.u, vertical = 6.u), bold = true)
+                    ThemeStyle.PIXEL_8BIT -> Words("$minutesLeft MIN LEFT", 26, PINK, Modifier.background(PANEL).border(3.u, PINK).padding(horizontal = 20.u, vertical = 6.u), bold = true)
+                }
             }
             Spacer(Modifier.width(12.u))
             if (!p.restricted) TopIcon(Glyphs.gear, onSettings)
@@ -236,8 +239,10 @@ fun HomeScreen(
 
         if (week != null) {
             // Always by app: "which apps", not "which kind of app", is what a parent wants to know.
-            val rank = if (Themes.current.porch) listOf(Color(PERSON_COLORS[0]), Color(PERSON_COLORS[3]), Color(PERSON_COLORS[2]))
-                else listOf(Color(p.neon), Color(PERSON_COLORS[3]), Themes.current.grownUp)
+            val rank = when (Themes.current.style) {
+                ThemeStyle.PORCH -> listOf(Color(PERSON_COLORS[0]), Color(PERSON_COLORS[3]), Color(PERSON_COLORS[2]))
+                ThemeStyle.CITY, ThemeStyle.PIXEL_8BIT -> listOf(Color(p.neon), Color(PERSON_COLORS[3]), Themes.current.grownUp)
+            }
             val groups: List<Triple<String, Long, Color>> = week.byApp.entries.sortedByDescending { it.value }.take(3)
                 .mapIndexed { i, e -> Triple(apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key, e.value, rank[i]) }
             ScreenTimePanel(p, week, groups, now, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.u))
@@ -252,11 +257,20 @@ private fun TopIcon(g: Glyph, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val s by animateFloatAsState(if (focused) 1.25f else 1f, spring(dampingRatio = .6f, stiffness = 500f), label = "icon")
-    val porch = Themes.current.porch
+    val style = Themes.current.style
+    val focusChrome = when (style) {
+        ThemeStyle.PORCH -> if (focused) Modifier.clip(CircleShape).background(PANEL).border(4.u, PINK, CircleShape) else Modifier
+        ThemeStyle.PIXEL_8BIT -> if (focused) Modifier.background(PANEL).border(4.u, PINK) else Modifier
+        ThemeStyle.CITY -> Modifier
+    }
+    val idleAlpha = when (style) {
+        ThemeStyle.PORCH, ThemeStyle.PIXEL_8BIT -> 1f
+        ThemeStyle.CITY -> .65f
+    }
     Box(
         Modifier.size(72.u).graphicsLayer { scaleX = s; scaleY = s }
-            .then(if (porch && focused) Modifier.clip(CircleShape).background(PANEL).border(4.u, PINK, CircleShape) else Modifier)
-            .neon(baked) { if (focused || porch) 1f else .65f }
+            .then(focusChrome)
+            .neon(baked) { if (focused) 1f else idleAlpha }
             .clickable(interactionSource = src, indication = null, onClick = onClick)
     )
 }
@@ -274,10 +288,32 @@ private fun PaperFolder(f: Folder, fr: FocusRequester?, k: Float, onClick: () ->
     }
 }
 
+/** Retro 8-bit folder: a sharp RPG menu card with a coloured icon and crisp label. */
+@Composable
+private fun PixelFolder(f: Folder, fr: FocusRequester?, k: Float, onClick: () -> Unit) {
+    val color = Color(f.neon)
+    val big = rememberBaked(Glyphs.folder(f.key), (130 * k).u, color, LocalSky.current.look.daylit)
+    FocusBox(color, Modifier.size((280 * k).u, (320 * k).u), fr = fr, onClick = onClick) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size((130 * k).u).neon(big) { 1f })
+            Spacer(Modifier.height((34 * k).u))
+            Words(f.label.uppercase(), (40 * k).toInt(), color, neonFace = true)
+        }
+    }
+}
+
+/** A folder card in the current theme's style. */
+@Composable
+private fun FolderSign(f: Folder, fr: FocusRequester?, k: Float = 1f, onClick: () -> Unit) =
+    when (Themes.current.style) {
+        ThemeStyle.PORCH -> PaperFolder(f, fr, k, onClick)
+        ThemeStyle.CITY -> NeonFolder(f, fr, onClick)
+        ThemeStyle.PIXEL_8BIT -> PixelFolder(f, fr, k, onClick)
+    }
+
 /** A folder as a neon sign; its name lights when you land on it. */
 @Composable
-private fun FolderSign(f: Folder, fr: FocusRequester?, k: Float = 1f, onClick: () -> Unit) {
-    if (Themes.current.porch) return PaperFolder(f, fr, k, onClick)
+private fun NeonFolder(f: Folder, fr: FocusRequester?, onClick: () -> Unit) {
     val sky = LocalSky.current
     val color = Color(f.neon)
     val baked = rememberBaked(Glyphs.folder(f.key), 180.u, color, sky.look.daylit)
@@ -341,8 +377,17 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
 private fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, Long, Color>>, now: ZonedDateTime, modifier: Modifier) {
     val today = (now.dayOfWeek.value - 1).let { if (now.hour < 5) (it + 6) % 7 else it }
     val maxDay = (week.byDay.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    val panelShape = when (Themes.current.style) {
+        ThemeStyle.PORCH, ThemeStyle.CITY -> RoundedCornerShape(36.u)
+        ThemeStyle.PIXEL_8BIT -> RoundedCornerShape(0.u)
+    }
+    val border = when (Themes.current.style) {
+        ThemeStyle.PORCH -> 3.u to INK
+        ThemeStyle.CITY -> 2.u to INK.copy(alpha = .12f)
+        ThemeStyle.PIXEL_8BIT -> 4.u to INK.copy(alpha = .85f)
+    }
     Row(
-        modifier.clip(RoundedCornerShape(36.u)).background(PANEL).border(if (Themes.current.porch) 3.u else 2.u, if (Themes.current.porch) INK else INK.copy(alpha = .12f), RoundedCornerShape(36.u))
+        modifier.clip(panelShape).background(PANEL).border(border.first, border.second, panelShape)
             .padding(horizontal = 44.u, vertical = 20.u),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(36.u),

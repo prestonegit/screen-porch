@@ -80,7 +80,10 @@ fun SceneTile(
     val glowPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
     var lastShadowRadius = remember { -1f }
     var lastGlowRadius = remember { -1f }
-    val shape = RoundedCornerShape(corner)
+    val tileShape = when (Themes.current.style) {
+        ThemeStyle.PORCH, ThemeStyle.CITY -> RoundedCornerShape(corner)
+        ThemeStyle.PIXEL_8BIT -> RoundedCornerShape(0.dp)
+    }
 
     Box(
         modifier
@@ -96,50 +99,70 @@ fun SceneTile(
             }
             .drawBehind {
                 val cr = corner.toPx()
-                if (Themes.current.porch) { // paper and ink: a terracotta ring when focused, a flat shadow, no glow
-                    if (lift > 0.01f) {
-                        drawRoundRect(Color(0x402A2240), topLeft = Offset(0f, 8.dp.toPx() * lift), size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr))
-                        val o = 6.dp.toPx()
-                        drawRoundRect(PINK.copy(alpha = lift.coerceIn(0f, 1f)), topLeft = Offset(-o, -o), size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr + o), style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
+                when (Themes.current.style) {
+                    ThemeStyle.PORCH -> { // paper and ink: a terracotta ring when focused, a flat shadow, no glow
+                        if (lift > 0.01f) {
+                            drawRoundRect(Color(0x402A2240), topLeft = Offset(0f, 8.dp.toPx() * lift), size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr))
+                            val o = 6.dp.toPx()
+                            drawRoundRect(PINK.copy(alpha = lift.coerceIn(0f, 1f)), topLeft = Offset(-o, -o), size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr + o), style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
+                        }
                     }
-                    return@drawBehind
-                }
-                val dir = if (center.isSpecified) {
-                    val v = center - look.lightPx
-                    v / v.getDistance().coerceAtLeast(1f)
-                } else {
-                    Offset(0f, 1f)
-                }
-                val o = dir * (8.dp.toPx() + 14.dp.toPx() * lift)
-                shadowPaint.color = Color.Black.copy(alpha = 0.22f + 0.18f * look.daylight).toArgb()
-                val sr = 14.dp.toPx() + 10.dp.toPx() * lift
-                if (sr != lastShadowRadius) {
-                    lastShadowRadius = sr
-                    shadowPaint.maskFilter = BlurMaskFilter(sr, BlurMaskFilter.Blur.NORMAL)
-                }
-                drawIntoCanvas {
-                    it.nativeCanvas.drawRoundRect(o.x, o.y, size.width + o.x, size.height + o.y, cr, cr, shadowPaint)
-                }
-                if (lift > 0.01f) {
-                    glowPaint.color = look.palette.light.copy(alpha = (0.6f * lift).coerceIn(0f, 1f)).toArgb()
-                    val gr = 26.dp.toPx()
-                    if (gr != lastGlowRadius) {
-                        lastGlowRadius = gr
-                        glowPaint.maskFilter = BlurMaskFilter(gr, BlurMaskFilter.Blur.NORMAL)
+                    ThemeStyle.PIXEL_8BIT -> { // hard pixel drop shadow + crisp square gold focus frame
+                        val drop = 6.dp.toPx() + 4.dp.toPx() * lift
+                        drawRect(Color(0xCC090E1C), topLeft = Offset(drop, drop), size = size)
+                        if (lift > 0.01f) {
+                            val o = 5.dp.toPx()
+                            drawRect(
+                                PINK.copy(alpha = lift.coerceIn(0f, 1f)),
+                                topLeft = Offset(-o, -o),
+                                size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()),
+                            )
+                        }
                     }
-                    drawIntoCanvas {
-                        it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, cr, cr, glowPaint)
+                    ThemeStyle.CITY -> {
+                        val dir = if (center.isSpecified) {
+                            val v = center - look.lightPx
+                            v / v.getDistance().coerceAtLeast(1f)
+                        } else {
+                            Offset(0f, 1f)
+                        }
+                        val o = dir * (8.dp.toPx() + 14.dp.toPx() * lift)
+                        shadowPaint.color = Color.Black.copy(alpha = 0.22f + 0.18f * look.daylight).toArgb()
+                        val sr = 14.dp.toPx() + 10.dp.toPx() * lift
+                        if (sr != lastShadowRadius) {
+                            lastShadowRadius = sr
+                            shadowPaint.maskFilter = BlurMaskFilter(sr, BlurMaskFilter.Blur.NORMAL)
+                        }
+                        drawIntoCanvas {
+                            it.nativeCanvas.drawRoundRect(o.x, o.y, size.width + o.x, size.height + o.y, cr, cr, shadowPaint)
+                        }
+                        if (lift > 0.01f) {
+                            glowPaint.color = look.palette.light.copy(alpha = (0.6f * lift).coerceIn(0f, 1f)).toArgb()
+                            val gr = 26.dp.toPx()
+                            if (gr != lastGlowRadius) {
+                                lastGlowRadius = gr
+                                glowPaint.maskFilter = BlurMaskFilter(gr, BlurMaskFilter.Blur.NORMAL)
+                            }
+                            drawIntoCanvas {
+                                it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, cr, cr, glowPaint)
+                            }
+                        }
                     }
                 }
             }
-            .clip(shape)
+            .clip(tileShape)
             .background(tileColor ?: look.palette.tile)
             .then(
-                if (lift > 0.01f && !Themes.current.porch) {
-                    Modifier.border(3.dp * lift, look.palette.light.copy(alpha = lift.coerceIn(0f, 1f)), shape)
-                } else {
-                    Modifier
+                when (Themes.current.style) {
+                    ThemeStyle.PORCH -> Modifier
+                    ThemeStyle.PIXEL_8BIT -> Modifier.border(3.dp, if (lift > 0.01f) PINK else INK.copy(alpha = .7f), tileShape)
+                    ThemeStyle.CITY -> if (lift > 0.01f) {
+                        Modifier.border(3.dp * lift, look.palette.light.copy(alpha = lift.coerceIn(0f, 1f)), tileShape)
+                    } else {
+                        Modifier
+                    }
                 }
             )
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)

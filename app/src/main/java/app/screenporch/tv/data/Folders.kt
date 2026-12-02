@@ -5,24 +5,35 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 /** The folders a home screen can show. Apps start in one by their own Android category. */
-enum class Folder(val key: String, val label: String, private val tube: Long, private val paint: Long) {
-    WATCH("watch", "Video", 0xFF3FF0D0, 0xFFA9D5A9),
-    LISTEN("listen", "Audio", 0xFF8B7BFF, 0xFFF2B8C9),
-    GAMES("games", "Games", 0xFFFFD23D, 0xFFF7D99B),
-    SOCIAL("social", "Social", 0xFFFF8AD6, 0xFFD9C4E8),
-    NEWS("news", "News", 0xFF7FC8FF, 0xFFE8D3B4),
-    TOOLS("tools", "Tools", 0xFFFF9A6B, 0xFFB7C9E2);
+enum class Folder(val key: String, val label: String) {
+    WATCH("watch", "Video"),
+    LISTEN("listen", "Audio"),
+    GAMES("games", "Games"),
+    SOCIAL("social", "Social"),
+    NEWS("news", "News"),
+    TOOLS("tools", "Tools");
 
-    /** Its colour in the current theme: neon tube in City lights, a soft pastel spot on the porch. */
-    val neon: Long get() = if (FolderPaint.porch) paint else tube
+    /** Its colour in the current theme. */
+    val neon: Long get() = FolderPaint.current[this] ?: 0xFFA9D5A9
 
     companion object {
         fun of(key: String?) = entries.firstOrNull { it.key == key }
     }
 }
 
-/** Set by the theme. */
-object FolderPaint { var porch by androidx.compose.runtime.mutableStateOf(true) }
+/** Set by the theme (keyed by [Folder], defaulting to Porch pastels). */
+object FolderPaint {
+    var current by androidx.compose.runtime.mutableStateOf(
+        mapOf(
+            Folder.WATCH to 0xFFA9D5A9,
+            Folder.LISTEN to 0xFFF2B8C9,
+            Folder.GAMES to 0xFFF7D99B,
+            Folder.SOCIAL to 0xFFD9C4E8,
+            Folder.NEWS to 0xFFE8D3B4,
+            Folder.TOOLS to 0xFFB7C9E2,
+        )
+    )
+}
 
 /** System apps that are tools whatever they claim. */
 private val TOOL_PACKAGES = setOf("com.android.vending", "com.android.tv.settings", "com.google.android.tv.settings", "com.android.chrome")

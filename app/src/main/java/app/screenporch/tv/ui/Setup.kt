@@ -345,7 +345,7 @@ fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: 
                             onClick = { family.toggleHidden(f.key) },
                         ) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 28.u), verticalAlignment = Alignment.CenterVertically) {
-                                Words(f.label, 38, if (shown) Color(f.neon).forText else if (Themes.current.porch) QUIET else INK.copy(alpha = .45f), Modifier.weight(1f), neonFace = true)
+                                Words(f.label, 38, if (shown) Color(f.neon).forText else if (Themes.current.coloredText) INK.copy(alpha = .45f) else QUIET, Modifier.weight(1f), neonFace = true)
                                 Words("${appCount(byFolder[f]?.size ?: 0)}${if (shown) "" else " · hidden"}", 24, QUIET, Modifier.padding(end = 20.u))
                                 Switch(shown, Color(f.neon))
                             }

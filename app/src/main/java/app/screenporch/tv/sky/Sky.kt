@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import app.screenporch.tv.ui.ThemeStyle
+import app.screenporch.tv.ui.Themes
 import java.time.ZonedDateTime
 import kotlin.math.PI
 import kotlin.math.abs
@@ -92,63 +94,107 @@ data class SkyLook(
 
 private val SKY_POS = floatArrayOf(0f, .32f, .55f, .7f, .86f, 1f)
 
+/** The four time-of-day skies for a theme style. */
+data class SkyPalette(
+    val night: SkyLook,
+    val morning: SkyLook,
+    val day: SkyLook,
+    val evening: SkyLook,
+)
+
 object Skies {
     private fun c(v: Long) = Color(v)
-    private val porch get() = app.screenporch.tv.ui.Themes.current.porch
-    val night get() = if (porch) porchNight else cityNight
-    val morning get() = if (porch) porchMorning else cityMorning
-    val day get() = if (porch) porchDay else cityDay
-    val evening get() = if (porch) porchEvening else cityEvening
+    private val palette: SkyPalette get() = when (Themes.current.style) {
+        ThemeStyle.PORCH -> porchPalette
+        ThemeStyle.CITY -> cityPalette
+        ThemeStyle.PIXEL_8BIT -> pixelPalette
+    }
+    val night get() = palette.night
+    val morning get() = palette.morning
+    val day get() = palette.day
+    val evening get() = palette.evening
 
     // The porch: muted, low-saturation skies in the spirit of the painted time's-up scene.
-    private val porchNight = SkyLook(
-        stops = listOf(c(0xFF0D1426), c(0xFF131C33), c(0xFF1A2540), c(0xFF222E4A), c(0xFF2A3753), c(0xFF2A3753)),
-        far = c(0xFF1B2338), near = c(0xFF0B101C), windows = 1f, cloud = Color.Transparent,
-        stars = .8f, moon = 1f, sol = 0f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-        ground = Color(0x5903050C), night = 1f, mid = c(0xFF131A2B), lawn = c(0xFF0F1A20), sun = c(0xFFF3C48F),
-    )
-    private val porchMorning = SkyLook(
-        stops = listOf(c(0xFF5E7FA3), c(0xFF8CA3B6), c(0xFFC4B7B5), c(0xFFE8CBB2), c(0xFFF5DFC4), c(0xFFF5DFC4)),
-        far = c(0xFF8E9BAE), near = c(0xFF4A586E), windows = .45f, cloud = Color(0xCCF6E3D2),
-        stars = .1f, moon = 0f, sol = 0f, dawnSun = .9f, duskSun = 0f, scrim = 0f,
-        ground = Color(0x4003050C), night = 0f, mid = c(0xFF6B7A92), lawn = c(0xFF5D7058), sun = c(0xFFF6D9A8),
-    )
-    private val porchDay = SkyLook(
-        stops = listOf(c(0xFF9CC4DE), c(0xFFB4D4E6), c(0xFFCFE2EC), c(0xFFE4EEF0), c(0xFFF2F1E8), c(0xFFF2F1E8)),
-        far = c(0xFFB4C4D2), near = c(0xFF6F86A3), windows = 0f, cloud = Color(0xE6F7F3EA),
-        stars = 0f, moon = 0f, sol = 1f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-        ground = Color(0x2603050C), night = 0f, mid = c(0xFF95A9BC), lawn = c(0xFF9DBE8D), sun = c(0xFFF8E7BC),
-    )
-    private val porchEvening = SkyLook(
-        stops = listOf(c(0xFF3A4468), c(0xFF6A6C8C), c(0xFFA98B94), c(0xFFD9A58A), c(0xFFEFC59A), c(0xFFEFC59A)),
-        far = c(0xFF6A6580), near = c(0xFF33324A), windows = .55f, cloud = Color(0xB3F0CDB4),
-        stars = .2f, moon = 0f, sol = 0f, dawnSun = 0f, duskSun = .95f, scrim = 0f,
-        ground = Color(0x4003050C), night = 0f, mid = c(0xFF4D4A66), lawn = c(0xFF3E4A44), sun = c(0xFFF3C48F),
+    private val porchPalette = SkyPalette(
+        night = SkyLook(
+            stops = listOf(c(0xFF0D1426), c(0xFF131C33), c(0xFF1A2540), c(0xFF222E4A), c(0xFF2A3753), c(0xFF2A3753)),
+            far = c(0xFF1B2338), near = c(0xFF0B101C), windows = 1f, cloud = Color.Transparent,
+            stars = .8f, moon = 1f, sol = 0f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
+            ground = Color(0x5903050C), night = 1f, mid = c(0xFF131A2B), lawn = c(0xFF0F1A20), sun = c(0xFFF3C48F),
+        ),
+        morning = SkyLook(
+            stops = listOf(c(0xFF5E7FA3), c(0xFF8CA3B6), c(0xFFC4B7B5), c(0xFFE8CBB2), c(0xFFF5DFC4), c(0xFFF5DFC4)),
+            far = c(0xFF8E9BAE), near = c(0xFF4A586E), windows = .45f, cloud = Color(0xCCF6E3D2),
+            stars = .1f, moon = 0f, sol = 0f, dawnSun = .9f, duskSun = 0f, scrim = 0f,
+            ground = Color(0x4003050C), night = 0f, mid = c(0xFF6B7A92), lawn = c(0xFF5D7058), sun = c(0xFFF6D9A8),
+        ),
+        day = SkyLook(
+            stops = listOf(c(0xFF9CC4DE), c(0xFFB4D4E6), c(0xFFCFE2EC), c(0xFFE4EEF0), c(0xFFF2F1E8), c(0xFFF2F1E8)),
+            far = c(0xFFB4C4D2), near = c(0xFF6F86A3), windows = 0f, cloud = Color(0xE6F7F3EA),
+            stars = 0f, moon = 0f, sol = 1f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
+            ground = Color(0x2603050C), night = 0f, mid = c(0xFF95A9BC), lawn = c(0xFF9DBE8D), sun = c(0xFFF8E7BC),
+        ),
+        evening = SkyLook(
+            stops = listOf(c(0xFF3A4468), c(0xFF6A6C8C), c(0xFFA98B94), c(0xFFD9A58A), c(0xFFEFC59A), c(0xFFEFC59A)),
+            far = c(0xFF6A6580), near = c(0xFF33324A), windows = .55f, cloud = Color(0xB3F0CDB4),
+            stars = .2f, moon = 0f, sol = 0f, dawnSun = 0f, duskSun = .95f, scrim = 0f,
+            ground = Color(0x4003050C), night = 0f, mid = c(0xFF4D4A66), lawn = c(0xFF3E4A44), sun = c(0xFFF3C48F),
+        ),
     )
 
-    private val cityNight = SkyLook(
-        stops = listOf(c(0xFF05040D), c(0xFF0A0720), c(0xFF160B2F), c(0xFF27103F), c(0xFF3A1550), c(0xFF4A1A5E)),
-        far = c(0xFF1E0F38), near = c(0xFF07040E), windows = 1f, cloud = Color.Transparent,
-        stars = 1f, moon = 1f, sol = 0f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-        ground = Color(0x8C04020C), night = 1f,
+    private val cityPalette = SkyPalette(
+        night = SkyLook(
+            stops = listOf(c(0xFF05040D), c(0xFF0A0720), c(0xFF160B2F), c(0xFF27103F), c(0xFF3A1550), c(0xFF4A1A5E)),
+            far = c(0xFF1E0F38), near = c(0xFF07040E), windows = 1f, cloud = Color.Transparent,
+            stars = 1f, moon = 1f, sol = 0f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
+            ground = Color(0x8C04020C), night = 1f,
+        ),
+        morning = SkyLook(
+            stops = listOf(c(0xFF13245A), c(0xFF2A4A8E), c(0xFF5A70B8), c(0xFFCE92AE), c(0xFFFFDCAE), c(0xFFFFE6C2)),
+            far = c(0xFF5A62A0), near = c(0xFF1A2048), windows = .55f, cloud = Color(0x4DFFC4D2),
+            stars = .25f, moon = 0f, sol = 0f, dawnSun = .8f, duskSun = 0f, scrim = .7f,
+            ground = Color(0x8C04020C), night = 0f,
+        ),
+        day = SkyLook(
+            stops = listOf(c(0xFF1C78DC), c(0xFF3593EC), c(0xFF63B2F4), c(0xFF9AD1F9), c(0xFFC9EAFD), c(0xFFEAF8FF)),
+            far = c(0xFF8FB8E0), near = c(0xFF4D7FB8), windows = .35f, cloud = Color(0xBFFFFFFF),
+            stars = 0f, moon = 0f, sol = 1f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
+            ground = Color(0x730A1E46), night = 0f, winTint = 1f,
+        ),
+        evening = SkyLook(
+            stops = listOf(c(0xFF1F1745), c(0xFF4A246F), c(0xFFA93A7C), c(0xFFFF7A5C), c(0xFFFFC477), c(0xFFFFD08A)),
+            far = c(0xFF6B2A5C), near = c(0xFF2A0F2F), windows = .45f, cloud = Color(0x47FF968C),
+            stars = .3f, moon = 0f, sol = 0f, dawnSun = 0f, duskSun = .95f, scrim = .7f,
+            ground = Color(0x8C04020C), night = 0f,
+        ),
     )
-    private val cityMorning = SkyLook(
-        stops = listOf(c(0xFF13245A), c(0xFF2A4A8E), c(0xFF5A70B8), c(0xFFCE92AE), c(0xFFFFDCAE), c(0xFFFFE6C2)),
-        far = c(0xFF5A62A0), near = c(0xFF1A2048), windows = .55f, cloud = Color(0x4DFFC4D2),
-        stars = .25f, moon = 0f, sol = 0f, dawnSun = .8f, duskSun = 0f, scrim = .7f,
-        ground = Color(0x8C04020C), night = 0f,
-    )
-    private val cityDay = SkyLook(
-        stops = listOf(c(0xFF1C78DC), c(0xFF3593EC), c(0xFF63B2F4), c(0xFF9AD1F9), c(0xFFC9EAFD), c(0xFFEAF8FF)),
-        far = c(0xFF8FB8E0), near = c(0xFF4D7FB8), windows = .35f, cloud = Color(0xBFFFFFFF),
-        stars = 0f, moon = 0f, sol = 1f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-        ground = Color(0x730A1E46), night = 0f, winTint = 1f,
-    )
-    private val cityEvening = SkyLook(
-        stops = listOf(c(0xFF1F1745), c(0xFF4A246F), c(0xFFA93A7C), c(0xFFFF7A5C), c(0xFFFFC477), c(0xFFFFD08A)),
-        far = c(0xFF6B2A5C), near = c(0xFF2A0F2F), windows = .45f, cloud = Color(0x47FF968C),
-        stars = .3f, moon = 0f, sol = 0f, dawnSun = 0f, duskSun = .95f, scrim = .7f,
-        ground = Color(0x8C04020C), night = 0f,
+
+    // Retro 8-bit: punchy NES / PICO-8 inspired skies across the day.
+    private val pixelPalette = SkyPalette(
+        night = SkyLook(
+            stops = listOf(c(0xFF090E1C), c(0xFF111B33), c(0xFF1D2B53), c(0xFF253563), c(0xFF2B3E70), c(0xFF2B3E70)),
+            far = c(0xFF1A2444), near = c(0xFF13192E), windows = 1f, cloud = Color.Transparent,
+            stars = 1f, moon = 1f, sol = 0f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
+            ground = Color(0x80090E1C), night = 1f, lawn = c(0xFF0F3B2C), sun = c(0xFFFFEC27),
+        ),
+        morning = SkyLook(
+            stops = listOf(c(0xFF2D4C8E), c(0xFF5272B5), c(0xFF9C7EB5), c(0xFFE69C88), c(0xFFFFCCAA), c(0xFFFFCCAA)),
+            far = c(0xFF4A5B8C), near = c(0xFF2A3459), windows = .55f, cloud = Color(0xE6FFF1E8),
+            stars = .2f, moon = 0f, sol = 0f, dawnSun = .95f, duskSun = 0f, scrim = .2f,
+            ground = Color(0x59090E1C), night = 0f, lawn = c(0xFF1C6B42), sun = c(0xFFFFEC27),
+        ),
+        day = SkyLook(
+            stops = listOf(c(0xFF2078D8), c(0xFF29ADFF), c(0xFF5FCDE4), c(0xFF8BE2F4), c(0xFFC2F2FC), c(0xFFC2F2FC)),
+            far = c(0xFF3E6BB5), near = c(0xFF293B6B), windows = .2f, cloud = Color(0xF5FFF1E8),
+            stars = 0f, moon = 0f, sol = 1f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
+            ground = Color(0x40090E1C), night = 0f, lawn = c(0xFF008751), sun = c(0xFFFFEC27),
+        ),
+        evening = SkyLook(
+            stops = listOf(c(0xFF1D2B53), c(0xFF5E2B6C), c(0xFFB83B68), c(0xFFFF6E4A), c(0xFFFFA300), c(0xFFFFEC27)),
+            far = c(0xFF4E2A5E), near = c(0xFF26173B), windows = .65f, cloud = Color(0xD9FFCCAA),
+            stars = .25f, moon = 0f, sol = 0f, dawnSun = 0f, duskSun = 1f, scrim = .25f,
+            ground = Color(0x66090E1C), night = 0f, lawn = c(0xFF1D4F35), sun = c(0xFFFFA300),
+        ),
     )
 
     fun lerp(a: SkyLook, b: SkyLook, t: Float): SkyLook {
@@ -326,9 +372,10 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
         moon = look0.moon * busy, sol = look0.sol * busy, dawnSun = look0.dawnSun * busy, duskSun = look0.duskSun * busy,
         cloud = look0.cloud.copy(alpha = look0.cloud.alpha * busy), scrim = look0.scrim * busy,
     )
-    val porch = app.screenporch.tv.ui.Themes.current.porch
+    val style = Themes.current.style
     val city = remember { genCity() }
     val town = remember { genTown() }
+    val pixelWorld = remember { genPixelWorld() }
     var winVersion by remember { mutableIntStateOf(0) }
     val intro = remember { Animatable(if (animate) 0f else 3f) }
     LaunchedEffect(introKey) {
@@ -338,11 +385,14 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
         }
     }
     // Someone across town turns a light on, someone else turns one off.
-    LaunchedEffect(animate) {
+    LaunchedEffect(animate, style) {
         while (animate) {
             kotlinx.coroutines.delay(1300)
-            if (porch) town.panes[Random.nextInt(town.panes.size)].let { it.lit = !it.lit }
-            else city.wins[Random.nextInt(city.wins.size)].let { it.lit = !it.lit }
+            when (style) {
+                ThemeStyle.PORCH -> town.panes[Random.nextInt(town.panes.size)].let { it.lit = !it.lit }
+                ThemeStyle.CITY -> city.wins[Random.nextInt(city.wins.size)].let { it.lit = !it.lit }
+                ThemeStyle.PIXEL_8BIT -> pixelWorld.windows[Random.nextInt(pixelWorld.windows.size)].let { it.lit = !it.lit }
+            }
             winVersion++
         }
     }
@@ -360,20 +410,34 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
                 val sx = if (sunRight) 1660f + 55f - 285f else 0f // profile/PIN screens: moon and sun sit top right
                 val sy = if (sunRight) -50f else 0f
                 translate(sx, sy) {
-                    if (porch) {
-                        if (look.moon > 0f) drawInkMoon(Offset(285f, 175f), look.moon)
-                        if (look.sol > 0f) drawInkSun(Offset(300f, 170f), look.sol, look.sun)
-                    } else {
-                        if (look.moon > 0f) drawMoon(look.moon)
-                        if (look.sol > 0f) drawSol(look.sol)
+                    when (style) {
+                        ThemeStyle.PORCH -> {
+                            if (look.moon > 0f) drawInkMoon(Offset(285f, 175f), look.moon)
+                            if (look.sol > 0f) drawInkSun(Offset(300f, 170f), look.sol, look.sun)
+                        }
+                        ThemeStyle.CITY -> {
+                            if (look.moon > 0f) drawMoon(look.moon)
+                            if (look.sol > 0f) drawSol(look.sol)
+                        }
+                        ThemeStyle.PIXEL_8BIT -> {
+                            if (look.moon > 0f) drawPixelMoon(Offset(285f, 175f), look.moon)
+                            if (look.sol > 0f) drawPixelSun(Offset(300f, 170f), look.sol, look.sun)
+                        }
                     }
                 }
-                if (porch) {
-                    if (look.dawnSun > 0f) drawLowPorchSun(DW * .30f, look.dawnSun, look.sun)
-                    if (look.duskSun > 0f) drawLowPorchSun(DW * .72f, look.duskSun, look.sun)
-                } else {
-                    if (look.dawnSun > 0f) drawStripedSun(DW * .30f, .8f, look.dawnSun, Color(0xFFFFF3C4), Color(0xFFFFA38A))
-                    if (look.duskSun > 0f) drawStripedSun(DW * .72f, 1f, look.duskSun, Color(0xFFFFE08A), Color(0xFFFF6A7A))
+                when (style) {
+                    ThemeStyle.PORCH -> {
+                        if (look.dawnSun > 0f) drawLowPorchSun(DW * .30f, look.dawnSun, look.sun)
+                        if (look.duskSun > 0f) drawLowPorchSun(DW * .72f, look.duskSun, look.sun)
+                    }
+                    ThemeStyle.CITY -> {
+                        if (look.dawnSun > 0f) drawStripedSun(DW * .30f, .8f, look.dawnSun, Color(0xFFFFF3C4), Color(0xFFFFA38A))
+                        if (look.duskSun > 0f) drawStripedSun(DW * .72f, 1f, look.duskSun, Color(0xFFFFE08A), Color(0xFFFF6A7A))
+                    }
+                    ThemeStyle.PIXEL_8BIT -> {
+                        if (look.dawnSun > 0f) drawPixelSun(Offset(DW * .30f, 830f), look.dawnSun, look.sun)
+                        if (look.duskSun > 0f) drawPixelSun(Offset(DW * .72f, 830f), look.duskSun, look.sun)
+                    }
                 }
                 if (look.scrim > 0f) {
                     // an ellipse of soft haze: a circle squashed vertically, so it fades out evenly all round
@@ -386,7 +450,11 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
             }
         }
         // Midday sun rays: a layer just the size of the rays, turned by the GPU (never redrawn).
-        if (look.sol > 0.02f && !porch) {
+        val showRays = when (style) {
+            ThemeStyle.PORCH, ThemeStyle.PIXEL_8BIT -> false
+            ThemeStyle.CITY -> true
+        }
+        if (look.sol > 0.02f && showRays) {
             val c = if (sunRight) Offset(1730f, 120f) else Offset(300f, 170f)
             Canvas(
                 Modifier
@@ -407,7 +475,19 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
                     val t = tick.value
                     translationX = if (t == 0L) 0f else sin(t / 110_000.0 * 2 * PI).toFloat() * 80f * size.width / DW
                 }
-            ) { design { translate(0f, -480f) { CLOUDS.forEach { if (porch) drawInkCloud(it.x, it.y - it.h * .3f, it.w * .55f, it.h * 1.1f, look.cloud) else drawCloud(it, look.cloud) } } } }
+            ) {
+                design {
+                    translate(0f, -480f) {
+                        CLOUDS.forEach {
+                            when (style) {
+                                ThemeStyle.PORCH -> drawInkCloud(it.x, it.y - it.h * .3f, it.w * .55f, it.h * 1.1f, look.cloud)
+                                ThemeStyle.CITY -> drawCloud(it, look.cloud)
+                                ThemeStyle.PIXEL_8BIT -> drawPixelCloud(it.x, it.y - it.h * .25f, it.w * .65f, it.h, look.cloud)
+                            }
+                        }
+                    }
+                }
+            }
         }
         if (busy > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = busy }) {
         // Small moving things, drawn directly (tiny areas, no layers): twinkles, plane, birds, shooting stars.
@@ -418,44 +498,62 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
             val iv = intro.value
             design {
                 translate(0f, -CITY_TOP) {
-                    if (porch) {
-                        drawTown(town, look, iv)
-                        drawPorchRail(look)
-                        return@translate
+                    when (style) {
+                        ThemeStyle.PORCH -> {
+                            drawTown(town, look, iv)
+                            drawPorchRail(look)
+                        }
+                        ThemeStyle.PIXEL_8BIT -> {
+                            drawPixelWorld(pixelWorld, look, iv)
+                        }
+                        ThemeStyle.CITY -> {
+                            drawPath(city.far, look.far)
+                            drawPath(city.near, look.near)
+                            city.wins.forEachIndexed { i, w ->
+                                if (!w.lit) return@forEachIndexed
+                                // Lights out: each window has its own bedtime, so they go dark one by one in no order.
+                                val bedtime = ((i * 2654435761L) % 1000L) / 1000f
+                                val out = ((look.lightsOut - bedtime) / .03f).coerceIn(0f, 1f)
+                                val a = ((iv - w.delay) / .3f).coerceIn(0f, 1f) * look.windows * (1f - out)
+                                if (a > 0f) drawRect(lerp(w.color, Color(0xFFDDF2FF), look.winTint).copy(alpha = a), w.r.topLeft, w.r.size)
+                            }
+                            drawRect(Brush.verticalGradient(listOf(Color.Transparent, look.ground), startY = DH - 200f, endY = DH), Offset(0f, DH - 200f), Size(DW, 200f))
+                        }
                     }
-                    drawPath(city.far, look.far)
-                    drawPath(city.near, look.near)
-                    city.wins.forEachIndexed { i, w ->
-                        if (!w.lit) return@forEachIndexed
-                        // Lights out: each window has its own bedtime, so they go dark one by one in no order.
-                        val bedtime = ((i * 2654435761L) % 1000L) / 1000f
-                        val out = ((look.lightsOut - bedtime) / .03f).coerceIn(0f, 1f)
-                        val a = ((iv - w.delay) / .3f).coerceIn(0f, 1f) * look.windows * (1f - out)
-                        if (a > 0f) drawRect(lerp(w.color, Color(0xFFDDF2FF), look.winTint).copy(alpha = a), w.r.topLeft, w.r.size)
-                    }
-                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, look.ground), startY = DH - 200f, endY = DH), Offset(0f, DH - 200f), Size(DW, 200f))
                 }
             }
         }
-        // Antenna beacons blink (a few dots, drawn directly).
+        // Antenna beacons / porch lamps / village torches.
         Canvas(band(CITY_TOP, DH - CITY_TOP)) {
             val t = tick.value
             val p = (t % 2200L) / 2200f
             val a = if (t == 0L) .6f else if (p in .62f..0.8f) 1f else .2f
             design {
                 translate(0f, -CITY_TOP) {
-                    if (porch) {
-                        // Porch lamps: steady, warmer as it gets dark.
-                        val lit = (.25f + .75f * look.night).coerceAtMost(1f) * (1f - look.lightsOut * .5f)
-                        town.lamps.forEach {
-                            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFC27A).copy(alpha = .35f * lit), Color.Transparent), it, 34f), 34f, it)
-                            drawCircle(Color(0xFFFFE2B0).copy(alpha = lit), 4.5f, it)
+                    when (style) {
+                        ThemeStyle.PORCH -> {
+                            // Porch lamps: steady, warmer as it gets dark.
+                            val lit = (.25f + .75f * look.night).coerceAtMost(1f) * (1f - look.lightsOut * .5f)
+                            town.lamps.forEach {
+                                drawCircle(Brush.radialGradient(listOf(Color(0xFFFFC27A).copy(alpha = .35f * lit), Color.Transparent), it, 34f), 34f, it)
+                                drawCircle(Color(0xFFFFE2B0).copy(alpha = lit), 4.5f, it)
+                            }
                         }
-                        return@translate
-                    }
-                    city.beacons.forEach {
-                        drawCircle(Color(0xFFFF4040).copy(alpha = .25f * a), 8f, it)
-                        drawCircle(Color(0xFFFF4040).copy(alpha = a), 4f, it)
+                        ThemeStyle.PIXEL_8BIT -> {
+                            // Flickering 8-bit village torches as dusk falls.
+                            val lit = (.2f + .8f * look.night).coerceAtMost(1f) * (1f - look.lightsOut * .5f)
+                            val flicker = ((t / 240L) % 2L == 0L)
+                            pixelWorld.torches.forEachIndexed { i, pos ->
+                                val flame = if (flicker xor (i % 2 == 0)) Color(0xFFFFEC27) else Color(0xFFFFA300)
+                                drawRect(flame.copy(alpha = lit), Offset(pos.x - 4f, pos.y - 8f), Size(8f, 8f))
+                            }
+                        }
+                        ThemeStyle.CITY -> {
+                            city.beacons.forEach {
+                                drawCircle(Color(0xFFFF4040).copy(alpha = .25f * a), 8f, it)
+                                drawCircle(Color(0xFFFF4040).copy(alpha = a), 4f, it)
+                            }
+                        }
                     }
                 }
             }
@@ -632,7 +730,11 @@ private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
                 }
             }
             // fireflies over the lawn on porch nights
-            if (app.screenporch.tv.ui.Themes.current.porch && night && now > 0) {
+            val showFireflies = when (Themes.current.style) {
+                ThemeStyle.PORCH -> true
+                ThemeStyle.CITY, ThemeStyle.PIXEL_8BIT -> false
+            }
+            if (showFireflies && night && now > 0) {
                 FIREFLIES.forEachIndexed { i, f ->
                     val blink = sin(now / 1300.0 + i * 1.7).toFloat()
                     if (blink > .2f) {

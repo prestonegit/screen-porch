@@ -82,11 +82,11 @@ fun Words(
     text, modifier,
     style = TextStyle(
         fontFamily = if (neonFace) Themes.current.display else Themes.current.body,
-        fontWeight = if (neonFace && Themes.current.porch) FontWeight.SemiBold else if (bold) FontWeight.SemiBold else FontWeight.Medium,
+        fontWeight = if (neonFace && Themes.current.displayBold) FontWeight.SemiBold else if (bold) FontWeight.SemiBold else FontWeight.Medium,
         fontSize = (if (neonFace) size else size.coerceAtLeast(26)).us,
         color = color,
         textAlign = if (center) TextAlign.Center else TextAlign.Unspecified,
-        shadow = if (Themes.current.porch) null else androidx.compose.ui.graphics.Shadow(Color(0xCC0A0720), androidx.compose.ui.geometry.Offset(0f, 2f), 12f),
+        shadow = if (Themes.current.textShadow) androidx.compose.ui.graphics.Shadow(Color(0xCC0A0720), androidx.compose.ui.geometry.Offset(0f, 2f), 12f) else null,
     ),
     maxLines = lines, overflow = TextOverflow.Ellipsis,
 )
@@ -111,8 +111,23 @@ fun FocusBox(
     fill: Color? = null,
     onClick: () -> Unit,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
+) = when (Themes.current.style) {
+    ThemeStyle.PORCH -> PaperBox(modifier, fr, selected, shape, dashed, fill, onClick, content)
+    ThemeStyle.CITY -> NeonBox(color, modifier, fr, selected, shape, dashed, onClick, content)
+    ThemeStyle.PIXEL_8BIT -> PixelBox(color, modifier, fr, selected, dashed, onClick, content)
+}
+
+@Composable
+private fun NeonBox(
+    color: Color,
+    modifier: Modifier,
+    fr: FocusRequester?,
+    selected: Boolean,
+    shape: RoundedCornerShape,
+    dashed: Boolean,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
-    if (Themes.current.porch) return PaperBox(modifier, fr, selected, shape, dashed, fill, onClick, content)
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     // A small, settled lift: no overshoot into the neighbours.
@@ -166,8 +181,15 @@ fun FocusBox(
  * secondary ones are outlined.
  */
 @Composable
-fun Pill(text: String, color: Color = PINK, modifier: Modifier = Modifier, fr: FocusRequester? = null, strong: Boolean = true, onClick: () -> Unit) {
-    if (Themes.current.porch) return PaperButton(text, modifier, fr, strong, onClick)
+fun Pill(text: String, color: Color = PINK, modifier: Modifier = Modifier, fr: FocusRequester? = null, strong: Boolean = true, onClick: () -> Unit) =
+    when (Themes.current.style) {
+        ThemeStyle.PORCH -> PaperButton(text, modifier, fr, strong, onClick)
+        ThemeStyle.CITY -> NeonPill(text, color, modifier, fr, strong, onClick)
+        ThemeStyle.PIXEL_8BIT -> PixelButton(text, color, modifier, fr, strong, onClick)
+    }
+
+@Composable
+private fun NeonPill(text: String, color: Color, modifier: Modifier, fr: FocusRequester?, strong: Boolean, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val s by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "pill")
@@ -242,20 +264,33 @@ fun Avatar(p: Person, size: Dp, lit: Float = 1f) {
     val sky = LocalSky.current
     val color = Color(p.neon)
     val glyph = Glyphs.avatars[p.avatar.mod(Glyphs.avatars.size)]
-    val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit, onSpot = Themes.current.porch)
-    if (Themes.current.porch) {
-        // A pastel spot with the drawing in ink, outlined like the time's-up scene.
-        Box(
-            Modifier.size(size).clip(CircleShape).background(color).border(3.u, INK, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { Box(Modifier.size(size * .56f).neon(baked) { 1f }) }
-        return
-    }
-    Box(
-        Modifier.size(size).clip(CircleShape).background(PANEL).border(5.u, color.copy(alpha = .5f + .5f * lit), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(size * .56f).neon(baked) { .6f + .4f * lit })
+    when (Themes.current.style) {
+        ThemeStyle.PORCH -> {
+            // A pastel spot with the drawing in ink, outlined like the time's-up scene.
+            val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit, onSpot = true)
+            Box(
+                Modifier.size(size).clip(CircleShape).background(color).border(3.u, INK, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(size * .56f).neon(baked) { 1f }) }
+        }
+        ThemeStyle.CITY -> {
+            val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit, onSpot = false)
+            Box(
+                Modifier.size(size).clip(CircleShape).background(PANEL).border(5.u, color.copy(alpha = .5f + .5f * lit), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(size * .56f).neon(baked) { .6f + .4f * lit })
+            }
+        }
+        ThemeStyle.PIXEL_8BIT -> {
+            val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit, onSpot = false)
+            Box(
+                Modifier.size(size).background(PANEL).border(4.u, color),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(size * .56f).neon(baked) { 1f })
+            }
+        }
     }
 }
 
@@ -309,7 +344,7 @@ fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: 
                 .border(if (focused) 4.u else 2.u, color.copy(alpha = if (focused) 1f else .5f), RoundedCornerShape(22.u))
                 .padding(vertical = 14.u),
             contentAlignment = Alignment.Center,
-        ) { Words(lengthText(minutes), 56, if (Themes.current.porch) INK else Color(0xFFFFF6D6), neonFace = true) }
+        ) { Words(lengthText(minutes), 56, if (Themes.current.coloredText) Color(0xFFFFF6D6) else INK, neonFace = true) }
         Words(if (live && minutes < 480) "▼  " + lengthText(step(1)) else " ", 28, QUIET)
     }
 }
@@ -395,5 +430,87 @@ private fun PaperButton(text: String, modifier: Modifier, fr: FocusRequester?, p
     }
 }
 
-/** Words in a colour on City lights; plain ink on the porch, where colour is only for spots. */
-val Color.forText: Color get() = if (Themes.current.porch) INK else this
+/** Words in a colour when the theme uses coloured text; plain ink otherwise. */
+val Color.forText: Color get() = if (Themes.current.coloredText) this else INK
+
+/* ---------------------------------------------------------------- retro 8-bit chrome */
+
+private val PIXEL_SHADOW = Color(0xCC090E1C)
+
+/** Hard pixel offset shadow + crisp square gold frame on focus. */
+private fun Modifier.pixelChrome(focused: Boolean, dropPx: Float, ringPx: Float, gapPx: Float): Modifier = drawBehind {
+    drawRect(PIXEL_SHADOW, topLeft = androidx.compose.ui.geometry.Offset(dropPx, dropPx), size = size)
+    if (!focused) return@drawBehind
+    val o = gapPx + ringPx / 2f
+    drawRect(
+        PINK,
+        topLeft = androidx.compose.ui.geometry.Offset(-o, -o),
+        size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(ringPx),
+    )
+}
+
+@Composable
+private fun PixelBox(
+    color: Color,
+    modifier: Modifier,
+    fr: FocusRequester?,
+    selected: Boolean,
+    dashed: Boolean,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.(focused: Boolean) -> Unit,
+) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val s by animateFloatAsState(if (focused) 1.05f else 1f, tween(110), label = "pixelBox")
+    val edge = when {
+        focused -> PINK
+        selected -> color
+        dashed -> INK.copy(alpha = .55f)
+        else -> INK.copy(alpha = .85f)
+    }
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    Box(
+        modifier
+            .graphicsLayer { scaleX = s; scaleY = s }
+            .pixelChrome(focused, with(d) { (if (focused) 10 else 6).u.toPx() }, with(d) { 5.u.toPx() }, with(d) { 4.u.toPx() })
+            .background(PANEL)
+            .background(if (focused) color.copy(alpha = .14f) else if (selected) color.copy(alpha = .1f) else Color.Transparent)
+            .border(4.u, edge)
+            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+            .clickable(interactionSource = src, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content(focused) }
+}
+
+@Composable
+private fun PixelButton(text: String, color: Color, modifier: Modifier, fr: FocusRequester?, strong: Boolean, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val s by animateFloatAsState(if (focused) 1.05f else 1f, tween(110), label = "pixelBtn")
+    val filled = strong || focused
+    val bg = when {
+        focused -> PINK
+        strong -> color
+        else -> PANEL
+    }
+    val fg = if (filled) Themes.current.onAccent else INK
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    Box(
+        modifier
+            .graphicsLayer { scaleX = s; scaleY = s }
+            .pixelChrome(focused, with(d) { (if (focused) 8 else 5).u.toPx() }, with(d) { 4.u.toPx() }, with(d) { 5.u.toPx() })
+            .background(bg)
+            .border(4.u, if (focused) INK else if (strong) PINK else INK.copy(alpha = .8f))
+            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
+            .heightIn(min = 84.u)
+            .padding(horizontal = 44.u, vertical = 18.u),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text.uppercase(),
+            style = TextStyle(fontFamily = Themes.current.body, fontWeight = FontWeight.Bold, fontSize = 30.us, color = fg, letterSpacing = 1.sp),
+        )
+    }
+}

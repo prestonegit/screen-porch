@@ -81,11 +81,15 @@ fun NeonText(
     sign: Boolean = false,
 ) {
     if (!Themes.current.glow && !sign) {
-        // The porch: flat ink, like the time's-up drawing. Colours are for spot fills, never for words.
+        val textColor = if (Themes.current.coloredText) color else Themes.current.ink
+        val shadow = if (Themes.current.style == ThemeStyle.PIXEL_8BIT) {
+            Shadow(Color(0xE6090E1C), Offset(4f, 4f), blurRadius = 0f)
+        } else null
         val style = TextStyle(
             fontFamily = if (family == TiltNeon) Themes.current.display else family,
             fontWeight = if (family == TiltNeon) FontWeight.SemiBold else null,
-            fontSize = size, color = Themes.current.ink.copy(alpha = alpha), letterSpacing = (-0.01).em,
+            fontSize = size, color = textColor.copy(alpha = alpha), letterSpacing = (-0.01).em,
+            shadow = shadow,
         )
         BasicText(text, modifier, style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
         return
@@ -289,10 +293,11 @@ fun rememberBaked(g: Glyph, size: Dp, color: Color, daylit: Boolean, onSpot: Boo
     val px = with(LocalDensity.current) { size.toPx() }
     val ctx = LocalContext.current
     val painted = !Themes.current.glow
+    val fontRes = Themes.current.headsupFont
     // Ink drawings on the porch; on a pastel spot always the dark ink, whatever the time of day.
-    val paint = if (!painted) color else if (onSpot) SPOT_INK else Themes.current.ink
-    return remember(g, px, paint, daylit, painted) {
-        val tf = runCatching { ResourcesCompat.getFont(ctx, if (painted) R.font.figtree else R.font.tilt_neon) }.getOrNull()
+    val paint = if (!painted) color else if (onSpot) SPOT_INK else if (Themes.current.coloredText) color else Themes.current.ink
+    return remember(g, px, paint, daylit, painted, fontRes) {
+        val tf = runCatching { ResourcesCompat.getFont(ctx, fontRes) }.getOrNull()
         bakeNeon(g, px, paint, daylit, tf, painted)
     }
 }

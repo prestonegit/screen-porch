@@ -48,7 +48,8 @@ class HeadsUp(private val service: AccessibilityService) {
                 setTextColor(0xFFFFF6D6.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                 typeface = runCatching {
-                    ResourcesCompat.getFont(service, if (app.screenporch.tv.ui.Themes.load(service).let { app.screenporch.tv.ui.Themes.current.porch }) R.font.figtree else R.font.tilt_neon)
+                    app.screenporch.tv.ui.Themes.load(service)
+                    ResourcesCompat.getFont(service, app.screenporch.tv.ui.Themes.current.headsupFont)
                 }.getOrNull()
             })
             alpha = 0f
