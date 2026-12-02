@@ -13,3 +13,5 @@ marketing/demo/out*/
 marketing/demo/*.wav
 marketing/demo/*.mp4
 marketing/demo/.chrome/
+marketing/demo/counts9.js
+marketing/demo/index.html
