@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected as semanticsSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
@@ -104,7 +105,7 @@ fun FocusBox(
     fill: Color? = null,
     onClick: () -> Unit,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
-) = Themes.current.renderer.FocusBox(color, modifier.semantics { if (selected) stateDescription = "Selected" }, fr, selected, shape, dashed, fill, onClick, content)
+) = Themes.current.renderer.FocusBox(color, modifier.semantics { if (selected) semanticsSelected = true }, fr, selected, shape, dashed, fill, onClick, content)
 
 @Composable
 internal fun Modifier.focusGlow(

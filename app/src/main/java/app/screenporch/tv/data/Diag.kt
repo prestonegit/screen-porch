@@ -153,6 +153,32 @@ class DiagStore(
         persist(sync = sync)
     }
 
+    internal fun mergeEarly(early: List<DiagEntry>) {
+        if (early.isEmpty()) return
+        synchronized(lock) {
+            for (e in early) {
+                val idx = buffer.indexOfFirst { it.code == e.code && it.ex == e.ex }
+                if (idx >= 0) {
+                    val prev = buffer.removeAt(idx)
+                    buffer.add(
+                        prev.copy(
+                            count = prev.count + e.count,
+                            firstSec = minOf(prev.firstSec, e.firstSec),
+                            lastSec = maxOf(prev.lastSec, e.lastSec),
+                            frames = prev.frames.ifEmpty { e.frames },
+                        )
+                    )
+                } else {
+                    buffer.add(e)
+                }
+            }
+            while (buffer.size > MAX_ENTRIES) {
+                buffer.removeAt(0)
+            }
+        }
+        persist(sync = false)
+    }
+
     /** Wait for queued writes; for tests. */
     internal fun flush() {
         runQuietly { writer?.submit {}?.get(5, TimeUnit.SECONDS) }
@@ -300,14 +326,10 @@ object Diag {
         if (initialized.compareAndSet(false, true)) {
             val file = File(app.filesDir, "diag.json")
             val newStore = DiagStore(file = file, async = true)
-            // Preserve any early events recorded before init.
-            val early = store.entries()
+            // Swap first so concurrent callers land on newStore, then merge any pre-init events/failures.
+            val old = store
             store = newStore
-            if (early.isNotEmpty()) {
-                for (e in early) {
-                    if (e.ex.isEmpty()) newStore.event(e.code)
-                }
-            }
+            newStore.mergeEarly(old.entries())
             installCrashHandler()
         }
     }

@@ -185,7 +185,7 @@ object TimeUpPalettes {
         dab4 = Color(0xFF8B7BFF),
     )
 
-    /** Retro 8-bit: punchy PICO-8 daytime sky and deep midnight navy with crisp primary fills. */
+    /** Retro 8-bit: punchy PICO-8 daytime sky, banded sunset beach, and deep midnight navy. */
     val pixel = TimeUpPalette(
         paperDay = Color(0xFF5FCDE4),
         paperNight = Color(0xFF090E1C),
@@ -207,6 +207,17 @@ object TimeUpPalettes {
         dab2 = Color(0xFF29ADFF),
         dab3 = Color(0xFFFFEC27),
         dab4 = Color(0xFF00E436),
+        paperSunset = listOf(
+            0f to Color(0xFF83769C),
+            .35f to Color(0xFFFF77A8),
+            .62f to Color(0xFFFFA300),
+            1f to Color(0xFFFFCCAA),
+        ),
+        sunsetSun = Color(0xFFFFEC27),
+        sea = Color(0xFF29ADFF),
+        foam = Color(0xFFFFEC27),
+        sand = Color(0xFFFFCCAA),
+        shell = Color(0xFFFFF1E8),
     )
 }
 
