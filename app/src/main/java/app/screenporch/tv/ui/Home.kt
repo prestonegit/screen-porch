@@ -221,7 +221,8 @@ fun HomeScreen(
             NeonText(now.format(timeFmt), AMBER, if (Themes.current.style == ThemeStyle.PIXEL_8BIT) 44.us else 56.us, Modifier.padding(start = 20.u), daylit = sky.look.daylit)
         }
         if (note != null) {
-            Words(note, 28, INK, Modifier.align(Alignment.TopCenter).padding(top = 150.u).clip(RoundedCornerShape(999.u)).background(PANEL).padding(horizontal = 34.u, vertical = 14.u))
+            val noteShape = if (Themes.current.style == ThemeStyle.PIXEL_8BIT) RoundedCornerShape(0.u) else RoundedCornerShape(999.u)
+            Words(note, 28, INK, Modifier.align(Alignment.TopCenter).padding(top = 150.u).clip(noteShape).background(PANEL).padding(horizontal = 34.u, vertical = 14.u))
         }
 
         if (useFolders) {

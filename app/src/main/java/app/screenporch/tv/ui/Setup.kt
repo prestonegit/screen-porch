@@ -352,7 +352,8 @@ fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: 
                         }
                     }
                 }
-                Column(Modifier.weight(1f).height(640.u).clip(RoundedCornerShape(28.u)).background(PANEL).padding(28.u)) {
+                val appsPanelShape = if (Themes.current.style == ThemeStyle.PIXEL_8BIT) RoundedCornerShape(0.u) else RoundedCornerShape(28.u)
+                Column(Modifier.weight(1f).height(640.u).clip(appsPanelShape).background(PANEL).padding(28.u)) {
                     Words(label("In ${current.label}"), 24, Color(current.neon).forText)
                     Spacer(Modifier.height(18.u))
                     LazyVerticalGrid(GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(18.u), verticalArrangement = Arrangement.spacedBy(18.u)) {

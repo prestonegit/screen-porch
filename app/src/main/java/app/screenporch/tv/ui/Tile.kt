@@ -100,12 +100,18 @@ fun SceneTile(
             .drawBehind {
                 val cr = corner.toPx()
                 when (Themes.current.style) {
-                    ThemeStyle.PORCH -> { // paper and ink: a terracotta ring when focused, a flat shadow, no glow
+                    ThemeStyle.PORCH -> { // paper and ink: flat shadow + warm terracotta glow on focus (no outer box)
                         if (lift > 0.01f) {
                             drawRoundRect(Color(0x402A2240), topLeft = Offset(0f, 8.dp.toPx() * lift), size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr))
-                            val o = 6.dp.toPx()
-                            drawRoundRect(PINK.copy(alpha = lift.coerceIn(0f, 1f)), topLeft = Offset(-o, -o), size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr + o), style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
+                            glowPaint.color = PINK.copy(alpha = (0.65f * lift).coerceIn(0f, 1f)).toArgb()
+                            val gr = 26.dp.toPx()
+                            if (gr != lastGlowRadius) {
+                                lastGlowRadius = gr
+                                glowPaint.maskFilter = BlurMaskFilter(gr, BlurMaskFilter.Blur.NORMAL)
+                            }
+                            drawIntoCanvas {
+                                it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, cr, cr, glowPaint)
+                            }
                         }
                     }
                     ThemeStyle.PIXEL_8BIT -> { // hard pixel drop shadow + bright gold outer glow (no outer box)
@@ -141,8 +147,8 @@ fun SceneTile(
                             it.nativeCanvas.drawRoundRect(o.x, o.y, size.width + o.x, size.height + o.y, cr, cr, shadowPaint)
                         }
                         if (lift > 0.01f) {
-                            glowPaint.color = look.palette.light.copy(alpha = (0.6f * lift).coerceIn(0f, 1f)).toArgb()
-                            val gr = 26.dp.toPx()
+                            glowPaint.color = look.palette.light.copy(alpha = (0.72f * lift).coerceIn(0f, 1f)).toArgb()
+                            val gr = 32.dp.toPx()
                             if (gr != lastGlowRadius) {
                                 lastGlowRadius = gr
                                 glowPaint.maskFilter = BlurMaskFilter(gr, BlurMaskFilter.Blur.NORMAL)
@@ -158,7 +164,11 @@ fun SceneTile(
             .background(tileColor ?: look.palette.tile)
             .then(
                 when (Themes.current.style) {
-                    ThemeStyle.PORCH -> Modifier
+                    ThemeStyle.PORCH -> if (lift > 0.01f) {
+                        Modifier.border(3.dp * lift, PINK.copy(alpha = lift.coerceIn(0f, 1f)), tileShape)
+                    } else {
+                        Modifier
+                    }
                     ThemeStyle.PIXEL_8BIT -> Modifier.border(3.dp, if (lift > 0.01f) PINK else INK.copy(alpha = .7f), tileShape)
                     ThemeStyle.CITY -> if (lift > 0.01f) {
                         Modifier.border(3.dp * lift, look.palette.light.copy(alpha = lift.coerceIn(0f, 1f)), tileShape)
