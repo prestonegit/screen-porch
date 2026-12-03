@@ -17,7 +17,11 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.res.ResourcesCompat
+import app.screenporch.tv.ui.HeadsUpPalette
+import app.screenporch.tv.ui.Theme
+import app.screenporch.tv.ui.Themes
 
 /**
  * The "5 minutes left" badge shown over whatever's playing. It's an accessibility overlay, so it
@@ -33,27 +37,8 @@ class HeadsUp(private val service: AccessibilityService) {
 
     fun show(text: String, holdMs: Long = 8_000) {
         hide()
-        val badge = LinearLayout(service).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12f).toInt(), dp(9f).toInt(), dp(18f).toInt(), dp(9f).toInt())
-            background = GradientDrawable().apply {
-                cornerRadius = dp(18f)
-                setColor(0xF50E0922.toInt()) // nearly solid, so the show never shows through the words
-                setStroke(dp(1f).toInt(), 0x59FFD23D)
-            }
-            addView(SunsetIcon(service), LinearLayout.LayoutParams(dp(30f).toInt(), dp(20f).toInt()).apply { marginEnd = dp(12f).toInt() })
-            addView(TextView(service).apply {
-                this.text = text
-                setTextColor(0xFFFFF6D6.toInt())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                typeface = runCatching {
-                    app.screenporch.tv.ui.Themes.load(service)
-                    ResourcesCompat.getFont(service, app.screenporch.tv.ui.Themes.current.headsupFont)
-                }.getOrNull()
-            })
-            alpha = 0f
-        }
+        runCatching { Themes.load(service) }
+        val badge = createHeadsUpBadge(service, text, Themes.current).apply { alpha = 0f }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -75,17 +60,45 @@ class HeadsUp(private val service: AccessibilityService) {
         view = null
         runCatching { wm.removeView(v) }
     }
+}
 
-    /** A half sun sitting on the horizon. */
-    private class SunsetIcon(ctx: Context) : View(ctx) {
-        private val sun = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD0B8.toInt(); strokeWidth = 3f }
-        override fun onDraw(c: Canvas) {
-            val w = width.toFloat(); val h = height.toFloat()
-            sun.shader = LinearGradient(0f, 0f, 0f, h, 0xFFFFE08A.toInt(), 0xFFFF7A8A.toInt(), Shader.TileMode.CLAMP)
-            val r = h * .9f
-            c.drawArc(RectF(w / 2 - r, h - r, w / 2 + r, h + r), 180f, 180f, true, sun)
-            c.drawLine(0f, h - 1.5f, w, h - 1.5f, line)
+/** Build the themed "minutes left" overlay badge view (used by [HeadsUp] and screenshot tests). */
+internal fun createHeadsUpBadge(ctx: Context, text: String, theme: Theme = Themes.current): View {
+    fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, ctx.resources.displayMetrics)
+    val palette = theme.headsUp
+    val square = theme.cornerScale == 0f
+    return LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(12f).toInt(), dp(9f).toInt(), dp(18f).toInt(), dp(9f).toInt())
+        background = GradientDrawable().apply {
+            cornerRadius = if (square) 0f else dp(18f * theme.cornerScale)
+            setColor(palette.background.toArgb()) // nearly solid, so the show never shows through the words
+            setStroke(dp(if (square) 2f else 1f).toInt().coerceAtLeast(1), palette.border.toArgb())
         }
+        addView(SunsetIcon(ctx, palette), LinearLayout.LayoutParams(dp(30f).toInt(), dp(20f).toInt()).apply { marginEnd = dp(12f).toInt() })
+        addView(TextView(ctx).apply {
+            this.text = text
+            setTextColor(palette.text.toArgb())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = runCatching { ResourcesCompat.getFont(ctx, theme.headsupFont) }.getOrNull()
+        })
+    }
+}
+
+/** A half sun sitting on the horizon, coloured from [HeadsUpPalette]. */
+private class SunsetIcon(ctx: Context, private val palette: HeadsUpPalette) : View(ctx) {
+    private val sun = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.horizon.toArgb()
+        strokeWidth = 3f
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        sun.shader = LinearGradient(0f, 0f, 0f, h, palette.sunTop.toArgb(), palette.sunBottom.toArgb(), Shader.TileMode.CLAMP)
+        val r = h * .9f
+        c.drawArc(RectF(w / 2 - r, h - r, w / 2 + r, h + r), 180f, 180f, true, sun)
+        c.drawLine(0f, h - 1.5f, w, h - 1.5f, line)
     }
 }

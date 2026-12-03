@@ -1,12 +1,8 @@
 package app.screenporch.tv.ui
 
 import android.view.KeyEvent as AndroidKey
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -15,20 +11,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +31,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -46,11 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.sp
 import app.screenporch.tv.data.Person
 import app.screenporch.tv.sky.LocalSky
@@ -61,7 +52,6 @@ val QUIET get() = Themes.current.quiet
 val PINK get() = Themes.current.accent
 /** Cards and panels: nearly opaque, so the sky never bleeds through behind words. */
 val PANEL get() = Themes.current.panel
-private val ON_PINK get() = Themes.current.onAccent
 
 /**
  * Plain words. The neon face is for screen titles, folder names, the clock and PIN digits;
@@ -112,14 +102,10 @@ fun FocusBox(
     fill: Color? = null,
     onClick: () -> Unit,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
-) = when (Themes.current.style) {
-    ThemeStyle.PORCH -> PaperBox(modifier, fr, selected, shape, dashed, fill, onClick, content)
-    ThemeStyle.CITY -> NeonBox(color, modifier, fr, selected, shape, dashed, onClick, content)
-    ThemeStyle.PIXEL_8BIT -> PixelBox(color, modifier, fr, selected, dashed, onClick, content)
-}
+) = Themes.current.renderer.FocusBox(color, modifier, fr, selected, shape, dashed, fill, onClick, content)
 
 @Composable
-private fun Modifier.focusGlow(
+internal fun Modifier.focusGlow(
     focused: Boolean,
     color: Color,
     shape: RoundedCornerShape,
@@ -153,98 +139,13 @@ private fun Modifier.focusGlow(
     }
 }
 
-@Composable
-private fun NeonBox(
-    color: Color,
-    modifier: Modifier,
-    fr: FocusRequester?,
-    selected: Boolean,
-    shape: RoundedCornerShape,
-    dashed: Boolean,
-    onClick: () -> Unit,
-    content: @Composable BoxScope.(focused: Boolean) -> Unit,
-) {
-    val src = remember { MutableInteractionSource() }
-    val focused by src.collectIsFocusedAsState()
-    // A settled lift + luminous halo in the card's colour (no extra box drawn around it).
-    val s by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "focus")
-    val edge = when {
-        focused -> color
-        selected -> color.copy(alpha = .8f)
-        else -> color.copy(alpha = if (dashed) .55f else .35f)
-    }
-    val insetPx = with(androidx.compose.ui.platform.LocalDensity.current) { 7.u.toPx() }
-    val ringPx = with(androidx.compose.ui.platform.LocalDensity.current) { 2.u.toPx() }
-    Box(
-        modifier
-            .graphicsLayer { scaleX = s; scaleY = s }
-            .focusGlow(focused, color, shape, 34.u, alpha = .75f)
-            .clip(shape)
-            .background(PANEL)
-            .background(if (focused) color.copy(alpha = .1f) else if (selected) color.copy(alpha = .08f) else Color.Transparent)
-            .border(if (focused) 4.u else 2.u, edge, shape)
-            // A thin white inner ring on focus: the cue that holds against any sky.
-            .drawWithContent {
-                drawContent()
-                if (focused) {
-                    val inset = insetPx
-                    val r = (shape.topStart.toPx(size, this) - inset).coerceAtLeast(0f)
-                    drawRoundRect(
-                        Color.White.copy(alpha = .3f), topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
-                        size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r), style = androidx.compose.ui.graphics.drawscope.Stroke(ringPx),
-                    )
-                }
-            }
-            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
-            .clickable(interactionSource = src, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { content(focused) }
-}
-
 /**
  * A rounded pill button. Primary ([strong]) pills are filled pink and go solid when focused;
  * secondary ones are outlined.
  */
 @Composable
 fun Pill(text: String, color: Color = PINK, modifier: Modifier = Modifier, fr: FocusRequester? = null, strong: Boolean = true, onClick: () -> Unit) =
-    when (Themes.current.style) {
-        ThemeStyle.PORCH -> PaperButton(text, modifier, fr, strong, onClick)
-        ThemeStyle.CITY -> NeonPill(text, color, modifier, fr, strong, onClick)
-        ThemeStyle.PIXEL_8BIT -> PixelButton(text, color, modifier, fr, strong, onClick)
-    }
-
-@Composable
-private fun NeonPill(text: String, color: Color, modifier: Modifier, fr: FocusRequester?, strong: Boolean, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }
-    val focused by src.collectIsFocusedAsState()
-    val s by animateFloatAsState(if (focused) 1.07f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "pill")
-    val shape = RoundedCornerShape(Themes.current.buttonRadius.u)
-    val fill = when {
-        strong && focused -> color
-        strong -> color.copy(alpha = .18f)
-        focused -> color.copy(alpha = .16f)
-        else -> PANEL.copy(alpha = .7f)
-    }
-    val text_ = when {
-        strong && focused -> ON_PINK
-        strong || focused -> INK
-        else -> QUIET
-    }
-    Box(
-        modifier
-            .graphicsLayer { scaleX = s; scaleY = s }
-            .focusGlow(focused, color, shape, 24.u, alpha = .65f)
-            .clip(shape)
-            .background(fill)
-            .border(2.u, if (focused) color else color.copy(alpha = if (strong) .7f else .4f), shape)
-            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
-            .clickable(interactionSource = src, indication = null, onClick = onClick)
-            .heightIn(min = 76.u)
-            .padding(horizontal = 64.u, vertical = 18.u),
-        contentAlignment = Alignment.Center,
-    ) { BasicText(text, style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 32.us, color = text_)) }
-}
+    Themes.current.renderer.Pill(text, color, modifier, fr, strong, onClick)
 
 /** Setup progress: "STEP 2 OF 6 · PINS" above a thin bar across the whole width. */
 @Composable
@@ -287,41 +188,9 @@ fun Switch(on: Boolean, color: Color) {
     }
 }
 
-/** A person's round neon avatar. */
+/** A person's avatar in the current theme's style. */
 @Composable
-fun Avatar(p: Person, size: Dp, lit: Float = 1f) {
-    val sky = LocalSky.current
-    val color = Color(p.neon)
-    val glyph = Themes.current.icons.avatar(p.avatar)
-    when (Themes.current.style) {
-        ThemeStyle.PORCH -> {
-            // A pastel spot with the drawing in ink, outlined like the time's-up scene.
-            val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit, onSpot = true)
-            Box(
-                Modifier.size(size).clip(CircleShape).background(color).border(3.u, INK, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(size * .56f).neon(baked) { 1f }) }
-        }
-        ThemeStyle.CITY -> {
-            val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit, onSpot = false)
-            Box(
-                Modifier.size(size).clip(CircleShape).background(PANEL).border(5.u, color.copy(alpha = .5f + .5f * lit), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(size * .56f).neon(baked) { .6f + .4f * lit })
-            }
-        }
-        ThemeStyle.PIXEL_8BIT -> {
-            val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit, onSpot = false)
-            Box(
-                Modifier.size(size).background(PANEL).border(4.u, color),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(size * .56f).neon(baked) { 1f })
-            }
-        }
-    }
-}
+fun Avatar(p: Person, size: Dp, lit: Float = 1f) = Themes.current.renderer.Avatar(p, size, lit)
 
 fun lengthText(min: Int): String = when {
     min <= 0 -> "No limit"
@@ -382,126 +251,5 @@ fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: 
 /** "1 app", "3 apps". */
 fun appCount(n: Int) = if (n == 1) "1 app" else "$n apps"
 
-/* ---------------------------------------------------------------- paper and ink (the porch) */
-
-private val INK_LINE = 3
-
-@Composable
-private fun PaperBox(
-    modifier: Modifier,
-    fr: FocusRequester?,
-    selected: Boolean,
-    shape: RoundedCornerShape,
-    dashed: Boolean,
-    fill: Color?,
-    onClick: () -> Unit,
-    content: @Composable BoxScope.(focused: Boolean) -> Unit,
-) {
-    val src = remember { MutableInteractionSource() }
-    val focused by src.collectIsFocusedAsState()
-    val s by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "paper")
-    val edge = if (fill != null) SPOT_INK else INK
-    Box(
-        modifier
-            .graphicsLayer { scaleX = s; scaleY = s }
-            .focusGlow(focused, PINK, shape, 26.u, alpha = .60f, dropColor = Themes.current.shadow, dropOffset = if (focused) 10.u else Dp(0f))
-            .clip(shape)
-            .background(fill ?: PANEL)
-            .border(if (focused) 5.u else INK_LINE.u, if (focused || selected) PINK else edge.copy(alpha = if (dashed) .45f else 1f), shape)
-            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
-            .clickable(interactionSource = src, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { content(focused) }
-}
-
-@Composable
-private fun PaperButton(text: String, modifier: Modifier, fr: FocusRequester?, primary: Boolean, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }
-    val focused by src.collectIsFocusedAsState()
-    val s by animateFloatAsState(if (focused) 1.07f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "button")
-    val shape = RoundedCornerShape(Themes.current.buttonRadius.u)
-    val filled = primary || focused
-    Box(
-        modifier
-            .graphicsLayer { scaleX = s; scaleY = s }
-            .focusGlow(focused, INK, shape, 20.u, alpha = .45f, dropColor = Themes.current.shadow, dropOffset = if (focused) 6.u else Dp(0f))
-            .clip(shape)
-            .background(if (filled) PINK else PANEL)
-            .border(INK_LINE.u, if (filled) PINK else INK, shape)
-            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
-            .clickable(interactionSource = src, indication = null, onClick = onClick)
-            .heightIn(min = 88.u)
-            .padding(horizontal = 44.u, vertical = 20.u),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(text, style = TextStyle(fontFamily = Themes.current.body, fontWeight = FontWeight.SemiBold, fontSize = 32.us, color = if (filled) Themes.current.onAccent else INK))
-    }
-}
-
 /** Words in a colour when the theme uses coloured text; plain ink otherwise. */
 val Color.forText: Color get() = if (Themes.current.coloredText) this else INK
-
-/* ---------------------------------------------------------------- retro 8-bit chrome */
-
-@Composable
-private fun PixelBox(
-    color: Color,
-    modifier: Modifier,
-    fr: FocusRequester?,
-    selected: Boolean,
-    dashed: Boolean,
-    onClick: () -> Unit,
-    content: @Composable BoxScope.(focused: Boolean) -> Unit,
-) {
-    val src = remember { MutableInteractionSource() }
-    val focused by src.collectIsFocusedAsState()
-    val s by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = .75f, stiffness = 380f), label = "pixelBox")
-    val edge = when {
-        focused -> PINK
-        selected -> color
-        dashed -> INK.copy(alpha = .55f)
-        else -> INK.copy(alpha = .85f)
-    }
-    Box(
-        modifier
-            .graphicsLayer { scaleX = s; scaleY = s }
-            .focusGlow(focused, PINK, RoundedCornerShape(0.u), 30.u, alpha = .80f, dropColor = Themes.current.shadow, dropOffset = if (focused) 10.u else 6.u, dropX = true)
-            .background(PANEL)
-            .background(if (focused) color.copy(alpha = .16f) else if (selected) color.copy(alpha = .1f) else Color.Transparent)
-            .border(if (focused) 5.u else 4.u, edge)
-            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
-            .clickable(interactionSource = src, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { content(focused) }
-}
-
-@Composable
-private fun PixelButton(text: String, color: Color, modifier: Modifier, fr: FocusRequester?, strong: Boolean, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }
-    val focused by src.collectIsFocusedAsState()
-    val s by animateFloatAsState(if (focused) 1.07f else 1f, spring(dampingRatio = .75f, stiffness = 380f), label = "pixelBtn")
-    val filled = strong || focused
-    val bg = when {
-        focused -> PINK
-        strong -> color
-        else -> PANEL
-    }
-    val fg = if (filled) Themes.current.onAccent else INK
-    Box(
-        modifier
-            .graphicsLayer { scaleX = s; scaleY = s }
-            .focusGlow(focused, PINK, RoundedCornerShape(0.u), 24.u, alpha = .75f, dropColor = Themes.current.shadow, dropOffset = if (focused) 8.u else 5.u, dropX = true)
-            .background(bg)
-            .border(4.u, if (focused) INK else if (strong) PINK else INK.copy(alpha = .8f))
-            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
-            .clickable(interactionSource = src, indication = null, onClick = onClick)
-            .heightIn(min = 84.u)
-            .padding(horizontal = 44.u, vertical = 18.u),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            label(text),
-            style = TextStyle(fontFamily = Themes.current.body, fontWeight = FontWeight.Medium, fontSize = 30.us, color = fg, letterSpacing = 1.5.sp),
-        )
-    }
-}

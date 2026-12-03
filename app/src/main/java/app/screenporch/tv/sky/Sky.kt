@@ -36,13 +36,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import app.screenporch.tv.ui.ThemeStyle
 import app.screenporch.tv.ui.Themes
 import java.time.ZonedDateTime
 import kotlin.math.PI
@@ -64,7 +61,7 @@ import kotlin.random.Random
 
 const val DW = 1920f
 const val DH = 1080f
-private const val HORIZON = 930f
+internal const val HORIZON = 930f
 
 /** One moment of the sky. Everything blends between four of these as the sun moves. */
 @Immutable
@@ -260,83 +257,7 @@ fun rememberAmbientTick(running: Boolean): State<Long> = produceState(0L, runnin
     }
 }
 
-/* ---------------------------------------------------------------- city */
-
-private class Win(val r: Rect, val color: Color, var lit: Boolean, val delay: Float)
-
-private class City(val far: Path, val near: Path, val wins: List<Win>, val beacons: List<Offset>)
-
-private fun genCity(): City {
-    val rnd = Random(11)
-    fun r() = rnd.nextFloat()
-    val wl = DH
-    // Far band: wide, even blocks behind the roofs; never taller than 200 near the screen edges.
-    val far = Path()
-    var x = -20f
-    while (x < 1940f) {
-        val w = 90 + r() * 90
-        val e = abs(x + w / 2 - 960) / 960
-        var h = (190 + r() * 70 + 40 * e).coerceAtMost(270f)
-        if (x < 120 || x + w > 1800) h = h.coerceAtMost(200f)
-        far.addRect(Rect(x, wl - h, x + w, wl))
-        x += w - 6
-    }
-    val near = Path()
-    near.addRect(Rect(-20f, wl - 120f, 1940f, wl)) // street level: no sky shows through at the bottom
-    val wins = mutableListOf<Win>()
-    val beacons = mutableListOf<Offset>()
-    val suns = floatArrayOf(DW * .30f, DW * .72f) // keep antennas off the rising and setting sun
-    x = -10f
-    var idx = 0
-    while (x < 1940f) {
-        var w = 60 + r().pow(1.5f) * 140
-        if (x + w > 1880f) w = 1950f - x // last building runs off the edge
-        val e = abs(x + w / 2 - 960) / 960
-        var h = 140 + r() * (70 + 100 * e)
-        if (idx % 7 == 3) h += 90 // a landmark tower now and then
-        val top = wl - h
-        val k = r()
-        near.addRect(Rect(x, top, x + w, wl))
-        val ax = x + w * .6f
-        if (k < .15f && w > 90) { // water tower, centred, on legs with a crossbar
-            val tw = 34f
-            val tx = x + w * .5f - tw / 2
-            near.addRect(Rect(tx, top - 38, tx + tw, top - 12))
-            near.moveTo(tx - 3, top - 38); near.lineTo(tx + tw / 2, top - 52); near.lineTo(tx + tw + 3, top - 38); near.close()
-            near.addRect(Rect(tx + 3, top - 12, tx + 7, top))
-            near.addRect(Rect(tx + tw - 7, top - 12, tx + tw - 3, top))
-            near.addRect(Rect(tx + 3, top - 7, tx + tw - 3, top - 5))
-        } else if (k < .32f && ax in 200f..1700f && suns.none { abs(it - ax) < 140 }) { // antenna + beacon
-            val ah = 40 + r() * 40
-            near.addRect(Rect(ax - 3, top - 6, ax + 7, top))
-            near.addRect(Rect(ax, top - ah, ax + 4, top))
-            beacons += Offset(ax + 2f, top - ah - 2)
-        } else if (k < .5f && w > 70) { // stepped top
-            near.addRect(Rect(x + w * .2f, top - 24, x + w * .8f, top + 1))
-        }
-        // Windows: columns centred in the building, stopping above the street shadow.
-        val cols = ((w - 16) / 16).toInt().coerceAtLeast(1)
-        val gx = (w - (cols - 1) * 16 - 8) / 2
-        val p = .15f + r() * .4f
-        var wy = top + 16
-        while (wy < wl - 90) {
-            val floorLit = r() < .12f
-            for (c in 0 until cols) {
-                val wx = x + gx + c * 16
-                if (floorLit && r() < .8f || !floorLit && r() < p) {
-                    val col = if (r() < .8f) Color(0xFFFFC66E) else if (r() < .5f) Color(0xFF86DCFF) else Color(0xFFFF8AD6)
-                    val delay = .7f + abs(wx - 960) / 960 * 1.1f + r() * .25f
-                    wins += Win(Rect(wx, wy, wx + 8, wy + 11), col, r() < .7f, delay)
-                }
-            }
-            wy += 20
-        }
-        // Buildings touch; now and then an alley wide enough to read as one.
-        x += if (r() < .2f) w + 26 else w - 2
-        idx++
-    }
-    return City(far, near, wins, beacons)
-}
+/* ---------------------------------------------------------------- stars & clouds */
 
 private class SkyStar(val x: Float, val y: Float, val r: Float, val a: Float)
 
@@ -368,10 +289,8 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
         moon = look0.moon * busy, sol = look0.sol * busy, dawnSun = look0.dawnSun * busy, duskSun = look0.duskSun * busy,
         cloud = look0.cloud.copy(alpha = look0.cloud.alpha * busy), scrim = look0.scrim * busy,
     )
-    val style = Themes.current.style
-    val city = remember { genCity() }
-    val town = remember { genTown() }
-    val pixelWorld = remember { genPixelWorld() }
+    val renderer = Themes.current.renderer
+    val world = remember(renderer) { renderer.createHorizonWorld() }
     var winVersion by remember { mutableIntStateOf(0) }
     val intro = remember { Animatable(if (animate) 0f else 3f) }
     LaunchedEffect(introKey) {
@@ -381,14 +300,10 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
         }
     }
     // Someone across town turns a light on, someone else turns one off.
-    LaunchedEffect(animate, style) {
+    LaunchedEffect(animate, world) {
         while (animate) {
             kotlinx.coroutines.delay(1300)
-            when (style) {
-                ThemeStyle.PORCH -> town.panes[Random.nextInt(town.panes.size)].let { it.lit = !it.lit }
-                ThemeStyle.CITY -> city.wins[Random.nextInt(city.wins.size)].let { it.lit = !it.lit }
-                ThemeStyle.PIXEL_8BIT -> pixelWorld.windows[Random.nextInt(pixelWorld.windows.size)].let { it.lit = !it.lit }
-            }
+            world.flipRandomWindow()
             winVersion++
         }
     }
@@ -406,35 +321,9 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
                 val sx = if (sunRight) 1660f + 55f - 285f else 0f // profile/PIN screens: moon and sun sit top right
                 val sy = if (sunRight) -50f else 0f
                 translate(sx, sy) {
-                    when (style) {
-                        ThemeStyle.PORCH -> {
-                            if (look.moon > 0f) drawInkMoon(Offset(285f, 175f), look.moon)
-                            if (look.sol > 0f) drawInkSun(Offset(300f, 170f), look.sol, look.sun)
-                        }
-                        ThemeStyle.CITY -> {
-                            if (look.moon > 0f) drawMoon(look.moon)
-                            if (look.sol > 0f) drawSol(look.sol)
-                        }
-                        ThemeStyle.PIXEL_8BIT -> {
-                            if (look.moon > 0f) drawPixelMoon(Offset(285f, 175f), look.moon)
-                            if (look.sol > 0f) drawPixelSun(Offset(300f, 170f), look.sol, look.sun)
-                        }
-                    }
+                    with(renderer) { drawMoonAndHighSun(look) }
                 }
-                when (style) {
-                    ThemeStyle.PORCH -> {
-                        if (look.dawnSun > 0f) drawLowPorchSun(DW * .30f, look.dawnSun, look.sun)
-                        if (look.duskSun > 0f) drawLowPorchSun(DW * .72f, look.duskSun, look.sun)
-                    }
-                    ThemeStyle.CITY -> {
-                        if (look.dawnSun > 0f) drawStripedSun(DW * .30f, .8f, look.dawnSun, Color(0xFFFFF3C4), Color(0xFFFFA38A))
-                        if (look.duskSun > 0f) drawStripedSun(DW * .72f, 1f, look.duskSun, Color(0xFFFFE08A), Color(0xFFFF6A7A))
-                    }
-                    ThemeStyle.PIXEL_8BIT -> {
-                        if (look.dawnSun > 0f) drawPixelSun(Offset(DW * .30f, 830f), look.dawnSun, look.sun)
-                        if (look.duskSun > 0f) drawPixelSun(Offset(DW * .72f, 830f), look.duskSun, look.sun)
-                    }
-                }
+                with(renderer) { drawLowSuns(look) }
                 if (look.scrim > 0f) {
                     // an ellipse of soft haze: a circle squashed vertically, so it fades out evenly all round
                     translate(960f, 530f) {
@@ -446,11 +335,7 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
             }
         }
         // Midday sun rays: a layer just the size of the rays, turned by the GPU (never redrawn).
-        val showRays = when (style) {
-            ThemeStyle.PORCH, ThemeStyle.PIXEL_8BIT -> false
-            ThemeStyle.CITY -> true
-        }
-        if (look.sol > 0.02f && showRays) {
+        if (look.sol > 0.02f && renderer.showMiddayRays) {
             val c = if (sunRight) Offset(1730f, 120f) else Offset(300f, 170f)
             Canvas(
                 Modifier
@@ -475,11 +360,7 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
                 design {
                     translate(0f, -480f) {
                         CLOUDS.forEach {
-                            when (style) {
-                                ThemeStyle.PORCH -> drawInkCloud(it.x, it.y - it.h * .3f, it.w * .55f, it.h * 1.1f, look.cloud)
-                                ThemeStyle.CITY -> drawCloud(it, look.cloud)
-                                ThemeStyle.PIXEL_8BIT -> drawPixelCloud(it.x, it.y - it.h * .25f, it.w * .65f, it.h, look.cloud)
-                            }
+                            with(renderer) { drawCloud(it.x, it.y, it.w, it.h, look.cloud) }
                         }
                     }
                 }
@@ -488,69 +369,22 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
         if (busy > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = busy }) {
         // Small moving things, drawn directly (tiny areas, no layers): twinkles, plane, birds, shooting stars.
         AmbientFlyers(look, tick, animate)
-        // City + darker street. A layer covering only the bottom; redraws when a window flips.
+        // Horizon (town, city skyline, or pixel world). A layer covering only the bottom; redraws when a window flips.
         Canvas(band(CITY_TOP, DH - CITY_TOP).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             winVersion // read so a flip redraws
             val iv = intro.value
             design {
                 translate(0f, -CITY_TOP) {
-                    when (style) {
-                        ThemeStyle.PORCH -> {
-                            drawTown(town, look, iv)
-                            drawPorchRail(look)
-                        }
-                        ThemeStyle.PIXEL_8BIT -> {
-                            drawPixelWorld(pixelWorld, look, iv)
-                        }
-                        ThemeStyle.CITY -> {
-                            drawPath(city.far, look.far)
-                            drawPath(city.near, look.near)
-                            city.wins.forEachIndexed { i, w ->
-                                if (!w.lit) return@forEachIndexed
-                                // Lights out: each window has its own bedtime, so they go dark one by one in no order.
-                                val bedtime = ((i * 2654435761L) % 1000L) / 1000f
-                                val out = ((look.lightsOut - bedtime) / .03f).coerceIn(0f, 1f)
-                                val a = ((iv - w.delay) / .3f).coerceIn(0f, 1f) * look.windows * (1f - out)
-                                if (a > 0f) drawRect(lerp(w.color, Color(0xFFDDF2FF), look.winTint).copy(alpha = a), w.r.topLeft, w.r.size)
-                            }
-                            drawRect(Brush.verticalGradient(listOf(Color.Transparent, look.ground), startY = DH - 200f, endY = DH), Offset(0f, DH - 200f), Size(DW, 200f))
-                        }
-                    }
+                    with(world) { drawHorizon(look, iv) }
                 }
             }
         }
         // Antenna beacons / porch lamps / village torches.
         Canvas(band(CITY_TOP, DH - CITY_TOP)) {
             val t = tick.value
-            val p = (t % 2200L) / 2200f
-            val a = if (t == 0L) .6f else if (p in .62f..0.8f) 1f else .2f
             design {
                 translate(0f, -CITY_TOP) {
-                    when (style) {
-                        ThemeStyle.PORCH -> {
-                            // Porch lamps: steady, warmer as it gets dark.
-                            val lit = (.25f + .75f * look.night).coerceAtMost(1f) * (1f - look.lightsOut * .5f)
-                            town.lamps.forEach {
-                                drawCircle(Brush.radialGradient(listOf(Color(0xFFFFC27A).copy(alpha = .35f * lit), Color.Transparent), it, 34f), 34f, it)
-                                drawCircle(Color(0xFFFFE2B0).copy(alpha = lit), 4.5f, it)
-                            }
-                        }
-                        ThemeStyle.PIXEL_8BIT -> {
-                            // Flickering 8-bit village torches as dusk falls.
-                            val lit = (.2f + .8f * look.night).coerceAtMost(1f) * (1f - look.lightsOut * .5f)
-                            val flicker = ((t / 240L) % 2L == 0L)
-                            pixelWorld.torches.forEachIndexed { i, pos ->
-                                val flame = if (flicker xor (i % 2 == 0)) Color(0xFFFFEC27) else Color(0xFFFFA300)
-                                drawRect(flame.copy(alpha = lit), Offset(pos.x - 4f, pos.y - 8f), Size(8f, 8f))
-                            }
-                        }
-                        ThemeStyle.CITY -> {
-                            city.beacons.forEach {
-                                drawCircle(Color(0xFFFF4040).copy(alpha = .25f * a), 8f, it)
-                                drawCircle(Color(0xFFFF4040).copy(alpha = a), 4f, it)
-                            }
-                        }
-                    }
+                    with(world) { drawHorizonLights(look, t) }
                 }
             }
         }
@@ -571,23 +405,6 @@ private fun DrawScope.drawStars(list: List<SkyStar>, look: SkyLook, k: Float = 1
     }
 }
 
-private fun DrawScope.drawMoon(a: Float) {
-    val c = Offset(285f, 175f)
-    drawCircle(Brush.radialGradient(listOf(Color(0x40BE96FF).copy(alpha = .35f * a), Color.Transparent), c, 170f), 170f, c)
-    drawCircle(Brush.radialGradient(listOf(Color(0x8CFFECC8).copy(alpha = .5f * a), Color.Transparent), c, 90f), 90f, c)
-    val moon = Path().apply { addOval(Rect(c, 55f)) }
-    val bite = Path().apply { addOval(Rect(Offset(c.x + 24f, c.y - 18f), 53f)) }
-    val crescent = Path().apply { op(moon, bite, androidx.compose.ui.graphics.PathOperation.Difference) }
-    drawPath(crescent, Color(0xFFFFF1D6).copy(alpha = a))
-}
-
-private fun DrawScope.drawSol(a: Float) {
-    val c = Offset(300f, 170f)
-    drawCircle(Brush.radialGradient(listOf(Color(0x73FFFAE1).copy(alpha = .45f * a), Color.Transparent), c, 300f), 300f, c)
-    drawCircle(Brush.radialGradient(listOf(Color(0xE6FFF4BE).copy(alpha = .9f * a), Color.Transparent), c, 140f), 140f, c)
-    drawCircle(Brush.radialGradient(0f to Color(0xFFFFFEF5), .55f to Color(0xFFFFFEF5), 1f to Color(0xFFFFF1B8), center = c, radius = 70f), 70f, c, alpha = a)
-}
-
 private fun DrawScope.drawRays(c: Offset) {
     val ray = Path()
     var d = 0.0
@@ -601,39 +418,6 @@ private fun DrawScope.drawRays(c: Offset) {
         d += 15.0
     }
     drawPath(ray, Brush.radialGradient(0f to Color(0x33FFFCE6), .12f to Color(0x29FFFCE6), 1f to Color.Transparent, center = c, radius = 450f))
-}
-
-/** Retro striped half-sun sitting on the horizon, behind the city. */
-private fun DrawScope.drawStripedSun(cx: Float, scale: Float, a: Float, top: Color, bottom: Color) {
-    val r = 230f * scale
-    val base = HORIZON - 40f // sits up out of the roofs so the stripes show
-    val bands = floatArrayOf(0f, .5f, .56f, .66f, .72f, .8f, .86f, .93f, .96f, 1f)
-    val clip = Path()
-    var i = 0
-    while (i + 1 < bands.size) { // solid parts are bands[0..1], [2..3], ...
-        clip.addRect(Rect(cx - r, base - r + bands[i] * r, cx + r, base - r + bands[i + 1] * r))
-        i += 2
-    }
-    val disc = Path().apply { addOval(Rect(Offset(cx, base), r)) }
-    clipPath(disc) { clipPath(clip) {
-        drawCircle(Brush.verticalGradient(listOf(top, bottom), startY = base - r, endY = base), r, Offset(cx, base), alpha = a)
-    } }
-}
-
-/** A cloud as four overlapping puffs with a flattish bottom. */
-private fun DrawScope.drawCloud(c: Cloud, color: Color) {
-    val puffs = floatArrayOf(.18f, .62f, .30f, .38f, .38f, .42f, .62f, .45f, .38f, .82f, .65f, .28f)
-    var i = 0
-    while (i < puffs.size) {
-        val cx = c.x + c.w * puffs[i]
-        val cy = c.y + c.h * puffs[i + 1]
-        val rad = c.h * puffs[i + 2] * 2.4f
-        drawCircle(
-            Brush.radialGradient(0f to color, .6f to color.copy(alpha = color.alpha * .7f), 1f to Color.Transparent, center = Offset(cx, cy), radius = rad),
-            rad, Offset(cx, cy),
-        )
-        i += 3
-    }
 }
 
 /* ---------------------------------------------------------------- plane, birds, shooting stars */
@@ -726,11 +510,7 @@ private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
                 }
             }
             // fireflies over the lawn on porch nights
-            val showFireflies = when (Themes.current.style) {
-                ThemeStyle.PORCH -> true
-                ThemeStyle.CITY, ThemeStyle.PIXEL_8BIT -> false
-            }
-            if (showFireflies && night && now > 0) {
+            if (Themes.current.renderer.showFireflies && night && now > 0) {
                 FIREFLIES.forEachIndexed { i, f ->
                     val blink = sin(now / 1300.0 + i * 1.7).toFloat()
                     if (blink > .2f) {

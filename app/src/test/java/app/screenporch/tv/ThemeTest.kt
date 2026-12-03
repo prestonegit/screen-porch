@@ -15,6 +15,10 @@ import app.screenporch.tv.ui.Themes
 import app.screenporch.tv.ui.displaySize
 import app.screenporch.tv.ui.forText
 import app.screenporch.tv.ui.label
+import app.screenporch.tv.ui.renderer
+import app.screenporch.tv.ui.render.CityRenderer
+import app.screenporch.tv.ui.render.PixelRenderer
+import app.screenporch.tv.ui.render.PorchRenderer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -224,5 +228,61 @@ class ThemeTest {
         assertTrue("Expected pixel windows", world.windows.isNotEmpty())
         assertTrue("Expected pixel torches", world.torches.isNotEmpty())
         assertNotEquals(0, world.windows.count { it.lit })
+    }
+
+    @Test fun everyThemeStyleMapsToADistinctRenderer() {
+        val renderers = ThemeStyle.entries.map { it.renderer }
+        assertEquals("Each ThemeStyle should have its own renderer", ThemeStyle.entries.size, renderers.toSet().size)
+        assertEquals(PorchRenderer, ThemeStyle.PORCH.renderer)
+        assertEquals(CityRenderer, ThemeStyle.CITY.renderer)
+        assertEquals(PixelRenderer, ThemeStyle.PIXEL_8BIT.renderer)
+        Themes.all.forEach { t ->
+            assertEquals(t.style.renderer, t.renderer)
+        }
+    }
+
+    @Test fun everyRendererCreatesWorkingHorizonWorld() {
+        ThemeStyle.entries.forEach { style ->
+            val world = style.renderer.createHorizonWorld()
+            repeat(5) { world.flipRandomWindow() }
+        }
+    }
+
+    @Test fun everyThemeHasValidHeadsUpOverlayColours() {
+        val allVariants = Themes.all + Themes.all.mapNotNull { it.night }
+        allVariants.forEach { t ->
+            val hu = t.headsUp
+            assertTrue("headsUp background must be visible for ${t.key}", hu.background.alpha > 0.8f)
+            assertTrue("headsUp border must be visible for ${t.key}", hu.border.alpha > 0f)
+            assertTrue("headsUp text must be opaque for ${t.key}", hu.text.alpha == 1f)
+            assertTrue("headsUp sunTop must be visible for ${t.key}", hu.sunTop.alpha > 0f)
+            assertTrue("headsUp sunBottom must be visible for ${t.key}", hu.sunBottom.alpha > 0f)
+            assertTrue("headsUp horizon must be visible for ${t.key}", hu.horizon.alpha > 0f)
+        }
+        assertNotEquals(
+            "porchNight headsUp should differ from porchDay",
+            Themes.porchDay.headsUp,
+            Themes.porchNight.headsUp,
+        )
+        assertEquals("8-bit overlay should have square corners", 0f, Themes.pixel.cornerScale, 0f)
+    }
+
+    @Test fun everyThemeHasValidTimeUpPaletteAndPorchKeepsReferenceColours() {
+        val allVariants = Themes.all + Themes.all.mapNotNull { it.night }
+        allVariants.forEach { t ->
+            val tu = t.timeUp
+            assertTrue("paperDay opaque for ${t.key}", tu.paperDay.alpha == 1f)
+            assertTrue("paperNight opaque for ${t.key}", tu.paperNight.alpha == 1f)
+            assertTrue("inkDay opaque for ${t.key}", tu.inkDay.alpha == 1f)
+            assertTrue("inkNight opaque for ${t.key}", tu.inkNight.alpha == 1f)
+            assertNotEquals("day ink must contrast with day paper for ${t.key}", tu.paperDay, tu.inkDay)
+            assertNotEquals("night ink must contrast with night paper for ${t.key}", tu.paperNight, tu.inkNight)
+        }
+        // Porch is the reference design for the time's-up drawing.
+        val porch = Themes.porchDay.timeUp
+        assertEquals(Color(0xFFFBF1E1), porch.paperDay)
+        assertEquals(Color(0xFF17112F), porch.paperNight)
+        assertEquals(Color(0xFF2A2142), porch.inkDay)
+        assertEquals(Color(0xFFF3EAFF), porch.inkNight)
     }
 }

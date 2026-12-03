@@ -204,28 +204,14 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
         ) {
             PAD.forEachIndexed { i, keys ->
                 val on = i == row && !locked
-                val style = Themes.current.style
-                val dimAlpha = when (style) {
-                    ThemeStyle.PORCH -> .62f
-                    ThemeStyle.CITY -> 0.42f
-                    ThemeStyle.PIXEL_8BIT -> .55f
-                }
-                val a by animateFloatAsState(if (on) 1f else dimAlpha, tween(160), label = "row")
+                val renderer = Themes.current.renderer
+                val a by animateFloatAsState(if (on) 1f else renderer.pinRowDimAlpha, tween(160), label = "row")
                 Row(
                     Modifier.graphicsLayer {
                         compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                         alpha = a
                         if (on) { scaleX = pulse.value; scaleY = pulse.value }
-                    }.then(
-                        when (style) {
-                            // On the porch the live row sits on a paper strip with a terracotta edge: clear from the couch,
-                            // and still only the row shows, never which number.
-                            ThemeStyle.PORCH -> if (on) Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.u)).background(PANEL)
-                                .border(3.u, PINK, androidx.compose.foundation.shape.RoundedCornerShape(20.u)) else Modifier
-                            ThemeStyle.PIXEL_8BIT -> if (on) Modifier.background(PANEL).border(4.u, PINK) else Modifier
-                            ThemeStyle.CITY -> Modifier
-                        }
-                    ),
+                    }.then(renderer.pinActiveRowModifier(on)),
                 ) {
                     keys.forEach { k ->
                         val digitSize = displaySize(72).us
@@ -254,33 +240,12 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
 @Composable
 private fun Dot(on: Boolean, color: Color) {
     val f by animateFloatAsState(if (on) 1f else 0f, tween(140), label = "dot")
+    val renderer = Themes.current.renderer
     Box(
         Modifier
             .size(30.u)
             .drawBehind {
-                val r = size.minDimension / 2
-                when (Themes.current.style) {
-                    ThemeStyle.PORCH -> { // an ink dot, filled once a digit is in
-                        drawCircle(INK, radius = r * .62f, style = Stroke(3.dp.toPx()))
-                        if (f > 0f) drawCircle(INK.copy(alpha = f), radius = r * .62f)
-                    }
-                    ThemeStyle.PIXEL_8BIT -> { // square pixel block, hollow until filled
-                        val side = size.minDimension * .72f
-                        val pad = (size.minDimension - side) / 2f
-                        val boxSize = androidx.compose.ui.geometry.Size(side, side)
-                        val tl = androidx.compose.ui.geometry.Offset(pad, pad)
-                        if (f > 0f) drawRect(color.copy(alpha = f), topLeft = tl, size = boxSize)
-                        drawRect(if (f > 0f) PINK else INK.copy(alpha = .75f), topLeft = tl, size = boxSize, style = Stroke(3.dp.toPx()))
-                    }
-                    ThemeStyle.CITY -> {
-                        if (f > 0f) {
-                            drawCircle(color.copy(alpha = 0.25f * f), radius = r * 2.2f)
-                            drawCircle(color.copy(alpha = 0.45f * f), radius = r * 1.4f)
-                            drawCircle(lerp(color, Color.White, .4f).copy(alpha = f), radius = r)
-                        }
-                        drawCircle(color.copy(alpha = 0.6f * (1f - f)), radius = r - 1.5.dp.toPx(), style = Stroke(3.dp.toPx()))
-                    }
-                }
+                with(renderer) { drawPinDot(f, color) }
             }
     )
 }

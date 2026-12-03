@@ -20,6 +20,10 @@ import app.screenporch.tv.data.FolderPaint
 import app.screenporch.tv.data.PersonPaints
 import app.screenporch.tv.sky.Skies
 import app.screenporch.tv.sky.SkyPalette
+import app.screenporch.tv.ui.render.CityRenderer
+import app.screenporch.tv.ui.render.PixelRenderer
+import app.screenporch.tv.ui.render.PorchRenderer
+import app.screenporch.tv.ui.render.ThemeRenderer
 import kotlin.math.roundToInt
 
 /** Titles on the porch: Fraunces (SIL OFL), soft and upright. */
@@ -55,8 +59,11 @@ val Silkscreen = FontFamily(Font(R.font.silkscreen, FontWeight.Normal))
 
 /**
  * The drawing family a theme uses for cards, buttons, tiles, folders and the horizon.
- * Only branch on this where the *drawing itself* differs. Sizes, corners, spacing and colours
- * belong in [Theme] fields so themes that share a style (or a future style) pick them up.
+ * Only branch on this where the *drawing itself* differs — all such drawing lives behind
+ * [ThemeRenderer] in `ui/render/`. Sizes, corners, spacing and colours belong in [Theme] fields
+ * so themes that share a style (or a future style) pick them up.
+ *
+ * See `docs/THEMES.md` for how to add a palette-only theme versus a new drawing style.
  */
 enum class ThemeStyle {
     /** Paper and ink: cream/plum cards with ink outlines, flat shadows, pastel spots, town horizon. */
@@ -65,6 +72,130 @@ enum class ThemeStyle {
     CITY,
     /** Retro 8-bit: sharp square RPG panels, hard pixel shadows, pixel font, blocky horizon. */
     PIXEL_8BIT,
+}
+
+/** The single lookup mapping each [ThemeStyle] to its [ThemeRenderer]. */
+val ThemeStyle.renderer: ThemeRenderer
+    get() = when (this) {
+        ThemeStyle.PORCH -> PorchRenderer
+        ThemeStyle.CITY -> CityRenderer
+        ThemeStyle.PIXEL_8BIT -> PixelRenderer
+    }
+
+/** Colours for the [app.screenporch.tv.HeadsUp] accessibility overlay badge. */
+data class HeadsUpPalette(
+    val background: Color,
+    val border: Color,
+    val text: Color,
+    val sunTop: Color,
+    val sunBottom: Color,
+    val horizon: Color,
+)
+
+/** Colours for the time's-up scene ([DrawnScene] and [TimeUpScreen]). */
+data class TimeUpPalette(
+    val paperDay: Color,
+    val paperNight: Color,
+    val inkDay: Color,
+    val inkNight: Color,
+    val addTimeDay: Color,
+    val addTimeNight: Color,
+    val hillFar: Color,
+    val hillNear: Color,
+    val sun: Color,
+    val tree: Color,
+    val kite: Color,
+    val cloud: Color,
+    val moon: Color,
+    val easelCanvas: Color,
+    val paintingHill: Color,
+    val paintingSun: Color,
+    val paintingTree: Color,
+    val woodPalette: Color,
+    val dab1: Color,
+    val dab2: Color,
+    val dab3: Color,
+    val dab4: Color,
+)
+
+object TimeUpPalettes {
+    /** Reference design for Porch: warm paper by day, deep indigo by night, soft painted washes. */
+    val porch = TimeUpPalette(
+        paperDay = Color(0xFFFBF1E1),
+        paperNight = Color(0xFF17112F),
+        inkDay = Color(0xFF2A2142),
+        inkNight = Color(0xFFF3EAFF),
+        addTimeDay = Color(0xFF6A5A8C),
+        addTimeNight = Color(0xFFD9D0EE),
+        hillFar = Color(0xFF9ED9A8),
+        hillNear = Color(0xFF7CC48C),
+        sun = Color(0xFFFFD36B),
+        tree = Color(0xFF6FBF7E),
+        kite = Color(0xFFFF8AD6),
+        cloud = Color(0xFFFFFFFF),
+        moon = Color(0xFFFFF1C9),
+        easelCanvas = Color(0xFF2B2152),
+        paintingHill = Color(0xFF6FBF7E),
+        paintingSun = Color(0xFFFFD36B),
+        paintingTree = Color(0xFF4E9E62),
+        woodPalette = Color(0xFFD9A877),
+        dab1 = Color(0xFFFF8AD6),
+        dab2 = Color(0xFF7FC8FF),
+        dab3 = Color(0xFFFFD36B),
+        dab4 = Color(0xFF6FBF7E),
+    )
+
+    /** Neon city: cool dusk-blue paper by day, midnight violet by night, bright neon washes. */
+    val city = TimeUpPalette(
+        paperDay = Color(0xFF1A254B),
+        paperNight = Color(0xFF0A0720),
+        inkDay = Color(0xFFFFE6F0),
+        inkNight = Color(0xFFFFE6F0),
+        addTimeDay = Color(0xFFFF8AD6),
+        addTimeNight = Color(0xFFE4D8F5),
+        hillFar = Color(0xFF3FF0D0),
+        hillNear = Color(0xFF8B7BFF),
+        sun = Color(0xFFFFD23D),
+        tree = Color(0xFF3FF0D0),
+        kite = Color(0xFFFF8AD6),
+        cloud = Color(0xFFEAF8FF),
+        moon = Color(0xFFFFE08A),
+        easelCanvas = Color(0xFF1E0F38),
+        paintingHill = Color(0xFF3FF0D0),
+        paintingSun = Color(0xFFFFD23D),
+        paintingTree = Color(0xFF8B7BFF),
+        woodPalette = Color(0xFFFF9A6B),
+        dab1 = Color(0xFFFF8AD6),
+        dab2 = Color(0xFF3FF0D0),
+        dab3 = Color(0xFFFFD23D),
+        dab4 = Color(0xFF8B7BFF),
+    )
+
+    /** Retro 8-bit: punchy PICO-8 daytime sky and deep midnight navy with crisp primary fills. */
+    val pixel = TimeUpPalette(
+        paperDay = Color(0xFF5FCDE4),
+        paperNight = Color(0xFF090E1C),
+        inkDay = Color(0xFF1D2B53),
+        inkNight = Color(0xFFFFF1E8),
+        addTimeDay = Color(0xFF1D2B53),
+        addTimeNight = Color(0xFFFFEC27),
+        hillFar = Color(0xFF00E436),
+        hillNear = Color(0xFF008751),
+        sun = Color(0xFFFFEC27),
+        tree = Color(0xFF008751),
+        kite = Color(0xFFFF004D),
+        cloud = Color(0xFFFFF1E8),
+        moon = Color(0xFFFFEC27),
+        easelCanvas = Color(0xFF1D2B53),
+        paintingHill = Color(0xFF00E436),
+        paintingSun = Color(0xFFFFEC27),
+        paintingTree = Color(0xFF008751),
+        woodPalette = Color(0xFFFFA300),
+        dab1 = Color(0xFFFF004D),
+        dab2 = Color(0xFF29ADFF),
+        dab3 = Color(0xFFFFEC27),
+        dab4 = Color(0xFF00E436),
+    )
 }
 
 /**
@@ -136,9 +267,23 @@ data class Theme(
     val knob: Color = Color(0xFF0A0720),
     /** Profile, category, and chrome icons used by this theme. */
     val icons: IconSet = Glyphs.defaultIcons,
+    /** Colours for the [app.screenporch.tv.HeadsUp] overlay badge. */
+    val headsUp: HeadsUpPalette = HeadsUpPalette(
+        background = panel.copy(alpha = 0.96f),
+        border = accent,
+        text = ink,
+        sunTop = clock,
+        sunBottom = accent,
+        horizon = ink,
+    ),
+    /** Colours for the time's-up drawn scene ([DrawnScene] and [TimeUpScreen]). */
+    val timeUp: TimeUpPalette = TimeUpPalettes.porch,
     /** Optional dark-sky variant swapped in automatically when [Themes.dark] is true. */
     val night: Theme? = null,
-)
+) {
+    /** The drawing implementation for this theme's [style]. */
+    val renderer: ThemeRenderer get() = style.renderer
+}
 
 object Themes {
     private val pastels = listOf(0xFFA9D5A9, 0xFFF2B8C9, 0xFFF7D99B, 0xFFB7C9E2, 0xFFD9C4E8) // sage, rose, butter, powder, lilac
@@ -178,6 +323,15 @@ object Themes {
         displayBold = true, textShadow = false, coloredText = false, askHeaderAvatar = false,
         capsLabels = false, buttonRadius = 20,
         sky = Skies.porchPalette, shadow = Color(0x402A2240), badge = Color(0xFF2A2240), valueInk = Color(0xFF2A2240),
+        headsUp = HeadsUpPalette(
+            background = Color(0xF5FBF3E3),
+            border = Color(0xFF2A2240),
+            text = Color(0xFF2A2240),
+            sunTop = Color(0xFFF8E7BC),
+            sunBottom = Color(0xFFC4553A),
+            horizon = Color(0xFF2A2240),
+        ),
+        timeUp = TimeUpPalettes.porch,
     )
     val porchNight = porchBase.copy(
         ink = Color(0xFFF6EBD6), quiet = Color(0xFFD9D0EE),
@@ -186,6 +340,14 @@ object Themes {
         scrim = Color(0x8C1F1A33),
         // copy() keeps the day values, so anything derived from ink has to be restated here.
         badge = Color(0xFFF6EBD6), valueInk = Color(0xFFF6EBD6),
+        headsUp = HeadsUpPalette(
+            background = Color(0xF52B2544),
+            border = Color(0x80F6EBD6),
+            text = Color(0xFFF6EBD6),
+            sunTop = Color(0xFFF3C48F),
+            sunBottom = Color(0xFFD9674A),
+            horizon = Color(0xFFF6EBD6),
+        ),
     )
     val porchDay = porchBase.copy(night = porchNight)
 
@@ -201,6 +363,15 @@ object Themes {
         displayBold = false, textShadow = true, coloredText = true, askHeaderAvatar = true,
         capsLabels = true, buttonRadius = 999,
         sky = Skies.cityPalette, badge = Color(0xFFFFE08A), valueInk = Color(0xFFFFF6D6),
+        headsUp = HeadsUpPalette(
+            background = Color(0xF50E0922),
+            border = Color(0x59FFD23D),
+            text = Color(0xFFFFF6D6),
+            sunTop = Color(0xFFFFE08A),
+            sunBottom = Color(0xFFFF7A8A),
+            horizon = Color(0xFFFFD0B8),
+        ),
+        timeUp = TimeUpPalettes.city,
     )
 
     val pixel = Theme(
@@ -217,6 +388,15 @@ object Themes {
         sky = Skies.pixelPalette, cornerScale = 0f, displayScale = .78f,
         bodyTracking = 1.5f, displayTracking = .04f, textShadowBlur = 0f,
         shadow = Color(0xCC090E1C), valueInk = Color(0xFFFFF6D6),
+        headsUp = HeadsUpPalette(
+            background = Color(0xF51D2B53),
+            border = Color(0xFFFFEC27),
+            text = Color(0xFFFFF1E8),
+            sunTop = Color(0xFFFFEC27),
+            sunBottom = Color(0xFFFFA300),
+            horizon = Color(0xFFFFF1E8),
+        ),
+        timeUp = TimeUpPalettes.pixel,
     )
     private val choices = listOf(porchDay, city, pixel)
 

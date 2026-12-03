@@ -1,0 +1,331 @@
+package app.screenporch.tv
+
+import android.content.pm.ApplicationInfo
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import app.screenporch.tv.data.AppRepo
+import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.Person
+import app.screenporch.tv.data.TvApp
+import app.screenporch.tv.data.Week
+import app.screenporch.tv.sky.LocalScene
+import app.screenporch.tv.sky.LocalSky
+import app.screenporch.tv.sky.NeonSky
+import app.screenporch.tv.sky.Palettes
+import app.screenporch.tv.sky.SceneLook
+import app.screenporch.tv.sky.Skies
+import app.screenporch.tv.sky.SkyEnv
+import app.screenporch.tv.ui.Avatar
+import app.screenporch.tv.ui.DrawnScene
+import app.screenporch.tv.ui.FocusBox
+import app.screenporch.tv.ui.HomeScreen
+import app.screenporch.tv.ui.INK
+import app.screenporch.tv.ui.LocalU
+import app.screenporch.tv.ui.PINK
+import app.screenporch.tv.ui.Pill
+import app.screenporch.tv.ui.PinMode
+import app.screenporch.tv.ui.PinPad
+import app.screenporch.tv.ui.RequestInitialFocus
+import app.screenporch.tv.ui.ScreenTimePanel
+import app.screenporch.tv.ui.Scrim
+import app.screenporch.tv.ui.Theme
+import app.screenporch.tv.ui.Themes
+import app.screenporch.tv.ui.Words
+import app.screenporch.tv.ui.u
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-television-mdpi-notouch-dpad")
+class ThemeScreenshotTest(
+    private val variant: String,
+    private val baseTheme: Theme,
+    private val dark: Boolean,
+    private val isNightScene: Boolean,
+) {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val fixedNow = ZonedDateTime.of(2026, 6, 10, 19, 30, 0, 0, ZoneId.of("UTC"))
+    private val samplePerson = Person(id = "maya", name = "Maya", avatar = 0, color = 0, allApps = true)
+    private val sampleApps = listOf(
+        TvApp("com.netflix.ninja", "Netflix", null, null, ApplicationInfo.CATEGORY_VIDEO, false),
+        TvApp("com.spotify.tv.android", "Spotify", null, null, ApplicationInfo.CATEGORY_AUDIO, false),
+        TvApp("com.example.game", "Blocks", null, null, ApplicationInfo.CATEGORY_GAME, true),
+        TvApp("com.example.tools", "Files", null, null, ApplicationInfo.CATEGORY_PRODUCTIVITY, false),
+    )
+    private val sampleWeek = Week(
+        total = (4 * 60 + 25) * 60_000L,
+        byApp = mapOf(
+            "com.netflix.ninja" to 150 * 60_000L,
+            "com.spotify.tv.android" to 75 * 60_000L,
+            "com.example.game" to 40 * 60_000L,
+        ),
+        byDay = listOf(45L, 60L, 35L, 80L, 25L, 20L, 0L).map { it * 60_000L },
+    )
+
+    @Before
+    fun setUp() {
+        Themes.dark = dark
+        Themes.select(baseTheme)
+    }
+
+    @After
+    fun tearDown() {
+        Themes.dark = false
+        Themes.select(Themes.porchDay)
+    }
+
+    private fun snapshot(name: String) {
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/${variant}_${name}.png")
+    }
+
+    @Composable
+    private fun ThemedStage(
+        sunRight: Boolean = false,
+        withSky: Boolean = true,
+        content: @Composable BoxScope.() -> Unit,
+    ) {
+        val look = if (isNightScene) Skies.night else Skies.day
+        val tick = remember { mutableLongStateOf(0L) }
+        val skyEnv = remember(look) { SkyEnv(look, tick, animate = false) }
+        val sceneLook = remember(isNightScene) {
+            SceneLook(
+                palette = if (isNightScene) Palettes.adultNight else Palettes.adultDay,
+                lightPx = Offset(150f, 90f),
+                daylight = if (isNightScene) 0f else 1f,
+                reducedMotion = true,
+            )
+        }
+        CompositionLocalProvider(
+            LocalU provides 0.5f,
+            LocalSky provides skyEnv,
+            LocalScene provides sceneLook,
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                if (withSky) {
+                    NeonSky(look, tick, animate = false, introKey = null, sunRight = sunRight)
+                }
+                content()
+            }
+        }
+    }
+
+    @Test
+    fun homeWithFolders() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { Family.get(ctx) }
+            val repo = remember { AppRepo(ctx) }
+            ThemedStage {
+                HomeScreen(
+                    family = family,
+                    p = samplePerson,
+                    apps = sampleApps,
+                    repo = repo,
+                    now = fixedNow,
+                    week = null,
+                    minutesLeft = 15L,
+                    note = null,
+                    onFolder = {},
+                    onSwitch = {},
+                    onSettings = {},
+                )
+            }
+        }
+        snapshot("home_folders")
+    }
+
+    @Test
+    fun homeScreenTimePanel() {
+        composeRule.setContent {
+            ThemedStage {
+                val rank = Themes.current.renderer.screenTimeRankColors(samplePerson)
+                val groups = listOf(
+                    Triple("Netflix", 150 * 60_000L, rank[0]),
+                    Triple("Spotify", 75 * 60_000L, rank[1]),
+                    Triple("Blocks", 40 * 60_000L, rank[2]),
+                )
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    ScreenTimePanel(samplePerson, sampleWeek, groups, fixedNow)
+                }
+            }
+        }
+        snapshot("home_screentime")
+    }
+
+    private fun focusAndSettle(fr: FocusRequester, inputMode: InputModeManager, focusedText: String) {
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            inputMode.requestInputMode(InputMode.Keyboard)
+            fr.requestFocus()
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(focusedText, ignoreCase = true).assertIsFocused()
+    }
+
+    @Test
+    fun focusBoxFocusedAndUnfocused() {
+        lateinit var fr: FocusRequester
+        lateinit var inputMode: InputModeManager
+        composeRule.setContent {
+            fr = remember { FocusRequester() }
+            inputMode = LocalInputModeManager.current
+            ThemedStage {
+                Scrim()
+                Row(
+                    Modifier.align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(72.u),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FocusBox(Color(samplePerson.neon), Modifier.size(300.u, 340.u), fr = fr, onClick = {}) { f ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.u)) {
+                            Avatar(samplePerson, 160.u, if (f) 1f else .65f)
+                            Words("Focused", 36, INK, neonFace = true)
+                        }
+                    }
+                    FocusBox(Color(samplePerson.neon), Modifier.size(300.u, 340.u), onClick = {}) { f ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.u)) {
+                            Avatar(samplePerson, 160.u, if (f) 1f else .65f)
+                            Words("Unfocused", 36, INK, neonFace = true)
+                        }
+                    }
+                }
+            }
+        }
+        focusAndSettle(fr, inputMode, "Focused")
+        snapshot("focusbox")
+    }
+
+    @Test
+    fun pillFocusedAndUnfocused() {
+        lateinit var fr: FocusRequester
+        lateinit var inputMode: InputModeManager
+        composeRule.setContent {
+            fr = remember { FocusRequester() }
+            inputMode = LocalInputModeManager.current
+            ThemedStage {
+                Scrim()
+                Row(
+                    Modifier.align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(48.u),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Pill("Focused", color = PINK, fr = fr, strong = true, onClick = {})
+                    Pill("Unfocused", color = PINK, strong = true, onClick = {})
+                    Pill("Secondary", color = PINK, strong = false, onClick = {})
+                }
+            }
+        }
+        focusAndSettle(fr, inputMode, "Focused")
+        snapshot("pill")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun pinPad() {
+        composeRule.setContent {
+            ThemedStage(sunRight = true) {
+                Scrim()
+                Box(Modifier.fillMaxSize().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
+                    PinPad(
+                        title = "Enter PIN",
+                        color = Color(samplePerson.neon),
+                        mode = PinMode.Enter { false },
+                        onSuccess = {},
+                        onCancel = {},
+                        titleSize = 84,
+                        takeFocus = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        // Enter 2 digits so both filled and hollow dots show in the snapshot.
+        composeRule.onRoot().performKeyInput {
+            pressKey(Key.One)
+            pressKey(Key.Two)
+        }
+        snapshot("pin_pad")
+    }
+
+    @Test
+    fun timeUpScene() {
+        composeRule.setContent {
+            ThemedStage(withSky = false) {
+                DrawnScene(show = 1f, night = isNightScene)
+            }
+        }
+        snapshot("time_up")
+    }
+
+    @Test
+    fun headsUpBadge() {
+        composeRule.setContent {
+            val theme = Themes.current
+            Box(
+                Modifier.fillMaxSize().background(Color(0xFF20242C)),
+                contentAlignment = Alignment.Center,
+            ) {
+                AndroidView(
+                    factory = { ctx -> createHeadsUpBadge(ctx, "5 minutes left", theme) },
+                    modifier = Modifier.padding(24.dp),
+                )
+            }
+        }
+        snapshot("headsup_badge")
+    }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun variants(): List<Array<Any>> = listOf(
+            arrayOf("porch_day", Themes.porchDay, false, false),
+            arrayOf("porch_night", Themes.porchDay, true, true),
+            arrayOf("city", Themes.city, false, true),
+            arrayOf("pixel", Themes.pixel, false, true),
+        )
+    }
+}

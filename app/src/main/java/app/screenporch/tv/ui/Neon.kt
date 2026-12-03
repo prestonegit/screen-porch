@@ -483,7 +483,7 @@ object Glyphs {
         "............",
     )
 
-    /** Retro 8-bit pixel-art icons for [ThemeStyle.PIXEL_8BIT]. */
+    /** Retro 8-bit pixel-art icons. */
     val pixelIcons = IconSet(
         avatars = listOf(pxStar, pxMoon, pxRocket, pxBolt, pxPlanet, pxLeaf, pxCat, pxListen),
         folders = mapOf(
