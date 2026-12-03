@@ -14,6 +14,7 @@ import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
 import app.screenporch.tv.sky.SceneLook
 import app.screenporch.tv.sky.SkyLook
+import app.screenporch.tv.ui.CalmScene
 import app.screenporch.tv.ui.TimeUpPalette
 
 /** Mutable paint cache for [ThemeRenderer.drawTileBehind] so Paint/BlurMaskFilter aren't reallocated per frame. */
@@ -117,5 +118,6 @@ interface ThemeRenderer {
 
     /* ---- time's-up scene ---- */
 
-    fun DrawScope.drawTimeUpScene(show: Float, night: Boolean, palette: TimeUpPalette)
+    /** The calm scene for [scene]; [seconds] counts since the drawing finished (0 is the still first frame). */
+    fun DrawScope.drawTimeUpScene(show: Float, scene: CalmScene, palette: TimeUpPalette, seconds: Float)
 }

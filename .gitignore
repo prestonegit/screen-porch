@@ -8,3 +8,12 @@ captures/
 .kotlin/
 marketing/*.mp4
 marketing/demo/
+
+# Release credentials and private keys
+release-signing.properties
+*.jks
+*.keystore
+*.p12
+
+# Local release/device evidence (demo profiles only)
+artifacts/

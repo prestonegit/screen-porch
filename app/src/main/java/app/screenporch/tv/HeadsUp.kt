@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.res.ResourcesCompat
+import app.screenporch.tv.data.Diag
 import app.screenporch.tv.ui.HeadsUpPalette
 import app.screenporch.tv.ui.Theme
 import app.screenporch.tv.ui.Themes
@@ -49,7 +50,7 @@ class HeadsUp(private val service: AccessibilityService) {
             gravity = Gravity.TOP or Gravity.END
             x = dp(28f).toInt(); y = dp(24f).toInt()
         }
-        runCatching { wm.addView(badge, lp) }.onFailure { return }
+        runCatching { wm.addView(badge, lp) }.onFailure { Diag.fail("overlay.add", it); return }
         view = badge
         badge.animate().alpha(1f).setDuration(400).start()
         main.postDelayed({ if (view === badge) badge.animate().alpha(0f).setDuration(700).withEndAction { if (view === badge) hide() }.start() }, holdMs)
@@ -58,7 +59,7 @@ class HeadsUp(private val service: AccessibilityService) {
     fun hide() {
         val v = view ?: return
         view = null
-        runCatching { wm.removeView(v) }
+        runCatching { wm.removeView(v) }.onFailure { Diag.fail("overlay.remove", it) }
     }
 }
 

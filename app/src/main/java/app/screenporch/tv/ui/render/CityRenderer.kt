@@ -67,6 +67,7 @@ import app.screenporch.tv.ui.NeonText
 import app.screenporch.tv.ui.PANEL
 import app.screenporch.tv.ui.QUIET
 import app.screenporch.tv.ui.Themes
+import app.screenporch.tv.ui.CalmScene
 import app.screenporch.tv.ui.TimeUpPalette
 import app.screenporch.tv.ui.Words
 import app.screenporch.tv.ui.drawPenTimeUpScene
@@ -360,18 +361,19 @@ object CityRenderer : ThemeRenderer {
         }
     }
 
-    override fun DrawScope.drawTimeUpScene(show: Float, night: Boolean, palette: TimeUpPalette) {
-        drawPenTimeUpScene(show, night, palette)
+    override fun DrawScope.drawTimeUpScene(show: Float, scene: CalmScene, palette: TimeUpPalette, seconds: Float) {
+        drawPenTimeUpScene(show, scene, palette, seconds)
     }
 }
 
 /* ---------------------------------------------------------------- city skyline & sky helpers */
 
-private class CityWin(val r: Rect, val color: Color, var lit: Boolean, val delay: Float)
+internal class CityWin(val r: Rect, val color: Color, var lit: Boolean, val delay: Float)
 
-private class CitySkyline(val far: Path, val near: Path, val wins: List<CityWin>, val beacons: List<Offset>)
+internal class CitySkyline(val far: Path, val near: Path, val wins: List<CityWin>, val beacons: List<Offset>)
 
-private fun genCity(): CitySkyline {
+/** The seeded home skyline; the night calm scene paints the same rooftops and windows. */
+internal fun genCity(): CitySkyline {
     val rnd = Random(11)
     fun r() = rnd.nextFloat()
     val wl = DH

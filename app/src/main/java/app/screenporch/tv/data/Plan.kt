@@ -37,6 +37,12 @@ class Plan private constructor(private val ctx: Context) {
 
     fun daysLeft(now: Long = System.currentTimeMillis()) = daysLeft(trialEndsAt, now)
 
+    /** 1-based day of the trial (for on-device diagnostics). */
+    fun trialDay(now: Long = System.currentTimeMillis()): Int {
+        val startedAt = trialEndsAt - TRIAL_DAYS * DAY_MS
+        return (((now - startedAt).coerceAtLeast(0L) / DAY_MS) + 1L).toInt()
+    }
+
     /** A household that has to get the key (or go down to one profile) before carrying on. */
     fun mustUnlock(people: Int, now: Long = System.currentTimeMillis()): Boolean {
         refresh() // the key may have been installed or removed while Screen Porch stayed in front
@@ -56,12 +62,15 @@ class Plan private constructor(private val ctx: Context) {
     private fun installer(): String? = runCatching {
         if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(ctx.packageName).installingPackageName
         else @Suppress("DEPRECATION") pm.getInstallerPackageName(ctx.packageName)
-    }.getOrNull()
+    }.onFailure { Diag.fail("plan.installer", it) }.getOrNull()
 
     /** Installed, and signed with the same key as Screen Porch (so a look-alike can't unlock it). */
     private fun readKey(): Boolean = runCatching {
         pm.getPackageInfo(KEY_PACKAGE, 0)
         pm.checkSignatures(ctx.packageName, KEY_PACKAGE) == PackageManager.SIGNATURE_MATCH
+    }.onFailure {
+        // NameNotFoundException is the normal state when the Household Key isn't installed.
+        if (it !is PackageManager.NameNotFoundException) Diag.fail("plan.key", it)
     }.getOrDefault(false)
 
     companion object {

@@ -38,7 +38,6 @@ import app.screenporch.tv.data.Family
 import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.TvApp
 import app.screenporch.tv.data.Week
-import app.screenporch.tv.sky.LocalScene
 import app.screenporch.tv.sky.LocalSky
 import app.screenporch.tv.sky.NeonSky
 import app.screenporch.tv.sky.Palettes
@@ -46,7 +45,9 @@ import app.screenporch.tv.sky.SceneLook
 import app.screenporch.tv.sky.Skies
 import app.screenporch.tv.sky.SkyEnv
 import app.screenporch.tv.ui.Avatar
+import app.screenporch.tv.ui.CalmScene
 import app.screenporch.tv.ui.DrawnScene
+import app.screenporch.tv.sky.LocalScene
 import app.screenporch.tv.ui.FocusBox
 import app.screenporch.tv.ui.HomeScreen
 import app.screenporch.tv.ui.INK
@@ -295,10 +296,21 @@ class ThemeScreenshotTest(
     fun timeUpScene() {
         composeRule.setContent {
             ThemedStage(withSky = false) {
-                DrawnScene(show = 1f, night = isNightScene)
+                // ThemedStage sets reduced motion, so the scene holds its still first frame.
+                DrawnScene(show = 1f, scene = if (isNightScene) CalmScene.NIGHT else CalmScene.DAY)
             }
         }
         snapshot("time_up")
+    }
+
+    @Test
+    fun timeUpSunsetScene() {
+        composeRule.setContent {
+            ThemedStage(withSky = false) {
+                DrawnScene(show = 1f, scene = CalmScene.SUNSET)
+            }
+        }
+        snapshot("time_up_sunset")
     }
 
     @Test

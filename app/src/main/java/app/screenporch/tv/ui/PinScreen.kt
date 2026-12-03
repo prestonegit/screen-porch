@@ -31,6 +31,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
@@ -185,7 +188,10 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
         Column(
             Modifier
                 .focusRequester(padFr)
-                .focusable()
+                .semantics {
+                    contentDescription = "PIN keypad. Up and down choose a row; left, OK and right enter its numbers."
+                    stateDescription = "${entered.length} of $length digits entered. Row ${row + 1}."
+                }
                 .onKeyEvent { ev ->
                     if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (val code = ev.nativeKeyEvent.keyCode) {
@@ -199,7 +205,8 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                         in AndroidKey.KEYCODE_NUMPAD_0..AndroidKey.KEYCODE_NUMPAD_9 -> { press((code - AndroidKey.KEYCODE_NUMPAD_0).toString()); true }
                         else -> false
                     }
-                },
+                }
+                .focusable(),
             verticalArrangement = Arrangement.spacedBy(4.u),
         ) {
             PAD.forEachIndexed { i, keys ->

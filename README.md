@@ -7,9 +7,9 @@ A calm, private Android TV launcher for families.
 - **Rules that hold.** Opening an app that isn't on someone's list, or running out of time, brings them back to Screen Porch.
 - **Screen time you can read.** This week's time per person and per app, kept on the TV.
 - **Folders or a grid.** Apps are grouped by their own category; hide folders or move apps.
-- **Private by design.** No account, no analytics, no ads, no phone app. Nothing leaves the TV.
+- **Private by design.** No account, no analytics, no ads, and no automatic data transmission. Optional support sharing is controlled by a grown-up.
 
-The home screen is a neon city skyline whose sky follows your real sunrise and sunset.
+Choose Porch, City lights, or 8-bit. The sky follows your real sunrise and sunset.
 
 > Status: beta (0.9.0). First run, profiles, folders, sessions and the house rules all work; see the roadmap for what is next.
 
@@ -64,8 +64,13 @@ Screen Porch collects nothing and has no internet permission. See [PRIVACY.md](P
 ./gradlew testDebugUnitTest
 ```
 
-Unit tests cover the house rules (who may open what, session end, the heads-up), folder sorting, people, and the screen-time week.
+Unit tests cover house rules, PINs and recovery, lockout, setup protection, folder sorting, people, screen-time boundaries, themes, trial logic, diagnostics and support QR encoding.
+
+Release signing, checks, public support/privacy hosting, and Play Console steps are documented in [docs/RELEASING.md](docs/RELEASING.md). One profile stays free; Play-installed households have a 30-day trial and can unlock multiple profiles with the separate Household Key app. Source/sideloaded builds stay free.
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). Fonts: Tilt Neon under the SIL Open Font License 1.1 and Yellowtail under the Apache License 2.0; their license texts are in [licenses/](licenses/).
+GPL-3.0, see [LICENSE](LICENSE). Fonts: Tilt Neon, Fraunces, Figtree and Pixelify Sans under the SIL Open Font License 1.1, and Yellowtail under the Apache License 2.0; their license texts are in [licenses/](licenses/).
+
+
+Calm-scene recordings: daytime birds (BurghRecords, CC0), sunset beach waves (Alex_Jauk, Pixabay Content License), and nighttime city ambience (Pixabay item 296780). Audio assets have their own licenses; the Pixabay recordings are not licensed under the code’s GPL-3.0. See [audio credits and terms](licenses/Calm-Audio.txt).

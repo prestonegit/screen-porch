@@ -56,7 +56,7 @@ val Number.u: Dp
     @Composable @ReadOnlyComposable get() = (toFloat() * LocalU.current).dp
 
 val Number.us: TextUnit
-    @Composable @ReadOnlyComposable get() = (toFloat() * LocalU.current / LocalDensity.current.fontScale).sp
+    @Composable @ReadOnlyComposable get() = (toFloat() * LocalU.current).sp
 
 /* ---------------------------------------------------------------- type */
 

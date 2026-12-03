@@ -27,6 +27,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
+import app.screenporch.tv.HomeGuard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -53,6 +60,7 @@ import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.ScreenTime
 import app.screenporch.tv.data.TvApp
 import app.screenporch.tv.data.AppRepo
+import app.screenporch.tv.data.Diag
 import app.screenporch.tv.data.folderOf
 import app.screenporch.tv.sky.LocalSky
 
@@ -89,9 +97,9 @@ fun WelcomeScreen(onStart: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.u),
         ) {
             Words("Privacy", 28, INK, bold = true)
-            Words("No account. No internet permission.", 24, QUIET)
-            Words("Nothing about your household leaves this TV.", 24, QUIET)
-            Words("Open source", 24, TEAL)
+            Words("No ads. No account.", 24, QUIET)
+            Words("Your family's details stay on this TV.", 24, QUIET)
+            Words("Support reports leave out names and PINs.", 24, QUIET)
         }
     }
 }
@@ -105,6 +113,7 @@ fun PeopleStep(
     onAdd: () -> Unit,
     onNext: () -> Unit,
     onTvSettings: (() -> Unit)? = null,
+    onSupport: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) { if (family.people.isEmpty()) family.upsert(family.newPerson()) }
@@ -147,6 +156,7 @@ fun PeopleStep(
                     Pill("Look: ${Themes.current.label}", color = QUIET, strong = false, onClick = { Themes.next(ctx) })
                     Pill("TV settings", color = QUIET, strong = false, onClick = onTvSettings)
                 }
+                if (onSupport != null) Pill("Support", color = QUIET, strong = false, onClick = onSupport)
                 Pill("Continue", onClick = onNext)
             }
         }
@@ -197,7 +207,7 @@ fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, onDone: () -
             Words("AVATAR", 24, QUIET)
             Row(horizontalArrangement = Arrangement.spacedBy(20.u)) {
                 Themes.current.icons.avatars.indices.forEach { i ->
-                    FocusBox(c, Modifier.size(112.u), selected = i == avatar, shape = RoundedCornerShape(999.u), onClick = { avatar = i }) {
+                    FocusBox(c, Modifier.semantics { contentDescription = "Avatar ${i + 1}" }.size(112.u), selected = i == avatar, shape = RoundedCornerShape(999.u), onClick = { avatar = i }) {
                         Avatar(preview.copy(avatar = i), 100.u, if (i == avatar) 1f else .55f)
                     }
                 }
@@ -206,7 +216,7 @@ fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, onDone: () -
             Row(horizontalArrangement = Arrangement.spacedBy(24.u)) {
                 PERSON_COLORS.indices.forEach { i ->
                     val pc = Color(PERSON_COLORS[i])
-                    FocusBox(pc, Modifier.size(72.u), selected = i == color, shape = RoundedCornerShape(999.u), onClick = { color = i }) {
+                    FocusBox(pc, Modifier.semantics { contentDescription = "Color ${i + 1}" }.size(72.u), selected = i == color, shape = RoundedCornerShape(999.u), onClick = { color = i }) {
                         Box(Modifier.size(48.u).clip(CircleShape).background(pc))
                     }
                 }
@@ -444,7 +454,7 @@ fun PersonAppsStep(family: Family, index: Int, apps: List<TvApp>?, onNext: () ->
                             }
                         }
                         if (p.needsGrownUp) {
-                            Words("Default session length", 26, QUIET)
+                            Words("How long can they watch?", 26, QUIET)
                             LengthPicker(p.sessionMin, c, onChange = { save(p.copy(sessionMin = it)) })
                         }
                     }
@@ -465,19 +475,31 @@ fun PersonAppsStep(family: Family, index: Int, apps: List<TvApp>?, onNext: () ->
 fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, onBack: (() -> Unit)? = null, onDone: () -> Unit) {
     BackHandler { onBack?.invoke() }
     val ctx = LocalContext.current
-    val guard = remember(resumeTick) {
-        Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().contains("${ctx.packageName}/")
+    val guard by produceState(HomeGuard.ready(ctx), resumeTick) {
+        while (true) { value = HomeGuard.ready(ctx); delay(1000) }
     }
+    val needsGuard = Family.get(ctx).people.any { it.restricted }
     val usage = remember(resumeTick) { screenTime.allowed() }
     val home = remember(resumeTick) {
         ctx.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
             ?.activityInfo?.packageName == ctx.packageName
     }
+    var prevGuard by remember { mutableStateOf(guard) }
+    var prevUsage by remember { mutableStateOf(usage) }
+    var prevHome by remember { mutableStateOf(home) }
+    LaunchedEffect(guard, usage, home) {
+        if (!prevGuard && guard) Diag.event("perm.accessibility")
+        if (!prevUsage && usage) Diag.event("perm.usage")
+        if (!prevHome && home) Diag.event("perm.home")
+        prevGuard = guard; prevUsage = usage; prevHome = home
+    }
     val first = remember { FocusRequester() }
-    RequestInitialFocus(first)
+    var setting by remember { mutableIntStateOf(0) }
+    val repairing = Family.get(ctx).setupDone
+    var disclosing by remember { mutableStateOf(false) }
+    if (!disclosing) RequestInitialFocus(first, setting)
 
     // Google Play asks for a clear explanation, and a yes, before sending anyone to Accessibility settings.
-    var disclosing by remember { mutableStateOf(false) }
     if (disclosing) {
         AccessibilityDisclosure(
             onAgree = { disclosing = false; repo.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
@@ -486,37 +508,54 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, onBack: (
         return
     }
 
-    @Composable
-    fun Row3(n: Int, done: Boolean, title: String, why: String, fr: FocusRequester?, action: String) {
-        val open = { if (action == Settings.ACTION_ACCESSIBILITY_SETTINGS) disclosing = true else repo.openSettings(action) }
-        FocusBox(if (done) TEAL else PINK, Modifier.width(1200.u).height(130.u), fr = fr, shape = RoundedCornerShape(26.u), onClick = { open() }) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 32.u), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(60.u).clip(CircleShape).background(if (done) TEAL else Color.Transparent).border(3.u, if (done) TEAL else PINK, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { Words(if (done) "✓" else "$n", 30, if (done) Color(0xFF0A0720) else PINK, bold = true) }
-                Spacer(Modifier.width(28.u))
-                Column(Modifier.weight(1f)) {
-                    Words(title, 32, INK, bold = true)
-                    Words(why, 24, QUIET)
-                }
-                Words(if (done) "Done" else "Open", 28, if (done) TEAL else INK, bold = true)
-            }
-        }
+    val complete = when (setting) { 0 -> guard; 1 -> usage; else -> home }
+    val title = when (setting) {
+        0 -> if (guard) "App limits are ready" else "Let Screen Porch close apps"
+        1 -> if (usage) "Screen time is ready" else "See how long everyone watches"
+        else -> if (home) "Your home screen is ready" else "Open Screen Porch with Home"
     }
-
+    val explanation = when (setting) {
+        0 -> "This lets Screen Porch block apps you've ruled out and close them when time runs out."
+        1 -> "Show this week's time for each person and app. This is optional."
+        else -> "Choose Screen Porch as your TV's home screen. On Google TV, the first setting already handles the Home button."
+    }
+    val instruction = when (setting) {
+        0 -> "Choose Screen Porch in Accessibility, then turn it on."
+        1 -> "In the next screen: choose Screen Porch, then allow usage access."
+        else -> "Choose Screen Porch from the list of home apps."
+    }
+    fun next() {
+        if ((repairing || setting == 2) && needsGuard && !guard) {
+            setting = 0
+        } else if (repairing || setting == 2) onDone() else setting++
+    }
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        StepBar(6, "Finish")
-        Column(Modifier.fillMaxWidth().padding(top = 140.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.u)) {
-            Headline("Turn on three settings")
-            Words("Each button opens the Android screen for it. Come back here after.", 28, QUIET)
+        if (!repairing) StepBar(6, "Finish")
+        Column(Modifier.fillMaxSize().padding(horizontal = 220.u, vertical = 150.u)
+            .verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(28.u)) {
+            if (!repairing) Words("TV setting ${setting + 1} of 3", 28, QUIET)
+            Headline(title, size = 68)
+            Words(explanation, 34, INK, center = true, lines = 3)
+            if (!complete) Words(instruction, 30, QUIET, center = true, lines = 3)
+            else Words("You're all set for this step.", 30, QUIET)
             Spacer(Modifier.height(20.u))
-            Row3(1, guard, "Keep the Home button and house rules working", "Turn on Screen Porch in Accessibility. It reads nothing on screen.", first, Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            Row3(2, usage, "Count screen time", "Usage access. It stays on this TV, never sent anywhere.", null, Settings.ACTION_USAGE_ACCESS_SETTINGS)
-            Row3(3, home, "Make Screen Porch the home screen", "Optional on Google TV; the Home button switch covers it.", null, Settings.ACTION_HOME_SETTINGS)
-            Spacer(Modifier.height(20.u))
-            Pill("Finish", onClick = onDone)
+            val action = when (setting) {
+                0 -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+                1 -> Settings.ACTION_USAGE_ACCESS_SETTINGS
+                else -> Settings.ACTION_HOME_SETTINGS
+            }
+            Pill(if (complete) (if (repairing) "Back to TV" else if (setting == 2) "Finish" else "Continue")
+                else when (setting) { 0 -> "Turn on app limits"; 1 -> "Set up screen time"; else -> "Choose home screen" }, fr = first) {
+                if (complete) next()
+                else if (setting == 0) disclosing = true
+                else repo.openSettings(action)
+            }
+            if (!complete && (setting != 0 || !needsGuard)) {
+                Pill(if (setting == 2) "Finish without this" else "Skip for now", color = QUIET, strong = false) { next() }
+            }
+
         }
     }
 }
@@ -534,11 +573,10 @@ private fun AccessibilityDisclosure(onAgree: () -> Unit, onCancel: () -> Unit) {
                 .border(2.u, INK.copy(alpha = .15f), RoundedCornerShape(32.u)).padding(56.u),
             verticalArrangement = Arrangement.spacedBy(22.u),
         ) {
-            Words("Why Screen Porch uses Accessibility", 44, INK, neonFace = true)
-            Words("Screen Porch uses Android's Accessibility service for two things only:", 30, INK, lines = 2)
-            Words("•  To open Screen Porch when you press Home, because Google TV doesn't let other home screens do that.", 28, QUIET, lines = 2)
-            Words("•  To see which app is on screen, so it can return to Screen Porch when someone opens an app that isn't on their list or their session ends, and show a small time-left reminder.", 28, QUIET, lines = 3)
-            Words("It only learns the name of the app on screen. It never reads what's shown, what you type, or anything inside apps, and nothing is collected, stored or sent anywhere.", 28, INK, lines = 3)
+            Words("Let Screen Porch manage app limits?", 44, INK, neonFace = true, lines = 2)
+            Words("Android calls this permission Accessibility.", 30, INK, lines = 2)
+            Words("Screen Porch sees which app is open. It uses that to block apps, end timed sessions, show time-left reminders and handle the Home button.", 30, QUIET, lines = 4)
+            Words("It can't read the screen or what you type. This information stays on your TV.", 30, INK, lines = 2)
             Spacer(Modifier.height(10.u))
             Row(horizontalArrangement = Arrangement.spacedBy(28.u)) {
                 Pill("I agree, open settings", fr = agree, onClick = onAgree)

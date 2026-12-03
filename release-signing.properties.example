@@ -1,0 +1,6 @@
+# Copy to release-signing.properties (ignored by git). Never commit real credentials.
+# The same configuration is used for Screen Porch and Household Key.
+storeFile=/absolute/path/to/screenporch-upload.jks
+storePassword=REPLACE_ME
+keyAlias=screenporch-upload
+keyPassword=REPLACE_ME

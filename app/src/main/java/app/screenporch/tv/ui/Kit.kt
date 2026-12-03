@@ -26,6 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -102,7 +104,7 @@ fun FocusBox(
     fill: Color? = null,
     onClick: () -> Unit,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
-) = Themes.current.renderer.FocusBox(color, modifier, fr, selected, shape, dashed, fill, onClick, content)
+) = Themes.current.renderer.FocusBox(color, modifier.semantics { if (selected) stateDescription = "Selected" }, fr, selected, shape, dashed, fill, onClick, content)
 
 @Composable
 internal fun Modifier.focusGlow(
@@ -177,7 +179,7 @@ fun Switch(on: Boolean, color: Color) {
     val trackShape = themedCorners(999)
     val knobShape = RoundedCornerShape(percent = (50 * Themes.current.cornerScale).toInt())
     Box(
-        Modifier.size(76.u, 44.u).clip(trackShape)
+        Modifier.semantics { stateDescription = if (on) "On" else "Off" }.size(76.u, 44.u).clip(trackShape)
             .background(if (on) color else Color.Transparent)
             .border(4.u, if (on) color else QUIET.copy(alpha = .5f), trackShape)
     ) {

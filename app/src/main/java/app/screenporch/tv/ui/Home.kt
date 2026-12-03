@@ -38,6 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -143,7 +145,7 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
 }
 
 /**
- * Session over: the city is erased and a scene draws itself — go outside by day, make something by
+ * Session over: the city is erased and a calm scene draws itself — go outside by day, a beach at sunset, make something by
  * night — with this week's screen time in quiet letters. Any button ends the session.
  * Any button ends the session; grown-ups add time from the small corner button.
  */
@@ -154,15 +156,21 @@ fun TimeUpScreen(p: Person, show: Float, week: Week?, apps: List<TvApp>?, onAddT
     BackHandler { onDone() }
     val sky = LocalSky.current
     val src = remember { MutableInteractionSource() }
-    EveningSounds(enabled = true)
-    val night = sky.look.night > .5f
+    val calm = calmScene(sky.look.night, sky.look.duskSun)
+    val night = calm == CalmScene.NIGHT
+    EveningSounds(enabled = true, scene = calm)
     val timeUp = Themes.current.timeUp
     val ink = if (night) timeUp.inkNight else timeUp.inkDay
     val top = week?.byApp?.entries?.sortedByDescending { it.value }?.take(3).orEmpty()
     Box(Modifier.fillMaxSize()) {
-        DrawnScene(show, night)
+        DrawnScene(show, calm)
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 38.u)
+            .graphicsLayer { alpha = ((show - .84f) / .16f).coerceIn(0f, 1f) },
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Words("Time for a break", 36, ink, neonFace = true)
+        }
         // The whole scene is one big button: any press ends the session.
-        Box(Modifier.fillMaxSize().focusRequester(scene).clickable(interactionSource = src, indication = null, onClick = onDone))
+        Box(Modifier.fillMaxSize().semantics { contentDescription = "Time for a break. Press OK to choose a profile." }.focusRequester(scene).clickable(interactionSource = src, indication = null, onClick = onDone))
         if (top.isNotEmpty()) {
             val line = top.joinToString("   ·   ") { e -> "${apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key} ${durText(e.value)}" }
             androidx.compose.foundation.text.BasicText(
@@ -213,8 +221,8 @@ fun HomeScreen(
                 Themes.current.renderer.MinutesLeftBadge(minutesLeft)
             }
             Spacer(Modifier.width(12.u))
-            if (!p.restricted) TopIcon(Themes.current.icons.gear, onSettings)
-            TopIcon(Themes.current.icons.lock, onSwitch)
+            if (!p.restricted) TopIcon(Themes.current.icons.gear, "Settings", onSettings)
+            TopIcon(Themes.current.icons.lock, "Switch person", onSwitch)
             NeonText(now.format(timeFmt), AMBER, displaySize(56).us, Modifier.padding(start = 20.u), daylit = sky.look.daylit)
         }
         if (note != null) {
@@ -246,7 +254,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TopIcon(g: Glyph, onClick: () -> Unit) {
+private fun TopIcon(g: Glyph, label: String, onClick: () -> Unit) {
     val sky = LocalSky.current
     val renderer = Themes.current.renderer
     val baked = rememberBaked(g, 52.u, AMBER, sky.look.daylit)
@@ -256,7 +264,7 @@ private fun TopIcon(g: Glyph, onClick: () -> Unit) {
     val focusChrome = renderer.topIconFocusChrome(focused)
     val idleAlpha = renderer.topIconIdleAlpha
     Box(
-        Modifier.size(72.u).graphicsLayer { scaleX = s; scaleY = s }
+        Modifier.semantics { contentDescription = label }.size(72.u).graphicsLayer { scaleX = s; scaleY = s }
             .then(focusChrome)
             .neon(baked) { if (focused) 1f else idleAlpha }
             .clickable(interactionSource = src, indication = null, onClick = onClick)

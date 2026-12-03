@@ -31,7 +31,9 @@ class AppRepo(private val ctx: Context) {
 
     fun load(pkg: String): TvApp? = runCatching {
         val intent = launchIntent(pkg) ?: return null
-        val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return null
+        val info = runCatching { pm.getApplicationInfo(pkg, 0) }
+            .onFailure { Diag.fail("apps.info", it) }
+            .getOrNull() ?: return null
         val banner = runCatching { pm.getActivityBanner(intent) ?: pm.getApplicationBanner(info) }.getOrNull()
         val icon = runCatching { pm.getApplicationIcon(info) }.getOrNull()
         @Suppress("DEPRECATION")
@@ -59,7 +61,7 @@ class AppRepo(private val ctx: Context) {
             category = info.category,
             isGame = game,
         )
-    }.getOrNull()
+    }.onFailure { Diag.fail("apps.load", it) }.getOrNull()
 
     /** Packages that show up in an app list: ours and other launchers excluded. Cheap: no icons. */
     fun launchable(): Set<String> {
@@ -95,9 +97,11 @@ class AppRepo(private val ctx: Context) {
 
     private fun start(intent: Intent): Boolean = try {
         ctx.startActivity(intent); true
-    } catch (_: ActivityNotFoundException) {
+    } catch (e: ActivityNotFoundException) {
+        Diag.fail("launch.notfound", e)
         false
-    } catch (_: SecurityException) {
+    } catch (e: SecurityException) {
+        Diag.fail("launch.denied", e)
         false
     }
 }

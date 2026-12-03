@@ -57,6 +57,7 @@ import app.screenporch.tv.ui.INK
 import app.screenporch.tv.ui.PANEL
 import app.screenporch.tv.ui.PINK
 import app.screenporch.tv.ui.Themes
+import app.screenporch.tv.ui.CalmScene
 import app.screenporch.tv.ui.TimeUpPalette
 import app.screenporch.tv.ui.Words
 import app.screenporch.tv.ui.focusGlow
@@ -293,8 +294,9 @@ object PixelRenderer : ThemeRenderer {
         drawPixelCloud(x, y - h * .25f, w * .65f, h, color)
     }
 
-    override fun DrawScope.drawTimeUpScene(show: Float, night: Boolean, palette: TimeUpPalette) {
-        drawPixelTimeUpScene(show, night, palette)
+    override fun DrawScope.drawTimeUpScene(show: Float, scene: CalmScene, palette: TimeUpPalette, seconds: Float) {
+        // The 8-bit scene has day and night art; the sunset beach is drawn as the bright day scene.
+        drawPixelTimeUpScene(show, scene == CalmScene.NIGHT, palette)
     }
 }
 

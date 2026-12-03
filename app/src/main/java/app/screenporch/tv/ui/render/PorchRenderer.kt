@@ -60,6 +60,7 @@ import app.screenporch.tv.ui.PANEL
 import app.screenporch.tv.ui.PINK
 import app.screenporch.tv.ui.SPOT_INK
 import app.screenporch.tv.ui.Themes
+import app.screenporch.tv.ui.CalmScene
 import app.screenporch.tv.ui.TimeUpPalette
 import app.screenporch.tv.ui.Words
 import app.screenporch.tv.ui.drawPenTimeUpScene
@@ -297,7 +298,7 @@ object PorchRenderer : ThemeRenderer {
         drawInkCloud(x, y - h * .3f, w * .55f, h * 1.1f, color)
     }
 
-    override fun DrawScope.drawTimeUpScene(show: Float, night: Boolean, palette: TimeUpPalette) {
-        drawPenTimeUpScene(show, night, palette)
+    override fun DrawScope.drawTimeUpScene(show: Float, scene: CalmScene, palette: TimeUpPalette, seconds: Float) {
+        drawPenTimeUpScene(show, scene, palette, seconds)
     }
 }

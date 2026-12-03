@@ -116,13 +116,32 @@ data class TimeUpPalette(
     val dab2: Color,
     val dab3: Color,
     val dab4: Color,
+    // The calm scenes added for the beta: a sunset beach, and a night city beyond the easel.
+    // Defaults are the Porch reference colours, so a theme only restates what it wants to change.
+    /** Sunset paper, top to bottom. */
+    val paperSunset: List<Pair<Float, Color>> = listOf(
+        0f to Color(0xFFB2A1C2), .38f to Color(0xFFE9B1AB), .60f to Color(0xFFFFC28F), 1f to Color(0xFFFFE6C2),
+    ),
+    /** Night paper as a top-to-bottom wash; null paints flat [paperNight]. */
+    val paperNightStops: List<Pair<Float, Color>>? = null,
+    val sunsetSun: Color = Color(0xFFFF9E69),
+    val sea: Color = Color(0xFF8199AE),
+    val foam: Color = Color(0xFFFFD88E),
+    val sand: Color = Color(0xFFE8C08E),
+    val shell: Color = Color(0xFFF8D7BB),
+    val cityFar: Color = Color(0xFF404A65),
+    val cityNear: Color = Color(0xFF253249),
+    val cityWindow: Color = Color(0xFFFFD39A),
+    val terrace: Color = Color(0xFF292D43),
+    val paintingMoon: Color = Color(0xFFFFD89B),
+    val paletteHole: Color = Color(0xFF353049),
 )
 
 object TimeUpPalettes {
-    /** Reference design for Porch: warm paper by day, deep indigo by night, soft painted washes. */
+    /** Reference design for Porch: warm paper by day, a sunset wash, a dusky blue night, soft painted washes. */
     val porch = TimeUpPalette(
         paperDay = Color(0xFFFBF1E1),
-        paperNight = Color(0xFF17112F),
+        paperNight = Color(0xFF151C32),
         inkDay = Color(0xFF2A2142),
         inkNight = Color(0xFFF3EAFF),
         addTimeDay = Color(0xFF6A5A8C),
@@ -133,16 +152,17 @@ object TimeUpPalettes {
         tree = Color(0xFF6FBF7E),
         kite = Color(0xFFFF8AD6),
         cloud = Color(0xFFFFFFFF),
-        moon = Color(0xFFFFF1C9),
-        easelCanvas = Color(0xFF2B2152),
+        moon = Color(0xFFFFDCAF),
+        easelCanvas = Color(0xFF323650),
         paintingHill = Color(0xFF6FBF7E),
         paintingSun = Color(0xFFFFD36B),
         paintingTree = Color(0xFF4E9E62),
-        woodPalette = Color(0xFFD9A877),
-        dab1 = Color(0xFFFF8AD6),
-        dab2 = Color(0xFF7FC8FF),
-        dab3 = Color(0xFFFFD36B),
-        dab4 = Color(0xFF6FBF7E),
+        woodPalette = Color(0xFFC5A183),
+        dab1 = Color(0xFFEFAA7D),
+        dab2 = Color(0xFF88B8B2),
+        dab3 = Color(0xFFE7BE77),
+        dab4 = Color(0xFF8A96B7),
+        paperNightStops = listOf(0f to Color(0xFF151C32), .65f to Color(0xFF282B45), 1f to Color(0xFF3A3049)),
     )
 
     /** Neon city: cool dusk-blue paper by day, midnight violet by night, bright neon washes. */

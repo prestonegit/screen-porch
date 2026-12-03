@@ -1,94 +1,72 @@
 package app.screenporch.tv.ui
 
+import android.content.res.Resources
+import androidx.compose.ui.platform.LocalContext
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import java.util.concurrent.CountDownLatch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlin.math.PI
-import kotlin.math.exp
-import kotlin.math.sin
-import kotlin.random.Random
 
-/**
- * A calm evening outside: a soft breeze with the odd bird. Made on the fly (no sound files),
- * kept quiet, faded in over a few seconds, and stopped the moment the screen goes away.
- */
-private class Ambience {
-    private val rate = 48_000
+/** Real field recording, loaded off the UI thread and looped sample-for-sample. No intro fade. */
+private class Ambience(private val resources: Resources, private val recording: Int) {
     @Volatile private var running = true
-    private val minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-    private val track = AudioTrack.Builder()
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-        .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-        .setBufferSizeInBytes((minBuf.takeIf { it > 0 } ?: (rate / 5)) * 4)
-        .setTransferMode(AudioTrack.MODE_STREAM)
-        .build()
-
+    private val stopSignal = CountDownLatch(1)
     private val thread = Thread {
-        val rnd = Random(System.nanoTime())
-        val buf = ShortArray(rate / 10) // 100 ms at a time
-        var n = 0L
-        var lp = 0.0      // breeze: noise through two gentle low-pass filters
-        var lp2 = 0.0
-        var nextChirp = rate * 2L
-        var chirpAt = -1L
-        var chirpNotes = 0
-        var chirpBase = 3200.0
-        runCatching { track.play() }
-        while (running) {
-            for (i in buf.indices) {
-                val t = n + i
-                val fade = (t / (rate * 4.0)).coerceAtMost(1.0) // 4 s fade-in
-                lp += 0.0092 * (rnd.nextDouble(-1.0, 1.0) - lp)
-                lp2 += 0.0092 * (lp - lp2)
-                val gust = 0.6 + 0.4 * sin(2 * PI * t / (rate * 7.0))
-                var s = lp2 * 1.8 * gust
-
-                if (t >= nextChirp && chirpAt < 0) {
-                    chirpAt = t; chirpNotes = 2 + rnd.nextInt(3); chirpBase = 2800.0 + rnd.nextDouble() * 1400.0
-                }
-                if (chirpAt >= 0) {
-                    val noteLen = rate * 0.09
-                    val gap = rate * 0.05
-                    val k = (t - chirpAt).toDouble()
-                    val idx = (k / (noteLen + gap)).toInt()
-                    if (idx >= chirpNotes) {
-                        chirpAt = -1; nextChirp = t + (rate * (2.5 + rnd.nextDouble() * 4.0)).toLong()
-                    } else {
-                        val inNote = k - idx * (noteLen + gap)
-                        if (inNote < noteLen) {
-                            val u = inNote / noteLen
-                            val f = chirpBase * (1.0 + 0.25 * u) * (if (idx % 2 == 1) 1.08 else 1.0)
-                            val env = sin(PI * u) * exp(-2.0 * u)
-                            s += 0.4 * env * sin(2 * PI * f * inNote / rate)
-                        }
-                    }
-                }
-                buf[i] = (s * fade * 0.5 * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+        var track: AudioTrack? = null
+        try {
+            val pcm = resources.openRawResource(recording).use { it.readBytes() }
+            if (!running) return@Thread
+            check(pcm.isNotEmpty() && pcm.size % 4 == 0) { "Invalid calm recording" }
+            val player = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(24_000).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
+                .setBufferSizeInBytes(pcm.size)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            track = player
+            check(player.write(pcm, 0, pcm.size) == pcm.size) { "Could not load calm recording" }
+            check(player.setLoopPoints(0, pcm.size / 4, -1) == AudioTrack.SUCCESS) { "Could not loop calm recording" }
+            if (running) {
+                player.play()
+                app.screenporch.tv.data.Diag.event("audio.recording.started")
             }
-            n += buf.size
-            if (track.write(buf, 0, buf.size) < 0) break
+            stopSignal.await()
+        } catch (e: Exception) {
+            app.screenporch.tv.data.Diag.fail("audio.play", e)
+        } finally {
+            track?.let { player ->
+                runCatching { player.stop() }
+                player.release()
+            }
         }
-        runCatching { track.stop() }
-        track.release()
-    }.apply { isDaemon = true; name = "ambience" }
+    }.apply { isDaemon = true; name = "calm-recording" }
 
     fun start() = thread.start()
-    fun stop() { running = false }
+    fun stop() {
+        running = false
+        stopSignal.countDown()
+    }
 }
 
-/** Plays the evening sounds while this is on screen and resumed. */
+/** Plays the nature recording while this screen is resumed. */
 @Composable
-fun EveningSounds(enabled: Boolean) {
+fun EveningSounds(enabled: Boolean, scene: CalmScene) {
+    val recording = scene.recording
+    val resources = LocalContext.current.resources
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(enabled, lifecycle) {
+    DisposableEffect(enabled, lifecycle, resources, recording) {
         var current: Ambience? = null
         fun start() {
-            if (enabled && current == null) current = runCatching { Ambience().also { it.start() } }.getOrNull()
+            if (enabled && current == null) current = runCatching { Ambience(resources, recording).also { it.start() } }
+                .onFailure { app.screenporch.tv.data.Diag.fail("audio.start", it) }
+                .getOrNull()
         }
         fun stop() {
             current?.stop()

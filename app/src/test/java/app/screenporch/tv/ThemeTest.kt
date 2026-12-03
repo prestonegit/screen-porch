@@ -281,7 +281,9 @@ class ThemeTest {
         // Porch is the reference design for the time's-up drawing.
         val porch = Themes.porchDay.timeUp
         assertEquals(Color(0xFFFBF1E1), porch.paperDay)
-        assertEquals(Color(0xFF17112F), porch.paperNight)
+        assertEquals(Color(0xFF151C32), porch.paperNight)
+        assertEquals("Porch night paper is a wash that starts at paperNight", porch.paperNight, porch.paperNightStops?.first()?.second)
+        assertTrue("sunset paper stops run top to bottom", allVariants.all { t -> t.timeUp.paperSunset.map { it.first }.let { it == it.sorted() && it.first() == 0f && it.last() == 1f } })
         assertEquals(Color(0xFF2A2142), porch.inkDay)
         assertEquals(Color(0xFFF3EAFF), porch.inkNight)
     }

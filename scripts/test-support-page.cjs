@@ -1,0 +1,20 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('support/index.html','utf8');
+const nodes=new Map();const listeners={};let copied='';
+const element=(id)=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',value:'',open:false,addEventListener:(ev,fn)=>listeners[id+':'+ev]=fn});return nodes.get(id)};
+const context=vm.createContext({document:{getElementById:element},window:{addEventListener(){}},location:{hash:''},navigator:{clipboard:{writeText:async text=>{copied=text}}},Blob,Response,DecompressionStream,Uint8Array,atob,prompt(){}});
+vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
+(async()=>{
+ assert(element('output').innerHTML.includes('No support code'));
+ const fixture={v:'test',vc:2,rel:'14',sdk:34,dev:'Test TV',loc:'en-US',acc:1,hg:1,u:0,ov:0,hm:0,p:3,fe:1,fo:1,td:1,dl:30,k:0,un:1,b:[{c:'<script>bad</script>',e:'Error',n:2,f:[],t1:1}]};
+ const payload=require('node:zlib').deflateRawSync(JSON.stringify(fixture)).toString('base64url');
+ context.payload=payload;await vm.runInContext('decodeAndRender(payload)',context);
+ assert(element('output').innerHTML.includes('Test TV'));
+ assert(element('output').innerHTML.includes('&lt;script&gt;bad&lt;/script&gt;'));
+ assert(element('output').innerHTML.includes('https://github.com/prestonegit/screen-porch/issues'));
+ assert(!element('output').innerHTML.includes('mailto:'));
+ await listeners['copy-btn:click']();assert(copied.includes('Screen Porch test'));
+ context.payload=payload.match(/.{1,5}/g).join(' ');await vm.runInContext('decodeAndRender(payload)',context);assert(element('output').innerHTML.includes('Test TV'));
+ await vm.runInContext('decodeAndRender("invalid!")',context);assert(element('output').innerHTML.includes('Could not decode'));
+ console.log('Support decoder: payload, fallback spacing, escaping, copy, support link, and invalid-input checks passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});

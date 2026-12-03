@@ -17,7 +17,8 @@ or 8-bit (sharp pixel panels), you don't need to touch any UI or sky drawing cod
      `people` (must have the same count as other themes), `folders` (must cover every `Folder`),
      `scrim`, `shadow`, `badge`, `valueInk`, `knob`.
    - Surfaces: `sky` (`SkyPalette` with 4 `SkyLook`s), `headsUp` (`HeadsUpPalette`),
-     `timeUp` (`TimeUpPalette`).
+     `timeUp` (`TimeUpPalette`: the day, sunset and night calm scenes; the sunset and night-city
+     colours default to Porch's, so restate only what should change).
    - Typography & shape: `display`, `body`, `headsupFont`, `cornerScale`, `buttonRadius`,
      `displayScale`, `bodyTracking`, `displayTracking`, `glow`, `capsLabels`, `icons`.
    - Optional `night` variant: remember that Kotlin `copy()` keeps day values for defaulted fields

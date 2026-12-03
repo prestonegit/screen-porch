@@ -8,6 +8,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import app.screenporch.tv.data.AppRepo
+import app.screenporch.tv.data.Diag
 import app.screenporch.tv.data.Family
 import app.screenporch.tv.data.SessionStore
 import app.screenporch.tv.data.Verdict
@@ -56,6 +57,9 @@ class HomeGuard : AccessibilityService() {
     }
 
     override fun onServiceConnected() {
+        Diag.init(this)
+        running = true
+        Diag.event("guard.connected")
         badge = HeadsUp(this)
         handler.post(tick)
         if (BuildConfig.DEBUG) androidx.core.content.ContextCompat.registerReceiver(
@@ -64,6 +68,7 @@ class HomeGuard : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        running = false
         if (BuildConfig.DEBUG) runCatching { unregisterReceiver(debugEndIn) }
         handler.removeCallbacksAndMessages(null)
         badge?.hide()
@@ -160,6 +165,16 @@ class HomeGuard : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     companion object {
+        @Volatile var running: Boolean = false
+            private set
+        /** Enabled in Android and connected in this process; permission alone is not protection. */
+        fun ready(ctx: android.content.Context): Boolean {
+            val enabled = android.provider.Settings.Secure.getString(
+                ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ).orEmpty().split(':').mapNotNull { android.content.ComponentName.unflattenFromString(it) }
+            return running && android.content.ComponentName(ctx, HomeGuard::class.java) in enabled
+        }
+
         const val EXTRA_REASON = "reason"
         const val REASON_TIME_UP = "time_up"
         const val REASON_BLOCKED = "blocked"

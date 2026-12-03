@@ -64,7 +64,7 @@ class SessionStore private constructor(ctx: Context) {
     fun history(): List<Pair<Long, String>> = runCatching {
         val arr = JSONArray(prefs.getString("log", "[]") ?: "[]")
         (0 until arr.length()).map { val e = arr.getJSONArray(it); e.getLong(0) to e.getString(1) }
-    }.getOrDefault(emptyList())
+    }.onFailure { Diag.fail("session.history", it) }.getOrDefault(emptyList())
 
     private fun log(t: Long, id: String) {
         val keep = history().filter { it.first > t - 8 * 24 * 3600_000L } + (t to id)
