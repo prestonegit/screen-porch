@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
@@ -88,7 +89,10 @@ fun PickPerson(family: Family, now: ZonedDateTime, onPick: (Person) -> Unit) {
                                 Words(p.name, 38, INK, neonFace = true)
                                 // Whose PIN opens Settings and starts the kids' time: said quietly, not as a badge.
                                 // Every card keeps the line (blank when not a caretaker), so names and faces line up.
-                                Words(label("Caretaker"), 20, QUIET, Modifier.graphicsLayer { alpha = if (family.isCaretaker(p)) 1f else 0f })
+                                val caretaker = family.isCaretaker(p)
+                                // Hidden lines stay out of screen readers too, or every card would say "Caretaker".
+                                Words(label("Caretaker"), 20, QUIET, Modifier.graphicsLayer { alpha = if (caretaker) 1f else 0f }
+                                    .then(if (caretaker) Modifier else Modifier.clearAndSetSemantics {}))
                             }
                         }
                     }
