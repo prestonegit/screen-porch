@@ -41,7 +41,7 @@ data class ScenePalette(
 )
 
 object Palettes {
-    // Grown-ups: afternoon linen + amber → late-night indigo + neon.
+    // Caretakers: afternoon linen + amber → late-night indigo + neon.
     val adultDay = ScenePalette(
         top = Color(0xFFF6E7CF), bottom = Color(0xFFE2B07E), light = Color(0xFFFFE2A8),
         accent = Color(0xFFB4532A), ink = Color(0xFF2A1A10), tile = Color(0xFFFFF6E8),

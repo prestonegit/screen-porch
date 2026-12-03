@@ -92,6 +92,7 @@ import app.screenporch.tv.ui.PinStep
 import app.screenporch.tv.ui.StartSession
 import app.screenporch.tv.ui.SupportScreen
 import app.screenporch.tv.ui.TimeUpScreen
+import app.screenporch.tv.ui.caretakerPinTitle
 import app.screenporch.tv.ui.UnlockPerson
 import app.screenporch.tv.ui.WelcomeScreen
 import kotlinx.coroutines.Dispatchers
@@ -118,14 +119,14 @@ sealed interface Screen {
     data class TimeUp(val id: String) : Screen
     /** Free days over: get the Household Key or keep one profile, then carry on to [next]. */
     data class Keep(val next: Screen, val keepId: String?) : Screen
-    /** Forgot PIN: the recovery code, then a new PIN for [id] (a grown-up), then back to [back]. */
+    /** Forgot PIN: the recovery code, then a new PIN for [id] (a caretaker), then back to [back]. */
     data class Recover(val id: String?, val back: Screen) : Screen
     data class NewPin(val id: String, val back: Screen) : Screen
     /** The household's recovery code, shown once, then on to [next]. */
     data class ShowCode(val code: String, val next: Screen) : Screen
-    /** Someone opened Android Settings while a kid is watching (or nobody's picked): a grown-up PIN lets them in. */
+    /** Someone opened Android Settings while a kid is watching (or nobody's picked): a caretaker PIN lets them in. */
     data class SettingsPin(val pkg: String, val cls: String?, val back: Screen) : Screen
-    /** Grown-up PIN guard before Support info. */
+    /** Caretaker PIN guard before Support info. */
     data object SupportPin : Screen
     /** On-device diagnostics summary and offline QR code for support. */
     data object Support : Screen
@@ -212,16 +213,16 @@ class MainActivity : ComponentActivity() {
     private fun gate(next: Screen, keepId: String?): Screen =
         if (plan.mustUnlock(family.people.size)) Screen.Keep(next, keepId ?: firstGrownUp()?.id ?: family.people.firstOrNull()?.id) else next
 
-    /** A grown-up PIN exists but its recovery code was never shown: show it now, before [next]. */
+    /** A caretaker PIN exists but its recovery code was never shown: show it now, before [next]. */
     private fun withCode(next: Screen): Screen =
         if (family.needsRecovery) Screen.ShowCode(family.newRecovery(), next) else next
 
-    /** Who stays if the household goes down to one profile: a grown-up with a PIN, else any every-app person. */
+    /** Who stays if the household goes down to one profile: a caretaker with a PIN, else any every-app person. */
     private fun firstGrownUp() = family.people.firstOrNull { it.allApps && family.hasPin(it.id) } ?: family.people.firstOrNull { it.allApps }
 
     /** What screens can ask the activity to do. */
     inner class Actions {
-        // The key screen comes up right after a grown-up's PIN. A household with no grown-up PIN sees it on "who's watching?".
+        // The key screen comes up right after a caretaker's PIN. A household with no caretaker PIN sees it on "who's watching?".
         fun pick(p: Person) {
             val next = this@MainActivity.pick(p)
             screen = if (family.grownUpPinExists) next else gate(next, p.id.takeIf { p.allApps })
@@ -235,7 +236,7 @@ class MainActivity : ComponentActivity() {
             screen = withCode(gate(Screen.Home(id), null))
         }
         fun leaveSettings() { screen = entry() }
-        /** A grown-up PIN opened Settings: back to the screen they were heading for if it can be opened directly, else Settings' front page. The kid's session carries on. */
+        /** A caretaker PIN opened Settings: back to the screen they were heading for if it can be opened directly, else Settings' front page. The kid's session carries on. */
         fun openSettings(s: Screen.SettingsPin) {
             SettingsPass.grant()
             screen = s.back
@@ -249,9 +250,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         fun withCode(next: Screen) = this@MainActivity.withCode(next)
-        /** Whose PIN the recovery code resets: the grown-up who forgot it, else the first grown-up. */
+        /** Whose PIN the recovery code resets: the caretaker who forgot it, else the first caretaker. */
         fun recoverFor(id: String?) = id?.takeIf { family.person(it)?.allApps == true } ?: firstGrownUp()?.id
-        /** A new grown-up PIN after the recovery code: that code is used up, so a fresh one is shown. */
+        /** A new caretaker PIN after the recovery code: that code is used up, so a fresh one is shown. */
         fun newPin(id: String, pin: String, back: Screen) {
             family.setPin(id, pin)
             Diag.event("pin.recover")
@@ -300,7 +301,12 @@ class MainActivity : ComponentActivity() {
                 val p = family.person(session.active)
                 if (p != null) { screen = Screen.Home(p.id); note = "That app isn't on ${p.name}'s list" }
             }
-            null -> if (screen is Screen.FolderOpen) screen = entry() // Home pressed inside a folder
+            null -> when (val s = screen) {
+                is Screen.FolderOpen -> screen = entry() // Home pressed inside a folder
+                // Home on the time's-up drawing: the caretaker's way to "More time for …?" (Back does the same).
+                is Screen.TimeUp -> screen = Screen.Start(s.id, extending = true)
+                else -> Unit
+            }
         }
         if (BuildConfig.DEBUG && intent != null) {
             if (intent.hasExtra("sp_hour")) debugHour = intent.getFloatExtra("sp_hour", -1f)
@@ -493,21 +499,17 @@ private fun PorchApp(
                     is Screen.ShowCode -> RecoveryCodeScreen(s.code) { go(s.next) }
                     is Screen.SettingsPin -> Box(Modifier.fillMaxSize()) {
                         Scrim()
-                        Column(Modifier.align(Alignment.TopCenter).padding(top = 110.u), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Headline("Settings needs a grown-up", Themes.current.grownUp, 72)
-                            Spacer(Modifier.height(30.u))
+                        Column(Modifier.align(Alignment.TopCenter).padding(top = 120.u), horizontalAlignment = Alignment.CenterHorizontally) {
                             CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
-                                PinPad("Enter a grown-up PIN", Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { act.openSettings(s) }, { go(s.back) }, titleSize = 48)
+                                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { act.openSettings(s) }, { go(s.back) }, titleSize = 72)
                             }
                         }
                     }
                     Screen.SupportPin -> Box(Modifier.fillMaxSize()) {
                         Scrim()
-                        Column(Modifier.align(Alignment.TopCenter).padding(top = 110.u), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Headline("Support info needs a grown-up", Themes.current.grownUp, 72)
-                            Spacer(Modifier.height(30.u))
+                        Column(Modifier.align(Alignment.TopCenter).padding(top = 120.u), horizontalAlignment = Alignment.CenterHorizontally) {
                             CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, Screen.SupportPin)) }) {
-                                PinPad("Enter a grown-up PIN", Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { go(Screen.Support) }, { go(Screen.People) }, titleSize = 48)
+                                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { go(Screen.Support) }, { go(Screen.People) }, titleSize = 72)
                             }
                         }
                     }
@@ -539,7 +541,7 @@ private fun PorchApp(
                         )
                     }
                     is Screen.TimeUp -> person(s.id)?.let { p ->
-                        TimeUpScreen(p, windDown.value, if (BuildConfig.DEBUG && DemoWeeks.on) null else week, apps, onAddTime = { go(Screen.Start(p.id, extending = true)) }, onDone = { act.switchPerson() })
+                        TimeUpScreen(windDown.value, onAddTime = { go(Screen.Start(p.id, extending = true)) }, onDone = { act.switchPerson() })
                     }
                 }
             }

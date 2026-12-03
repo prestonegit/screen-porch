@@ -98,8 +98,6 @@ data class TimeUpPalette(
     val paperNight: Color,
     val inkDay: Color,
     val inkNight: Color,
-    val addTimeDay: Color,
-    val addTimeNight: Color,
     val hillFar: Color,
     val hillNear: Color,
     val sun: Color,
@@ -144,8 +142,6 @@ object TimeUpPalettes {
         paperNight = Color(0xFF151C32),
         inkDay = Color(0xFF2A2142),
         inkNight = Color(0xFFF3EAFF),
-        addTimeDay = Color(0xFF6A5A8C),
-        addTimeNight = Color(0xFFD9D0EE),
         hillFar = Color(0xFF9ED9A8),
         hillNear = Color(0xFF7CC48C),
         sun = Color(0xFFFFD36B),
@@ -171,8 +167,6 @@ object TimeUpPalettes {
         paperNight = Color(0xFF0A0720),
         inkDay = Color(0xFFFFE6F0),
         inkNight = Color(0xFFFFE6F0),
-        addTimeDay = Color(0xFFFF8AD6),
-        addTimeNight = Color(0xFFE4D8F5),
         hillFar = Color(0xFF3FF0D0),
         hillNear = Color(0xFF8B7BFF),
         sun = Color(0xFFFFD23D),
@@ -197,8 +191,6 @@ object TimeUpPalettes {
         paperNight = Color(0xFF090E1C),
         inkDay = Color(0xFF1D2B53),
         inkNight = Color(0xFFFFF1E8),
-        addTimeDay = Color(0xFF1D2B53),
-        addTimeNight = Color(0xFFFFEC27),
         hillFar = Color(0xFF00E436),
         hillNear = Color(0xFF008751),
         sun = Color(0xFFFFEC27),
@@ -238,7 +230,7 @@ data class Theme(
     val panel: Color,
     /** "Done" ticks and the like. */
     val second: Color,
-    /** Grown-up things: the "ask a grown-up" screens and their PIN pad. */
+    /** Caretaker things: the "ask a caretaker" screens and their PIN pad. */
     val grownUp: Color,
     val clock: Color,
     /** Person colours (spot fills on the porch, tubes in the city). */
@@ -260,7 +252,7 @@ data class Theme(
     val textShadow: Boolean,
     /** Whether accent/folder colours are used directly on text (false = always use [ink]). */
     val coloredText: Boolean,
-    /** Show the person's avatar next to the "ask a grown-up" headline. */
+    /** Show the person's avatar next to the "ask a caretaker" headline. */
     val askHeaderAvatar: Boolean,
     val capsLabels: Boolean,
     /** Corner radius of buttons, in design px (999 = a pill). */

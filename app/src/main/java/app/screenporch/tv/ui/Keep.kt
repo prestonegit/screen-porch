@@ -24,7 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 
 /**
- * The free days are over (or someone wants a second profile after them). A grown-up chooses:
+ * The free days are over (or someone wants a second profile after them). A caretaker chooses:
  * get the Household Key on Google Play, or go down to one profile, which is free. Nothing about
  * the house rules changes while this is up. [onNotNow] is only offered when there's no household
  * to keep, so a family can't wave it away forever.

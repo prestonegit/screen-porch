@@ -79,7 +79,7 @@ internal fun encodeQrMatrix(content: String): BitMatrix? {
 }
 
 /**
- * On-device support screen, reachable from Settings behind the grown-up PIN guard.
+ * On-device support screen, reachable from Settings behind the caretaker PIN guard.
  * Shows a readable summary for phone support and an offline QR code for a phone to scan.
  */
 private enum class SupportView { OVERVIEW, QR, DETAILS }

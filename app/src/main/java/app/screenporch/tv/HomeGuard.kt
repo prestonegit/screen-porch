@@ -105,7 +105,7 @@ class HomeGuard : AccessibilityService() {
         if (!isForegroundChange(pkg, event.className?.toString(), packageName, MainActivity::class.java.name)) return
         current = pkg
         currentClass = event.className?.toString()
-        // A Settings pass lasts only while the grown-up stays in Settings.
+        // A Settings pass lasts only while the caretaker stays in Settings.
         if (leavesSettings(pkg)) SettingsPass.end()
         check()
     }
@@ -118,8 +118,8 @@ class HomeGuard : AccessibilityService() {
         val session = SessionStore.get(this)
         val v = verdict(family.setupDone, family.people.any { it.restricted }, family.person(session.active), session.expired(), pkg)
         if (pkg in GUARDED_SYSTEM && v != Verdict.ALLOW) {
-            // Settings isn't on anyone's list, but grown-ups need it (Wi-Fi drops, and so on): ask for a grown-up PIN.
-            // With no grown-up PIN in the household there's nothing to ask for, so it stays open.
+            // Settings isn't on anyone's list, but caretakers need it (Wi-Fi drops, and so on): ask for a caretaker PIN.
+            // With no caretaker PIN in the household there's nothing to ask for, so it stays open.
             if (asksForSettingsPin(pkg, v, SettingsPass.valid(), family.grownUpPinExists)) bringSettings(pkg, currentClass)
             return
         }
@@ -192,13 +192,13 @@ class HomeGuard : AccessibilityService() {
         )
 
         /**
-         * Settings or the installer, opened by someone it isn't allowed for: ask for a grown-up PIN.
-         * Not while a grown-up's pass is open, and not when no grown-up has a PIN (nothing to ask for).
+         * Settings or the installer, opened by someone it isn't allowed for: ask for a caretaker PIN.
+         * Not while a caretaker's pass is open, and not when no caretaker has a PIN (nothing to ask for).
          */
         fun asksForSettingsPin(pkg: String, v: Verdict, passValid: Boolean, grownUpPinExists: Boolean) =
             pkg in GUARDED_SYSTEM && v != Verdict.ALLOW && !passValid && grownUpPinExists
 
-        /** Any app outside Settings ends a grown-up's Settings pass. */
+        /** Any app outside Settings ends a caretaker's Settings pass. */
         fun leavesSettings(pkg: String) = pkg !in GUARDED_SYSTEM
 
         val STOCK_HOMES = setOf("com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher")
@@ -211,7 +211,7 @@ class HomeGuard : AccessibilityService() {
 }
 
 /**
- * A grown-up typed their PIN to open Settings. It holds while they stay in Settings, for at most
+ * A caretaker typed their PIN to open Settings. It holds while they stay in Settings, for at most
  * ten minutes, then the next visit asks again. Leaving Settings ends it.
  */
 object SettingsPass {

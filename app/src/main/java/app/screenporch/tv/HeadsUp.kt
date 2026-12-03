@@ -77,7 +77,7 @@ internal fun createHeadsUpBadge(ctx: Context, text: String, theme: Theme = Theme
             setColor(palette.background.toArgb()) // nearly solid, so the show never shows through the words
             setStroke(dp(if (square) 2f else 1f).toInt().coerceAtLeast(1), palette.border.toArgb())
         }
-        addView(SunsetIcon(ctx, palette), LinearLayout.LayoutParams(dp(30f).toInt(), dp(20f).toInt()).apply { marginEnd = dp(12f).toInt() })
+        addView(ClockIcon(ctx, palette, square), LinearLayout.LayoutParams(dp(20f).toInt(), dp(20f).toInt()).apply { marginEnd = dp(10f).toInt() })
         addView(TextView(ctx).apply {
             this.text = text
             setTextColor(palette.text.toArgb())
@@ -87,19 +87,28 @@ internal fun createHeadsUpBadge(ctx: Context, text: String, theme: Theme = Theme
     }
 }
 
-/** A half sun sitting on the horizon, coloured from [HeadsUpPalette]. */
-private class SunsetIcon(ctx: Context, private val palette: HeadsUpPalette) : View(ctx) {
-    private val sun = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.horizon.toArgb()
-        strokeWidth = 3f
-    }
+/** A small clock face, coloured from [HeadsUpPalette]: warm face, accent rim, ink hands. Squared off for 8-bit. */
+private class ClockIcon(ctx: Context, private val palette: HeadsUpPalette, private val square: Boolean) : View(ctx) {
+    private val face = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val hand = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = if (square) Paint.Cap.SQUARE else Paint.Cap.ROUND }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        sun.shader = LinearGradient(0f, 0f, 0f, h, palette.sunTop.toArgb(), palette.sunBottom.toArgb(), Shader.TileMode.CLAMP)
-        val r = h * .9f
-        c.drawArc(RectF(w / 2 - r, h - r, w / 2 + r, h + r), 180f, 180f, true, sun)
-        c.drawLine(0f, h - 1.5f, w, h - 1.5f, line)
+        val stroke = h * .12f
+        val r = h / 2 - stroke / 2
+        val cx = w / 2; val cy = h / 2
+        face.shader = LinearGradient(0f, 0f, 0f, h, palette.sunTop.toArgb(), palette.sunBottom.toArgb(), Shader.TileMode.CLAMP)
+        face.alpha = 90
+        rim.color = palette.sunBottom.toArgb(); rim.strokeWidth = stroke
+        hand.color = palette.horizon.toArgb(); hand.strokeWidth = stroke
+        if (square) {
+            val box = RectF(cx - r, cy - r, cx + r, cy + r)
+            c.drawRect(box, face); c.drawRect(box, rim)
+        } else {
+            c.drawCircle(cx, cy, r, face); c.drawCircle(cx, cy, r, rim)
+        }
+        c.drawLine(cx, cy, cx, cy - r * .62f, hand)        // minute hand at twelve
+        c.drawLine(cx, cy, cx + r * .45f, cy + r * .1f, hand) // hour hand towards three
     }
 }

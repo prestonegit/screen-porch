@@ -20,7 +20,7 @@ import app.screenporch.tv.data.Family
 private val CODE = Color(0xFFFFD23D)
 
 /**
- * A grown-up forgot their PIN. Only the household's recovery code gets them a new one: there's
+ * A caretaker forgot their PIN. Only the household's recovery code gets them a new one: there's
  * deliberately no "reset Screen Porch" button, because a kid could press it too.
  */
 @Composable
@@ -31,7 +31,7 @@ fun RecoverScreen(family: Family, onOk: () -> Unit, onCancel: () -> Unit) {
             PinPad("Enter your recovery code", CODE, PinMode.Enter("recovery") { family.checkRecovery(it) }, onOk, onCancel, titleSize = 56, length = 8)
             Spacer(Modifier.height(36.u))
             Column(Modifier.width(1100.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.u)) {
-                Words("It's the 8-digit code Screen Porch showed when the first grown-up PIN was set.", 28, QUIET, center = true)
+                Words("It's the 8-digit code Screen Porch showed when the first caretaker PIN was set.", 28, QUIET, center = true)
                 Words("Lost it too? Then only a factory reset of the TV gets you back in. That's on purpose, so kids can't do it.", 28, QUIET, lines = 2, center = true)
             }
         }
@@ -52,7 +52,7 @@ fun RecoveryCodeScreen(code: String, onDone: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(22.u),
         ) {
             Headline("Your recovery code", size = 72)
-            Words("If a grown-up PIN is ever forgotten, this code sets a new one. Write it down or take a photo, and keep it away from the kids.", 30, QUIET, lines = 2, center = true)
+            Words("If a caretaker PIN is ever forgotten, this code sets a new one. Write it down or take a photo, and keep it away from the kids.", 30, QUIET, lines = 2, center = true)
             Spacer(Modifier.height(20.u))
             NeonText(code.chunked(4).joinToString("  "), CODE, 120.us)
             Spacer(Modifier.height(20.u))

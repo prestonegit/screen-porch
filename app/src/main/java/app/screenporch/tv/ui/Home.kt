@@ -84,7 +84,12 @@ fun PickPerson(family: Family, now: ZonedDateTime, onPick: (Person) -> Unit) {
                     FocusBox(Color(p.neon), Modifier.size(300.u, 340.u), fr = if (i == 0) first else null, onClick = { onPick(p) }) { f ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.u)) {
                             Avatar(p, 170.u, if (f) 1f else .65f)
-                            Words(p.name, 38, INK, neonFace = true)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Words(p.name, 38, INK, neonFace = true)
+                                // Whose PIN opens Settings and starts the kids' time: said quietly, not as a badge.
+                                // Every card keeps the line (blank when not a caretaker), so names and faces line up.
+                                Words(label("Caretaker"), 20, QUIET, Modifier.graphicsLayer { alpha = if (family.isCaretaker(p)) 1f else 0f })
+                            }
                         }
                     }
                 }
@@ -98,16 +103,16 @@ fun UnlockPerson(p: Person, family: Family, onOk: () -> Unit, onCancel: () -> Un
     Box(Modifier.fillMaxSize()) {
         Scrim()
         Box(Modifier.fillMaxWidth().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
-            PinPad(p.name, Color(p.neon), PinMode.Enter { family.checkPin(p.id, it) }, onOk, onCancel, titleSize = 96)
+            PinPad("Enter ${p.name}'s PIN", Color(p.neon), PinMode.Enter { family.checkPin(p.id, it) }, onOk, onCancel, titleSize = 72)
         }
     }
 }
 
-/** A person who needs a grown-up: pick how long, then any grown-up's PIN starts it. */
+/** A person who needs a caretaker: pick how long, then any caretaker's PIN starts it. */
 @Composable
 fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -> Unit, onCancel: () -> Unit) {
     var minutes by remember(p.id) { mutableIntStateOf(p.sessionMin) }
-    // Two steps: pick how long, then a grown-up's PIN confirms that length.
+    // Two steps: pick how long, then a caretaker's PIN confirms that length.
     var askPin by remember { mutableStateOf(false) }
     val pick = remember { FocusRequester() }
     BackHandler { if (askPin) askPin = false else onCancel() }
@@ -115,20 +120,14 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
     Box(Modifier.fillMaxSize()) {
         Scrim()
         Column(Modifier.fillMaxWidth().padding(top = 110.u), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.u)) {
-                // On the porch a round avatar beside the title read as a second moon, so the name says who it's for.
-                if (Themes.current.askHeaderAvatar) Avatar(p, 96.u)
-                Headline(
-                    when {
-                        extending -> "More time for ${p.name}?"
-                        !Themes.current.askHeaderAvatar -> "${p.name} needs a grown-up to start"
-                        else -> "Ask a grown-up to start"
-                    },
-                    Themes.current.grownUp, 76,
-                )
-            }
-            Spacer(Modifier.height(56.u))
             if (!askPin) {
+                // Who it's for, then how long. The PIN step that follows says whose PIN, so no headline repeats it.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.u)) {
+                    // On the porch a round avatar beside the title read as a second moon, so the name alone says who it's for.
+                    if (Themes.current.askHeaderAvatar) Avatar(p, 96.u)
+                    Headline(if (extending) "More time for ${p.name}?" else p.name, Themes.current.grownUp, 76)
+                }
+                Spacer(Modifier.height(56.u))
                 RequestInitialFocus(pick, askPin)
                 Words(if (extending) "How much more?" else "How long?", 34, QUIET)
                 Spacer(Modifier.height(16.u))
@@ -136,60 +135,44 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
                     onDone = { if (family.grownUpPinExists) askPin = true else onStart(minutes) })
                 if (!family.grownUpPinExists) {
                     Spacer(Modifier.height(24.u))
-                    Words("Give a grown-up a PIN in Settings to lock this.", 22, QUIET)
+                    Words("Give a caretaker a PIN in Settings to lock this.", 22, QUIET)
                 }
             } else {
-                val holders = family.people.filter { it.allApps && family.hasPin(it.id) }.map { it.name }
-                val who = when (holders.size) { 1 -> "${holders[0]}'s"; 2 -> "${holders[0]}'s or ${holders[1]}'s"; else -> "a grown-up's" }
-                PinPad("Enter $who PIN", Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false }, titleSize = 48)
+                Spacer(Modifier.height(10.u))
+                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false }, titleSize = 72)
             }
         }
     }
 }
 
+/** "Enter Sam's PIN", "Enter Sam's or Ana's PIN", or "Enter a caretaker's PIN" when there are more (or none). */
+fun caretakerPinTitle(family: Family): String {
+    val names = family.caretakers.map { it.name }
+    val who = when (names.size) { 1 -> "${names[0]}'s"; 2 -> "${names[0]}'s or ${names[1]}'s"; else -> "a caretaker's" }
+    return "Enter $who PIN"
+}
+
 /**
  * Session over: the city is erased and a calm scene draws itself — go outside by day, a beach at sunset, make something by
- * night — with this week's screen time in quiet letters. Any button ends the session.
- * Any button ends the session; grown-ups add time from the small corner button.
+ * night — with only "Time for a break" beneath it. OK ends the session; Back (or Home) takes a caretaker to "More time for …?".
  */
 @Composable
-fun TimeUpScreen(p: Person, show: Float, week: Week?, apps: List<TvApp>?, onAddTime: () -> Unit, onDone: () -> Unit) {
+fun TimeUpScreen(show: Float, onAddTime: () -> Unit, onDone: () -> Unit) {
     val scene = remember { FocusRequester() }
     RequestInitialFocus(scene)
-    BackHandler { onDone() }
+    BackHandler { onAddTime() }
     val sky = LocalSky.current
     val src = remember { MutableInteractionSource() }
     val calm = calmScene(sky.look.night, sky.look.duskSun)
-    val night = calm == CalmScene.NIGHT
     EveningSounds(enabled = true, scene = calm)
     val timeUp = Themes.current.timeUp
-    val ink = if (night) timeUp.inkNight else timeUp.inkDay
-    val top = week?.byApp?.entries?.sortedByDescending { it.value }?.take(3).orEmpty()
+    val ink = if (calm == CalmScene.NIGHT) timeUp.inkNight else timeUp.inkDay
     Box(Modifier.fillMaxSize()) {
         DrawnScene(show, calm)
-        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 38.u)
-            .graphicsLayer { alpha = ((show - .84f) / .16f).coerceIn(0f, 1f) },
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Words("Time for a break", 36, ink, neonFace = true)
-        }
-        // The whole scene is one big button: any press ends the session.
+        Words("Time for a break", 36, ink, Modifier.align(Alignment.BottomCenter).padding(bottom = 38.u)
+            .graphicsLayer { alpha = ((show - .84f) / .16f).coerceIn(0f, 1f) }, neonFace = true)
+        // The whole scene is one big button: OK ends the session.
         Box(Modifier.fillMaxSize().semantics { contentDescription = "Time for a break. Press OK to choose a profile." }.focusRequester(scene).clickable(interactionSource = src, indication = null, onClick = onDone))
-        if (top.isNotEmpty()) {
-            val line = top.joinToString("   ·   ") { e -> "${apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key} ${durText(e.value)}" }
-            androidx.compose.foundation.text.BasicText(
-                "This week   ·   $line",
-                // Top left, clear of the "Add more time" button, on one line.
-                Modifier.align(Alignment.TopStart).padding(start = 64.u, top = 60.u).widthIn(max = 1320.u)
-                    .graphicsLayer { alpha = .7f * ((show - .2f) / .2f).coerceIn(0f, 1f) },
-                style = androidx.compose.ui.text.TextStyle(fontSize = 28.us, color = ink, letterSpacing = androidx.compose.ui.unit.TextUnit(1f, androidx.compose.ui.unit.TextUnitType.Sp)),
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-        }
-        // Small, and only once the drawing has finished, so it never competes with the calm part.
-        Pill("Add more time", color = if (night) timeUp.addTimeNight else timeUp.addTimeDay, strong = false,
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 44.u, end = 56.u)
-                .graphicsLayer { alpha = ((show - .96f) / .04f).coerceIn(0f, 1f); scaleX = .85f; scaleY = .85f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f) },
-            onClick = onAddTime)
     }
 }
 
@@ -308,11 +291,7 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
     val mine = apps.orEmpty().filter { p.mayOpen(it.pkg) && folderOf(it, family.moved) == f }
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        Row(Modifier.padding(top = 90.u, start = 120.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.u)) {
-            Box(Modifier.size(110.u).neon(rememberBaked(Themes.current.icons.folder(f), 110.u, Color(f.neon).forText, sky.look.daylit)) { 1f })
-            NeonText(f.label, Color(f.neon), displaySize(84).us, daylit = sky.look.daylit)
-            Words(appCount(mine.size), 26, QUIET)
-        }
+        NeonText(f.label, Color(f.neon), displaySize(84).us, Modifier.padding(top = 90.u, start = 120.u), daylit = sky.look.daylit)
         AppGrid(mine, repo, Modifier.padding(top = 260.u))
     }
 }

@@ -211,7 +211,7 @@ fun durText(ms: Long): String {
  * changing it, up and down to scroll, OK again to keep it, so it never traps the remote.
  */
 @Composable
-/** [onDone] set: the picker is always live and OK means "this length" (used before the grown-up PIN). */
+/** [onDone] set: the picker is always live and OK means "this length" (used before the caretaker PIN). */
 fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: Modifier = Modifier, fr: FocusRequester? = null, allowNoLimit: Boolean = true, startEditing: Boolean = false, onDone: (() -> Unit)? = null) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()

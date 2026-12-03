@@ -62,6 +62,14 @@ import app.screenporch.tv.ui.Scrim
 import app.screenporch.tv.ui.Theme
 import app.screenporch.tv.ui.Themes
 import app.screenporch.tv.ui.Words
+import app.screenporch.tv.ui.FolderScreen
+import app.screenporch.tv.ui.LocalForgotPin
+import app.screenporch.tv.ui.PickPerson
+import app.screenporch.tv.ui.StartSession
+import app.screenporch.tv.ui.TimeUpScreen
+import app.screenporch.tv.ui.caretakerPinTitle
+import app.screenporch.tv.data.Folder
+import androidx.compose.runtime.CompositionLocalProvider
 import app.screenporch.tv.ui.u
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
@@ -311,6 +319,65 @@ class ThemeScreenshotTest(
             }
         }
         snapshot("time_up_sunset")
+    }
+
+    /** Sam is a caretaker (every app, PIN), Jo has every app but no PIN, Leo is a kid. */
+    private fun demoFamily(ctx: android.content.Context) = Family.get(ctx).apply { seedDemo(emptySet()) }
+
+    @Test
+    fun whoIsWatching() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx) }
+            ThemedStage(sunRight = true) { PickPerson(family, fixedNow) {} }
+        }
+        snapshot("who_watching")
+    }
+
+    @Test
+    fun caretakerPin() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx) }
+            ThemedStage(sunRight = true) {
+                Scrim()
+                Box(Modifier.fillMaxSize().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
+                    CompositionLocalProvider(LocalForgotPin provides {}) {
+                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {}, titleSize = 72)
+                    }
+                }
+            }
+        }
+        snapshot("pin_caretaker")
+    }
+
+    @Test
+    fun startSession() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx) }
+            ThemedStage(sunRight = true) { StartSession(family.people.last(), family, extending = false, onStart = {}, onCancel = {}) }
+        }
+        snapshot("start_session")
+    }
+
+    @Test
+    fun folderPage() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { Family.get(ctx) }
+            val repo = remember { AppRepo(ctx) }
+            ThemedStage { FolderScreen(family, samplePerson, Folder.WATCH, sampleApps, repo) {} }
+        }
+        snapshot("folder")
+    }
+
+    @Test
+    fun timeUpScreen() {
+        composeRule.setContent {
+            ThemedStage(withSky = false) { TimeUpScreen(show = 1f, onAddTime = {}, onDone = {}) }
+        }
+        snapshot("time_up_screen")
     }
 
     @Test

@@ -281,7 +281,7 @@ class DiagStore(
 /**
  * On-device diagnostics for Screen Porch.
  *
- * Strictly offline: nothing is ever transmitted. The only outbound path is a grown-up opening
+ * Strictly offline: nothing is ever transmitted. The only outbound path is a caretaker opening
  * Support info and scanning the QR code with their own phone.
  */
 object Diag {

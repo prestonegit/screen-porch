@@ -88,14 +88,14 @@ class Family private constructor(ctx: Context) {
     fun hasPin(id: String) = pins.isSet(id)
 
     /**
-     * The household's recovery code: shown once, when a grown-up first has a PIN, and the only way
+     * The household's recovery code: shown once, when a caretaker first has a PIN, and the only way
      * to reset a forgotten one. Kept hashed like a PIN.
      */
     val hasRecovery get() = pins.isSet(PinStore.RECOVERY)
     fun checkRecovery(code: String) = pins.check(PinStore.RECOVERY, code)
-    /** Makes a new code (the old one stops working) and returns it, to show the grown-up once. */
+    /** Makes a new code (the old one stops working) and returns it, to show the caretaker once. */
     fun newRecovery(): String = PinStore.newRecoveryCode().also { pins.set(PinStore.RECOVERY, it) }
-    /** A grown-up has a PIN but no recovery code has been shown yet (new PIN, or set before codes existed). */
+    /** A caretaker has a PIN but no recovery code has been shown yet (new PIN, or set before codes existed). */
     val needsRecovery get() = grownUpPinExists && !hasRecovery
 
     fun lockedUntil(lock: String) = pins.lockedUntil(lock)
@@ -105,7 +105,9 @@ class Family private constructor(ctx: Context) {
     fun clearPin(id: String) = pins.clear(id)
     fun checkPin(id: String, pin: String) = pins.check(id, pin)
 
-    /** People who can start or extend someone else's session: every-app people with a PIN. */
+    /** Caretakers: every-app people with a PIN. They start or extend someone else's session and open Settings. */
+    fun isCaretaker(p: Person) = p.allApps && pins.isSet(p.id)
+    val caretakers get() = people.filter { isCaretaker(it) }
     val grownUpPinExists get() = people.any { it.allApps && pins.isSet(it.id) }
     fun checkGrownUpPin(pin: String) = people.any { it.allApps && pins.isSet(it.id) && pins.check(it.id, pin) }
 

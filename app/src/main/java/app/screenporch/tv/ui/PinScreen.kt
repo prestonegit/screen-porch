@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -59,7 +60,7 @@ import kotlin.math.sin
 
 /** Check an existing PIN, or make a new one (typed twice). */
 sealed interface PinMode {
-    /** [lock] names the wrong-guess counter: every grown-up PIN screen shares one, so hopping between them doesn't help. */
+    /** [lock] names the wrong-guess counter: every caretaker PIN screen shares one, so hopping between them doesn't help. */
     class Enter(val lock: String = "pin", val check: (String) -> Boolean) : PinMode
     class Create(val onSet: (String) -> Unit) : PinMode
 }
@@ -238,8 +239,9 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
             NeonText("${((lockedUntil - nowMs) / 1000) + 1}s", color, 40.us, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
         }
         if (forgot != null) {
-            Spacer(Modifier.height(28.u))
-            Pill("Forgot PIN?", color = QUIET, strong = false, onClick = forgot)
+            Spacer(Modifier.height(18.u))
+            // A quiet way out, not a second call to action: the theme's button at a little over half size.
+            Box(Modifier.shrunk(.6f)) { Pill("Forgot PIN?", color = QUIET, strong = false, onClick = forgot) }
         }
     }
 }
@@ -255,4 +257,11 @@ private fun Dot(on: Boolean, color: Color) {
                 with(renderer) { drawPinDot(f, color) }
             }
     )
+}
+
+/** Lays the content out at [k] of its size (unlike a plain scale, which leaves the full-size gap). */
+private fun Modifier.shrunk(k: Float) = layout { m, c ->
+    val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
+    val w = (p.width * k).toInt(); val h = (p.height * k).toInt()
+    layout(w, h) { p.placeWithLayer((w - p.width) / 2, (h - p.height) / 2) { scaleX = k; scaleY = k } }
 }

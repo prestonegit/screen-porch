@@ -449,7 +449,7 @@ fun PersonAppsStep(family: Family, index: Int, apps: List<TvApp>?, onNext: () ->
                     Column(Modifier.width(520.u), verticalArrangement = Arrangement.spacedBy(24.u), horizontalAlignment = Alignment.CenterHorizontally) {
                         FocusBox(c, Modifier.fillMaxWidth().height(96.u), shape = RoundedCornerShape(22.u), onClick = { save(p.copy(needsGrownUp = !p.needsGrownUp)) }) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 28.u), verticalAlignment = Alignment.CenterVertically) {
-                                Words("Needs a grown-up to start", 28, INK, Modifier.weight(1f))
+                                Words("Needs a caretaker to start", 28, INK, Modifier.weight(1f))
                                 Switch(p.needsGrownUp, c)
                             }
                         }
