@@ -40,6 +40,10 @@ class Family private constructor(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("family", Context.MODE_PRIVATE)
     private val pins = PinStore(ctx)
 
+    /** Whether saved family data exists and parsed cleanly on load (for on-device diagnostics). */
+    val dataExists: Boolean get() = prefs.contains("people")
+    var dataParsedOk: Boolean = true; private set
+
     var people by mutableStateOf(loadPeople()); private set
     var setupDone by mutableStateOf(prefs.getBoolean("setup_done", false)); private set
     /** "folders" or "grid". */
@@ -160,6 +164,9 @@ class Family private constructor(ctx: Context) {
                     sessionMin = o.optInt("sessionMin", 60),
                 )
             }
+        }.onFailure {
+            dataParsedOk = false
+            Diag.fail("family.load", it)
         }.getOrDefault(emptyList())
     }
 
@@ -173,12 +180,13 @@ class Family private constructor(ctx: Context) {
             })
         }
         prefs.edit().putString("people", arr.toString()).apply()
+        dataParsedOk = true
     }
 
     private fun loadMoved(): Map<String, String> = runCatching {
         val o = JSONObject(prefs.getString("moved", "{}") ?: "{}")
         o.keys().asSequence().associateWith { o.getString(it) }
-    }.getOrDefault(emptyMap())
+    }.onFailure { Diag.fail("family.moved", it) }.getOrDefault(emptyMap())
 
     companion object {
         @Volatile private var inst: Family? = null

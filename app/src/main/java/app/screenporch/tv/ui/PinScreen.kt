@@ -30,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
@@ -166,7 +169,7 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
     BackHandler { back() }
 
     val sky = LocalSky.current
-    val delBaked = rememberBaked(Glyphs.backspace, 56.u, color, sky.look.daylit)
+    val delBaked = rememberBaked(Themes.current.icons.backspace, 56.u, color, sky.look.daylit)
     val shown = when {
         stage == Stage.Confirm -> "Once more"
         mismatch -> "Those didn't match. Try again."
@@ -185,7 +188,10 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
         Column(
             Modifier
                 .focusRequester(padFr)
-                .focusable()
+                .semantics {
+                    contentDescription = "PIN keypad. Up and down choose a row; left, OK and right enter its numbers."
+                    stateDescription = "${entered.length} of $length digits entered. Row ${row + 1}."
+                }
                 .onKeyEvent { ev ->
                     if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (val code = ev.nativeKeyEvent.keyCode) {
@@ -199,31 +205,42 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                         in AndroidKey.KEYCODE_NUMPAD_0..AndroidKey.KEYCODE_NUMPAD_9 -> { press((code - AndroidKey.KEYCODE_NUMPAD_0).toString()); true }
                         else -> false
                     }
-                },
+                }
+                .focusable(),
             verticalArrangement = Arrangement.spacedBy(4.u),
         ) {
             PAD.forEachIndexed { i, keys ->
                 val on = i == row && !locked
-                val porch = Themes.current.porch
-                val a by animateFloatAsState(if (on) 1f else if (porch) .62f else 0.42f, tween(160), label = "row")
+                val style = Themes.current.style
+                val dimAlpha = when (style) {
+                    ThemeStyle.PORCH -> .62f
+                    ThemeStyle.CITY -> 0.42f
+                    ThemeStyle.PIXEL_8BIT -> .55f
+                }
+                val a by animateFloatAsState(if (on) 1f else dimAlpha, tween(160), label = "row")
                 Row(
                     Modifier.graphicsLayer {
                         compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                         alpha = a
                         if (on) { scaleX = pulse.value; scaleY = pulse.value }
                     }.then(
-                        // On the porch the live row sits on a paper strip with a terracotta edge: clear from the couch,
-                        // and still only the row shows, never which number.
-                        if (porch && on) Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.u)).background(PANEL)
-                            .border(3.u, PINK, androidx.compose.foundation.shape.RoundedCornerShape(20.u)) else Modifier
+                        when (style) {
+                            // On the porch the live row sits on a paper strip with a terracotta edge: clear from the couch,
+                            // and still only the row shows, never which number.
+                            ThemeStyle.PORCH -> if (on) Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.u)).background(PANEL)
+                                .border(3.u, PINK, androidx.compose.foundation.shape.RoundedCornerShape(20.u)) else Modifier
+                            ThemeStyle.PIXEL_8BIT -> if (on) Modifier.background(PANEL).border(4.u, PINK) else Modifier
+                            ThemeStyle.CITY -> Modifier
+                        }
                     ),
                 ) {
                     keys.forEach { k ->
+                        val digitSize = if (style == ThemeStyle.PIXEL_8BIT) 58.us else 72.us
                         Box(Modifier.width(130.u).height(80.u), contentAlignment = Alignment.Center) {
                             when {
                                 k == DEL -> Box(Modifier.size(52.u).neon(delBaked) { if (on) 1f else .8f })
-                                on -> NeonText(k, color, 72.us, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
-                                else -> Txt(k, TextStyle(fontFamily = Themes.current.display, fontSize = 72.us, color = INK))
+                                on -> NeonText(k, color, digitSize, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
+                                else -> Txt(k, TextStyle(fontFamily = Themes.current.display, fontSize = digitSize, color = INK))
                             }
                         }
                     }
@@ -249,17 +266,28 @@ private fun Dot(on: Boolean, color: Color) {
             .size(30.u)
             .drawBehind {
                 val r = size.minDimension / 2
-                if (Themes.current.porch) { // an ink dot, filled once a digit is in
-                    drawCircle(INK, radius = r * .62f, style = Stroke(3.dp.toPx()))
-                    if (f > 0f) drawCircle(INK.copy(alpha = f), radius = r * .62f)
-                    return@drawBehind
+                when (Themes.current.style) {
+                    ThemeStyle.PORCH -> { // an ink dot, filled once a digit is in
+                        drawCircle(INK, radius = r * .62f, style = Stroke(3.dp.toPx()))
+                        if (f > 0f) drawCircle(INK.copy(alpha = f), radius = r * .62f)
+                    }
+                    ThemeStyle.PIXEL_8BIT -> { // square pixel block, hollow until filled
+                        val side = size.minDimension * .72f
+                        val pad = (size.minDimension - side) / 2f
+                        val boxSize = androidx.compose.ui.geometry.Size(side, side)
+                        val tl = androidx.compose.ui.geometry.Offset(pad, pad)
+                        if (f > 0f) drawRect(color.copy(alpha = f), topLeft = tl, size = boxSize)
+                        drawRect(if (f > 0f) PINK else INK.copy(alpha = .75f), topLeft = tl, size = boxSize, style = Stroke(3.dp.toPx()))
+                    }
+                    ThemeStyle.CITY -> {
+                        if (f > 0f) {
+                            drawCircle(color.copy(alpha = 0.25f * f), radius = r * 2.2f)
+                            drawCircle(color.copy(alpha = 0.45f * f), radius = r * 1.4f)
+                            drawCircle(lerp(color, Color.White, .4f).copy(alpha = f), radius = r)
+                        }
+                        drawCircle(color.copy(alpha = 0.6f * (1f - f)), radius = r - 1.5.dp.toPx(), style = Stroke(3.dp.toPx()))
+                    }
                 }
-                if (f > 0f) {
-                    drawCircle(color.copy(alpha = 0.25f * f), radius = r * 2.2f)
-                    drawCircle(color.copy(alpha = 0.45f * f), radius = r * 1.4f)
-                    drawCircle(lerp(color, Color.White, .4f).copy(alpha = f), radius = r)
-                }
-                drawCircle(color.copy(alpha = 0.6f * (1f - f)), radius = r - 1.5.dp.toPx(), style = Stroke(3.dp.toPx()))
             }
     )
 }

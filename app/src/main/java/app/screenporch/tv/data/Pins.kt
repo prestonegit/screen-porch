@@ -36,7 +36,7 @@ class PinStore(
         val (saltB64, digest) = stored.split(":", limit = 2).takeIf { it.size == 2 } ?: return false
         val salt = Base64.getDecoder().decode(saltB64)
         MessageDigest.isEqual(hash(salt, pin).toByteArray(), digest.toByteArray())
-    }.getOrDefault(false)
+    }.onFailure { Diag.fail("pin.check", it) }.getOrDefault(false)
 
     /** When [lock] (a PIN screen kind) opens again, on the [SystemClock.elapsedRealtime] clock; 0 when open now. */
     fun lockedUntil(lock: String): Long {
@@ -52,6 +52,7 @@ class PinStore(
         return if (fails >= maxTries) {
             val until = clock() + lockMs
             prefs.edit().putInt("fails_$lock", 0).putLong("lock_$lock", until).apply()
+            Diag.event("pin.lockout")
             until
         } else {
             prefs.edit().putInt("fails_$lock", fails).apply()

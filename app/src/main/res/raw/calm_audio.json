@@ -1,0 +1,34 @@
+{
+  "sample_rate": 24000,
+  "channels": 2,
+  "encoding": "PCM_S16LE",
+  "scenes": {
+    "day": {
+      "file": "nature_loop.pcm",
+      "frames": 757500,
+      "seconds": 31.5625,
+      "overlap_seconds": 1.5,
+      "gain": 1.0,
+      "source_sha256": "0e9993620342b21743b7c24a960d4c82f1b844cfc04952c1a221a076cb510a79",
+      "pcm_sha256": "b3b3142b3a57837bd0f08438ae142bafb93d67b05b350af980f0af6569f432f7"
+    },
+    "night": {
+      "file": "city_loop.pcm",
+      "frames": 3744803,
+      "seconds": 156.03345833333333,
+      "overlap_seconds": 3,
+      "gain": 1.0,
+      "source_sha256": "de416ea7c996acfc73c1d70a34fcf46b53fd7283818c7c7cdb152edba7b543da",
+      "pcm_sha256": "96b2aed72da71bf995b4f318b40308f5cf61e002b4d91be3f4bcc7dea7d26f4d"
+    },
+    "sunset": {
+      "file": "beach_loop.pcm",
+      "frames": 1275380,
+      "seconds": 53.14083333333333,
+      "overlap_seconds": 2.5,
+      "gain": 1.0,
+      "source_sha256": "91422e1bda70c1c2c2306211acaca942af9f171eb381ab81ca0a057286f89a26",
+      "pcm_sha256": "34a01b56172d13c4c1730f32c01a91b705a741d5252bd3550378b1aac3d615f7"
+    }
+  }
+}

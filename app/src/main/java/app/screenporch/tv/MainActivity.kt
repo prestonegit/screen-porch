@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
-import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
@@ -16,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import app.screenporch.tv.ui.u
@@ -24,8 +24,14 @@ import app.screenporch.tv.ui.Headline
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
+import app.screenporch.tv.ui.Pill
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.LocalContext
+import app.screenporch.tv.ui.Words
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
@@ -44,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.core.content.ContextCompat
 import app.screenporch.tv.data.AppRepo
+import app.screenporch.tv.data.Diag
 import app.screenporch.tv.data.Family
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
@@ -83,6 +90,7 @@ import app.screenporch.tv.ui.PersonAppsStep
 import app.screenporch.tv.ui.PickPerson
 import app.screenporch.tv.ui.PinStep
 import app.screenporch.tv.ui.StartSession
+import app.screenporch.tv.ui.SupportScreen
 import app.screenporch.tv.ui.TimeUpScreen
 import app.screenporch.tv.ui.UnlockPerson
 import app.screenporch.tv.ui.WelcomeScreen
@@ -117,6 +125,10 @@ sealed interface Screen {
     data class ShowCode(val code: String, val next: Screen) : Screen
     /** Someone opened Android Settings while a kid is watching (or nobody's picked): a grown-up PIN lets them in. */
     data class SettingsPin(val pkg: String, val cls: String?, val back: Screen) : Screen
+    /** Grown-up PIN guard before Support info. */
+    data object SupportPin : Screen
+    /** On-device diagnostics summary and offline QR code for support. */
+    data object Support : Screen
 }
 
 private val Screen.isSetup get() = this is Screen.Welcome || this is Screen.People || this is Screen.EditPerson ||
@@ -163,6 +175,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Diag.init(this)
         app.screenporch.tv.ui.Themes.load(this)
         family = Family.get(this)
         session = SessionStore.get(this)
@@ -227,8 +240,12 @@ class MainActivity : ComponentActivity() {
             SettingsPass.grant()
             screen = s.back
             val direct = s.cls?.let { Intent().setClassName(s.pkg, it).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-            if (direct == null || runCatching { startActivity(direct) }.isFailure) {
+            val openedDirect = direct != null && runCatching { startActivity(direct) }
+                .onFailure { Diag.fail("launch.direct", it) }
+                .isSuccess
+            if (!openedDirect) {
                 runCatching { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { Diag.fail("launch.settings", it) }
             }
         }
         fun withCode(next: Screen) = this@MainActivity.withCode(next)
@@ -237,6 +254,7 @@ class MainActivity : ComponentActivity() {
         /** A new grown-up PIN after the recovery code: that code is used up, so a fresh one is shown. */
         fun newPin(id: String, pin: String, back: Screen) {
             family.setPin(id, pin)
+            Diag.event("pin.recover")
             screen = Screen.ShowCode(family.newRecovery(), back)
         }
         fun keepOnly(id: String) {
@@ -247,15 +265,23 @@ class MainActivity : ComponentActivity() {
         fun getKey() {
             val play = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${Plan.KEY_PACKAGE}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { startActivity(play) }.onFailure {
+                Diag.fail("launch.market", it)
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${Plan.KEY_PACKAGE}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { webErr -> Diag.fail("launch.market_web", webErr) }
             }
         }
         /** Adding a second profile after the free days needs the key; this asks for it first. */
         fun addPerson(add: () -> Unit) {
             if (plan.mayAddPerson(family.people.size)) add() else screen = Screen.Keep(Screen.People, null)
         }
+        fun openSupport() {
+            screen = if (family.grownUpPinExists) Screen.SupportPin else Screen.Support
+        }
         fun switchPerson() { session.end(); screen = Screen.Pick }
-        fun finishSetup() { family.finishSetup(); screen = entry() }
+        fun finishSetup() {
+            if (!app.screenporch.tv.data.canFinishSetup(family.people.any { it.restricted }, HomeGuard.ready(this@MainActivity))) return
+            family.finishSetup(); Diag.event("setup.done"); screen = entry()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -284,6 +310,7 @@ class MainActivity : ComponentActivity() {
                 "people" -> screen = Screen.People
                 "folders" -> screen = Screen.Folders
                 "finish" -> screen = Screen.Finish
+                "support" -> screen = Screen.Support
                 "home" -> session.active?.let { screen = Screen.Home(it) }
                 "expire" -> session.active?.let { session.expireNow(); screen = Screen.TimeUp(it) }
                 "five" -> session.endIn(5 * 60_000L - 5_000L)
@@ -313,9 +340,9 @@ class MainActivity : ComponentActivity() {
     override fun onPause() { resumed = false; super.onPause() }
     override fun onStop() { super.onStop(); note = null }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    override fun onUserInteraction() {
+        super.onUserInteraction()
         lastInput = SystemClock.elapsedRealtime()
-        return super.dispatchKeyEvent(event)
     }
 
     override fun onDestroy() {
@@ -362,6 +389,11 @@ private fun PorchApp(
             value = false
         }
     }
+    val ctx = LocalContext.current
+    val guardReady by produceState(HomeGuard.ready(ctx), resumed) {
+        while (resumed) { value = HomeGuard.ready(ctx); delay(1000) }
+    }
+
     val animate = !reducedMotion && awake
     val tick = rememberAmbientTick(animate)
 
@@ -372,7 +404,11 @@ private fun PorchApp(
         value = when {
             activeId == null -> null
             BuildConfig.DEBUG && DemoWeeks.on -> DemoWeeks.forPerson(family.person(activeId))
-            else -> withContext(Dispatchers.IO) { runCatching { screenTime.thisWeek(activeId) }.getOrNull() }
+            else -> withContext(Dispatchers.IO) {
+                runCatching { screenTime.thisWeek(activeId) }
+                    .onFailure { Diag.fail("screentime.query", it) }
+                    .getOrNull()
+            }
         }
     }
 
@@ -411,6 +447,7 @@ private fun PorchApp(
                         onAdd = { act.addPerson { go(Screen.EditPerson(family.newPerson(), isNew = true)) } },
                         onNext = { go(Screen.SetPin(0)) },
                         onTvSettings = if (family.setupDone) ({ repo.openSettings(Settings.ACTION_SETTINGS) }) else null,
+                        onSupport = if (family.setupDone) ({ act.openSupport() }) else null,
                         onBack = if (family.setupDone) ({ act.leaveSettings() }) else null,
                     )
                     is Screen.EditPerson -> EditPersonScreen(family, s.draft, s.isNew) { go(Screen.People) }
@@ -426,7 +463,7 @@ private fun PorchApp(
                         onNext = { go(if (s.index + 1 < family.people.size) Screen.PersonApps(s.index + 1) else Screen.Finish) },
                         onBack = { go(if (s.index > 0) Screen.PersonApps(s.index - 1) else Screen.Layout) },
                     )
-                    Screen.Finish -> FinishStep(repo, screenTime, resumeTick, onBack = { go(Screen.PersonApps((family.people.size - 1).coerceAtLeast(0))) }) { act.finishSetup() }
+                    Screen.Finish -> FinishStep(repo, screenTime, resumeTick, onBack = { if (family.setupDone) act.leaveSettings() else go(Screen.PersonApps((family.people.size - 1).coerceAtLeast(0))) }) { act.finishSetup() }
 
                     Screen.Pick -> PickPerson(family, clockNow) { act.pick(it) }
                     is Screen.Unlock -> person(s.id)?.let { p ->
@@ -464,6 +501,17 @@ private fun PorchApp(
                             }
                         }
                     }
+                    Screen.SupportPin -> Box(Modifier.fillMaxSize()) {
+                        Scrim()
+                        Column(Modifier.align(Alignment.TopCenter).padding(top = 110.u), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Headline("Support info needs a grown-up", Themes.current.grownUp, 72)
+                            Spacer(Modifier.height(30.u))
+                            CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, Screen.SupportPin)) }) {
+                                PinPad("Enter a grown-up PIN", Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { go(Screen.Support) }, { go(Screen.People) }, titleSize = 48)
+                            }
+                        }
+                    }
+                    Screen.Support -> SupportScreen(onFixLimits = { go(Screen.Finish) }, onBack = { go(Screen.People) })
                     is Screen.Home -> person(s.id)?.let { p ->
                         val left = if (p.restricted && session.endsAt > 0) ((session.endsAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) else null
                         HomeScreen(
@@ -475,6 +523,10 @@ private fun PorchApp(
                     }
                     is Screen.FolderOpen -> person(s.id)?.let { p -> FolderScreen(family, p, s.folder, apps, repo) { go(Screen.Home(p.id)) } }
                     is Screen.Keep -> {
+                        // Installation can complete while this screen remains visible (no onStart).
+                        LaunchedEffect(resumed) {
+                            while (resumed) { plan.refresh(); delay(1000) }
+                        }
                         // Back from Google Play with the key: carry straight on.
                         LaunchedEffect(plan.hasKey) { if (plan.hasKey) go(s.next) }
                         val household = family.people.size > 1
@@ -489,6 +541,18 @@ private fun PorchApp(
                     is Screen.TimeUp -> person(s.id)?.let { p ->
                         TimeUpScreen(p, windDown.value, if (BuildConfig.DEBUG && DemoWeeks.on) null else week, apps, onAddTime = { go(Screen.Start(p.id, extending = true)) }, onDone = { act.switchPerson() })
                     }
+                }
+            }
+            if (family.setupDone && family.people.any { it.restricted } && !guardReady &&
+                (screen is Screen.Home || screen is Screen.FolderOpen || screen is Screen.Pick)) {
+                Row(Modifier.align(Alignment.BottomCenter).padding(24.u)
+                    .background(Themes.current.panel).padding(horizontal = 32.u, vertical = 16.u),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.u)) {
+                    Column(Modifier.widthIn(max = 1000.u)) {
+                        Words("App limits aren't working", 30, Themes.current.ink, bold = true)
+                        Words("Apps can stay open after time runs out.", 28, Themes.current.quiet, lines = 2)
+                    }
+                    Pill("Fix app limits", onClick = { go(Screen.Finish) })
                 }
             }
         }

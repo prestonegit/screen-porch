@@ -1,0 +1,62 @@
+Screen Porch calm-scene audio — user-selected recordings
+Checked December 3, 2026
+
+These recordings are sound assets with separate licenses, not GPL-3.0 source code.
+They are used as background audio within Screen Porch's illustrated calm scenes.
+Original files in the owner's Downloads folder were left unchanged.
+
+DAY — Birds Singing, Forest (Scotland)
+Recordist: BurghRecords
+Original source: https://freesound.org/people/BurghRecords/sounds/490845/
+Recording location described by the source: Hermitage of Braid nature reserve, Scotland.
+Provided download: burghrecords__birds-singing-forest-scotland(chosic.com).mp3
+Provided via Chosic; original creator's Freesound page identifies the recording as CC0.
+License: Creative Commons CC0 1.0 Universal Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+
+SUNSET — Beach Waves Zen
+Creator: Alex_Jauk
+Source: https://pixabay.com/sound-effects/nature-beach-waves-zen-210625/
+Provided download: alex_jauk-beach-waves-zen-210625.mp3
+License: Pixabay Content License (see below)
+
+NIGHT — City sounds
+Source: https://pixabay.com/sound-effects/city-city-sounds-296780/
+Provided download: musicnation782-city-sounds-296780.mp3
+The filename identifies musicnation782; the source page retrieved for item 296780
+credits kamranbashirb. The item ID and supplied file checksum identify the asset.
+License: Pixabay Content License (see below)
+
+PIXABAY LICENSE
+Summary: https://pixabay.com/service/license-summary/
+Binding terms: https://pixabay.com/service/terms/
+Pixabay permits free use and adaptation, including commercial uses subject to its
+conditions. Attribution is not mandatory; credits are nevertheless recorded here.
+Standalone redistribution/sale of substantially unchanged stock content is prohibited.
+The intended use here combines audio with original illustrations, animation and app
+interaction as a new creative work. Do not offer the Pixabay recordings as standalone
+stock downloads, claim ownership, or label them GPL/public-domain. Other restrictions
+and any applicable third-party rights remain as set out in the binding terms.
+No endorsement by Pixabay or any recordist is implied.
+
+PROCESSING AND REPRODUCTION
+All three recordings are decoded to 24 kHz stereo, signed 16-bit little-endian PCM.
+A short circular overlap joins the end to the beginning (1.5 seconds for birds,
+2.5 seconds for waves, 3 seconds for city). There is no added intro/outro fade,
+upward normalization, pitch change, synthetic bird layer or synthetic wind layer.
+The script only attenuates if an overlap would otherwise approach clipping; the
+current supplied files needed no gain change.
+
+The scene and its recording use one shared selection: the daytime scene uses birds,
+the sunset beach scene uses waves, and the nighttime painting scene uses city audio.
+Selection follows the existing local solar sky, rather than a fixed sunset hour.
+An AudioTrack static buffer loops the exact PCM sample range offline.
+
+Reproduce by placing the supplied originals (or your licensed copies) in an ignored
+folder as nature.mp3, beach.mp3 and city.mp3, then run:
+python3 scripts/prepare-calm-audio.py --source-dir /path/to/source-folder
+python3 scripts/check-calm-audio.py
+
+Source/processed SHA-256 hashes, durations, frame counts, overlap lengths and gain
+are recorded in app/src/main/res/raw/calm_audio.json. Local WAV previews are for the
+owner to review; Pixabay previews are not published to the support website.

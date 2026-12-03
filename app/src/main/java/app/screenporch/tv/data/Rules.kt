@@ -33,3 +33,6 @@ fun headsUpMark(leftMs: Long): Int? = when {
  */
 fun isForegroundChange(pkg: String, className: String?, self: String, selfMain: String): Boolean =
     pkg != self || className == selfMain
+
+/** Restricted profiles require a live Accessibility guard before setup can complete. */
+fun canFinishSetup(anyRestricted: Boolean, guardReady: Boolean) = !anyRestricted || guardReady

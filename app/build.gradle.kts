@@ -11,6 +11,15 @@ val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
+// Both apps must share a release certificate. Credentials stay outside version control.
+val releaseSigning = Properties().apply {
+    rootProject.file("release-signing.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun signingValue(key: String): String? = providers.environmentVariable("SCREENPORCH_" + key.replace(Regex("([a-z])([A-Z])"), "$1_$2").uppercase()).orNull
+    ?: releaseSigning.getProperty(key)
+val releaseKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val signingReady = releaseKeys.all { !signingValue(it).isNullOrBlank() }
+
 android {
     namespace = "app.screenporch.tv"
     compileSdk = 37
@@ -39,10 +48,26 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 
+    signingConfigs {
+        if (signingReady) create("release") {
+            storeFile = rootProject.file(signingValue("storeFile")!!)
+            storePassword = signingValue("storePassword")
+            keyAlias = signingValue("keyAlias")
+            keyPassword = signingValue("keyPassword")
+        }
+    }
+
     buildTypes {
+        debug {
+            // Install beside the household's real app during device acceptance testing.
+            if (providers.gradleProperty("acceptanceBuild").isPresent) {
+                applicationIdSuffix = ".acceptance"
+                versionNameSuffix = "-acceptance"
+            }
+        }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            if (signingReady) signingConfig = signingConfigs.getByName("release")
         }
     }
 }
@@ -56,5 +81,13 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("androidx.core:core-ktx:1.19.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
+}
+
+// Never silently produce a distributable release signed with a development key (or unsigned).
+tasks.matching { it.name == "packageRelease" || it.name == "packageReleaseBundle" }.configureEach {
+    doFirst {
+        check(signingReady) { "Release signing is missing. See release-signing.properties.example and docs/RELEASING.md." }
+    }
 }

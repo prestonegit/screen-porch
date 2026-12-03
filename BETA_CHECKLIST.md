@@ -1,24 +1,43 @@
-# Beta checklist
+# Release checklist
 
-## Done
-- Setup, profiles, optional PINs, folders/grid, per-person apps
-- Grown-up-started sessions (15 min – 8 h), heads-up at 5 and 1 min, session-over drawing + birdsong
-- Weekly screen time per person and app
-- Accessibility disclosure shown before the settings screen opens
-- No INTERNET permission; 21 unit tests on rules, folders, people, screen time
-- Play listing copy (Claude Docs), demo video and accessibility reviewer video (`marketing/`, not committed)
+## Implemented and checked in this checkout
 
-- Public repo with LICENSE and font licenses: https://github.com/prestonegit/screen-porch
+- Profiles, per-person app lists, optional PINs, session limits and reminders.
+- Salted PIN hashes, wrong-guess lockout and recovery-code flow.
+- Accessibility disclosure and affirmative consent before opening Android settings.
+- Restricted households require the live guard before finishing setup; home screens warn if protection stops.
+- Android 9-compatible usage-access check; release lint errors resolved.
+- Named home toolbar/avatar/color controls, switch/selection state semantics, system font scaling.
+- Explicit backup and device-transfer exclusions.
+- Private release signing shared by both apps; no fallback to the debug key.
+- 30-day Play-installed household trial and paid Household Key; source/sideloaded copies stay free.
+- Local bounded diagnostics and user-initiated support export, described in the privacy policy.
+- Automated unit tests and release lint. See `docs/RELEASE_VERIFICATION.md` for current results and limits.
 
-## Needs you
-1. **Privacy policy** – fill the placeholders in `PRIVACY.md` and host it (GitHub Pages works). Put the URL in Play Console.
-2. **Upload key** – create a release keystore in Android Studio (Build ▸ Generate Signed Bundle) and keep it out of git; then wire `signingConfigs.release`.
-3. **Play Console** – developer account, app entry, listing copy, data safety (“no data collected”), accessibility declaration + reviewer video (upload to YouTube, unlisted).
-4. **Closed test** – at least 12 testers opted in for 14 days before production access (new personal accounts).
-5. **Screenshots** – retake on the release build.
+## Owner/account work before release
 
-## Known gaps (fine for beta)
-- No billing yet: the beta is free.
-- Welcome-screen QR code not built.
-- Usage access must be granted for the screen-time line.
-- Kids can still open the system quick-settings panel.
+- Save the verified PlexDrive backup's separate password in your password manager.
+- Complete Play Console configuration for both apps with the same **app signing key**.
+- Validate the real Play-installed paid-key purchase/unlock, removal and reinstall flows.
+- Complete listing, Data safety, Accessibility declaration/reviewer video and any account-specific testing requirements.
+- Capture screenshots from the release build.
+
+## Device acceptance matrix
+
+Record device, Android version, artifact/build type, result and evidence for each item. Unit tests do not replace these checks.
+
+- Fresh setup with one unrestricted person; restricted household cannot finish without a live guard.
+- Grown-up PIN, wrong guesses/lockout, lost PIN recovery and replacement recovery code.
+- Folder/grid navigation using only a remote; all three themes, day/night, enlarged text and TalkBack.
+- Allowed app playback, blocked app, Settings guard and expiration during playback, including both reminders.
+- Home and Back from apps; sleep/wake, process restart and cold reboot; Accessibility disabled/re-enabled.
+- Expired trial, keep-one-profile, key installation/removal and returning from Google Play.
+- Support QR scanned on a phone; decoded summary and fallback code match and exclude household secrets.
+- At least an Android 9 device/emulator and a modern Google TV device; test HDMI-CEC/TV-off on physical hardware.
+
+## Product limitations to disclose
+
+- Accessibility must remain enabled for enforcement. Screen Porch is not Android device-owner/kiosk management.
+- Usage access is needed for screen-time reporting.
+- System quick settings may remain accessible; OEM behavior varies.
+- No daily budgets or bedtime schedule yet.
