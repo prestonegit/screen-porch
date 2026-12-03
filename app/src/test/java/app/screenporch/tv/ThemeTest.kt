@@ -12,6 +12,7 @@ import app.screenporch.tv.ui.GPixel
 import app.screenporch.tv.ui.Glyphs
 import app.screenporch.tv.ui.ThemeStyle
 import app.screenporch.tv.ui.Themes
+import app.screenporch.tv.ui.displaySize
 import app.screenporch.tv.ui.forText
 import app.screenporch.tv.ui.label
 import org.junit.After
@@ -47,6 +48,8 @@ class ThemeTest {
             assertTrue("Key blank for $t", t.key.isNotBlank())
             assertTrue("Label blank for $t", t.label.isNotBlank())
             assertTrue("Expected at least 5 person colours for ${t.key}", t.people.size >= 5)
+            // People store a colour *index*, so every theme needs the same count or choices wrap around.
+            assertEquals("Person colour count must match across themes (${t.key})", all.first().people.size, t.people.size)
             assertEquals("Every Folder must have a colour in ${t.key}", Folder.entries.toSet(), t.folders.keys)
             assertTrue("headsupFont must be a valid res id for ${t.key}", t.headsupFont != 0)
             assertTrue("buttonRadius must be non-negative for ${t.key}", t.buttonRadius >= 0)
@@ -124,8 +127,8 @@ class ThemeTest {
         Themes.all.forEach { t ->
             assertEquals("Expected $AVATAR_COUNT avatars for ${t.key}", AVATAR_COUNT, t.icons.avatars.size)
             Folder.entries.forEach { f ->
-                assertTrue("Missing folder icon ${f.key} in ${t.key}", f.key in t.icons.folders)
-                assertTrue("Empty folder glyph ${f.key} in ${t.key}", t.icons.folder(f.key).parts.isNotEmpty())
+                assertTrue("Missing folder icon ${f.key} in ${t.key}", f in t.icons.folders)
+                assertTrue("Empty folder glyph ${f.key} in ${t.key}", t.icons.folder(f).parts.isNotEmpty())
             }
             assertTrue(t.icons.gear.parts.isNotEmpty())
             assertTrue(t.icons.lock.parts.isNotEmpty())
@@ -172,18 +175,46 @@ class ThemeTest {
         assertEquals(sample, sample.forText)
     }
 
-    @Test fun everyThemeHasDistinctValidSkyPalettes() {
-        val daySkies = mutableSetOf<List<Color>>()
+    @Test fun everyThemeHasValidSkyPalettes() {
         Themes.all.forEach { t ->
             Themes.select(t)
+            assertEquals(t.sky, Themes.current.sky)
             listOf(Skies.night, Skies.morning, Skies.day, Skies.evening).forEach { look ->
                 assertEquals("Sky gradient must have 6 stops for ${t.key}", 6, look.stops.size)
             }
             assertEquals(1f, Skies.night.night, 0.001f)
             assertEquals(0f, Skies.day.night, 0.001f)
-            daySkies += Skies.day.stops
         }
-        assertEquals("Each theme style should have a distinct daytime sky", Themes.all.size, daySkies.size)
+    }
+
+    @Test fun themesSharingAStyleCanHaveTheirOwnSky() {
+        // A palette variant of the porch (same drawing style) with a different sky.
+        val variant = Themes.porchDay.copy(key = "porch-variant", label = "Variant", sky = Skies.cityPalette, night = null)
+        Themes.select(variant)
+        assertEquals(ThemeStyle.PORCH, Themes.current.style)
+        assertEquals(Skies.cityPalette.day, Skies.day)
+        assertEquals(Skies.cityPalette.night, Skies.night)
+    }
+
+    @Test fun styleTokensDriveCornersAndSizes() {
+        Themes.select(Themes.porchDay)
+        assertEquals(56, displaySize(56))
+        Themes.select(Themes.city)
+        assertEquals(56, displaySize(56))
+        Themes.select(Themes.pixel)
+        assertEquals(0f, Themes.pixel.cornerScale, 0f)
+        assertTrue("8-bit numerals should be smaller than designed", displaySize(56) < 56)
+        assertEquals(1f, Themes.porchDay.cornerScale, 0f)
+        assertEquals(1f, Themes.city.cornerScale, 0f)
+    }
+
+    @Test fun nightVariantRestatesInkDerivedColours() {
+        // copy() doesn't recompute defaults, so a night variant must restate colours that follow ink.
+        val night = Themes.porchNight
+        assertEquals(night.ink, night.badge)
+        assertEquals(night.ink, night.valueInk)
+        assertEquals(Themes.porchDay.ink, Themes.porchDay.badge)
+        assertEquals(Themes.porchDay.ink, Themes.porchDay.valueInk)
     }
 
     @Test fun pixelWorldGeneratesValidGeometry() {

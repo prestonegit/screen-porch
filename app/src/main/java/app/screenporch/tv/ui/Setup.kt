@@ -290,7 +290,7 @@ fun LayoutStep(family: Family, onBack: (() -> Unit)? = null, onNext: (String) ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.u)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(24.u)) {
                             listOf(Folder.WATCH, Folder.GAMES, Folder.LISTEN).forEach { f ->
-                                Box(Modifier.size(120.u).neon(rememberBaked(Themes.current.icons.folder(f.key), 120.u, Color(f.neon), LocalSky.current.look.daylit)) { 1f })
+                                Box(Modifier.size(120.u).neon(rememberBaked(Themes.current.icons.folder(f), 120.u, Color(f.neon), LocalSky.current.look.daylit)) { 1f })
                             }
                         }
                         Words("Folders", 48, INK, neonFace = true)
@@ -352,7 +352,7 @@ fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: 
                         }
                     }
                 }
-                val appsPanelShape = if (Themes.current.style == ThemeStyle.PIXEL_8BIT) RoundedCornerShape(0.u) else RoundedCornerShape(28.u)
+                val appsPanelShape = themedCorners(28)
                 Column(Modifier.weight(1f).height(640.u).clip(appsPanelShape).background(PANEL).padding(28.u)) {
                     Words(label("In ${current.label}"), 24, Color(current.neon).forText)
                     Spacer(Modifier.height(18.u))

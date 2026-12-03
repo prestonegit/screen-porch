@@ -85,9 +85,9 @@ fun Words(
         fontWeight = if (neonFace && Themes.current.displayBold) FontWeight.SemiBold else if (bold) FontWeight.SemiBold else FontWeight.Medium,
         fontSize = (if (neonFace) size else size.coerceAtLeast(26)).us,
         color = color,
-        letterSpacing = if (Themes.current.style == ThemeStyle.PIXEL_8BIT) 1.5.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+        letterSpacing = if (Themes.current.bodyTracking != 0f) Themes.current.bodyTracking.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
         textAlign = if (center) TextAlign.Center else TextAlign.Unspecified,
-        shadow = if (Themes.current.textShadow) androidx.compose.ui.graphics.Shadow(Color(0xCC0A0720), androidx.compose.ui.geometry.Offset(0f, 2f), if (Themes.current.style == ThemeStyle.PIXEL_8BIT) 0f else 12f) else null,
+        shadow = if (Themes.current.textShadow) androidx.compose.ui.graphics.Shadow(Themes.current.shadow, androidx.compose.ui.geometry.Offset(0f, 2f), Themes.current.textShadowBlur) else null,
     ),
     maxLines = lines, overflow = TextOverflow.Ellipsis,
 )
@@ -273,9 +273,8 @@ fun StepBar(step: Int, label: String, total: Int = 6) {
 /** A switch drawn as a small pill. */
 @Composable
 fun Switch(on: Boolean, color: Color) {
-    val pixel = Themes.current.style == ThemeStyle.PIXEL_8BIT
-    val trackShape = if (pixel) RoundedCornerShape(0.u) else RoundedCornerShape(999.u)
-    val knobShape = if (pixel) RoundedCornerShape(0.u) else CircleShape
+    val trackShape = themedCorners(999)
+    val knobShape = RoundedCornerShape(percent = (50 * Themes.current.cornerScale).toInt())
     Box(
         Modifier.size(76.u, 44.u).clip(trackShape)
             .background(if (on) color else Color.Transparent)
@@ -283,7 +282,7 @@ fun Switch(on: Boolean, color: Color) {
     ) {
         Box(
             Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 6.u)
-                .size(30.u).clip(knobShape).background(if (on) Color(0xFF0A0720) else QUIET.copy(alpha = .6f))
+                .size(30.u).clip(knobShape).background(if (on) Themes.current.knob else QUIET.copy(alpha = .6f))
         )
     }
 }
@@ -368,14 +367,14 @@ fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: 
         verticalArrangement = Arrangement.spacedBy(6.u),
     ) {
         Words(if (live && minutes > min) "▲  " + lengthText(step(-1)) else " ", 28, QUIET)
-        val pickerShape = if (Themes.current.style == ThemeStyle.PIXEL_8BIT) RoundedCornerShape(0.u) else RoundedCornerShape(24.u)
+        val pickerShape = themedCorners(24)
         Box(
             Modifier.width(420.u).height(96.u).clip(pickerShape)
                 .background(color.copy(alpha = if (live) .28f else if (focused) .18f else .1f))
                 .border(if (focused) 4.u else 2.u, color.copy(alpha = if (focused) 1f else .5f), pickerShape)
                 .padding(vertical = 14.u),
             contentAlignment = Alignment.Center,
-        ) { Words(lengthText(minutes), if (Themes.current.style == ThemeStyle.PIXEL_8BIT) 42 else 56, if (Themes.current.coloredText) Color(0xFFFFF6D6) else INK, neonFace = true) }
+        ) { Words(lengthText(minutes), displaySize(56), Themes.current.valueInk, neonFace = true) }
         Words(if (live && minutes < 480) "▼  " + lengthText(step(1)) else " ", 28, QUIET)
     }
 }
@@ -405,7 +404,7 @@ private fun PaperBox(
     Box(
         modifier
             .graphicsLayer { scaleX = s; scaleY = s }
-            .focusGlow(focused, PINK, shape, 26.u, alpha = .60f, dropColor = Color(0x402A2240), dropOffset = if (focused) 10.u else Dp(0f))
+            .focusGlow(focused, PINK, shape, 26.u, alpha = .60f, dropColor = Themes.current.shadow, dropOffset = if (focused) 10.u else Dp(0f))
             .clip(shape)
             .background(fill ?: PANEL)
             .border(if (focused) 5.u else INK_LINE.u, if (focused || selected) PINK else edge.copy(alpha = if (dashed) .45f else 1f), shape)
@@ -425,7 +424,7 @@ private fun PaperButton(text: String, modifier: Modifier, fr: FocusRequester?, p
     Box(
         modifier
             .graphicsLayer { scaleX = s; scaleY = s }
-            .focusGlow(focused, INK, shape, 20.u, alpha = .45f, dropColor = Color(0x402A2240), dropOffset = if (focused) 6.u else Dp(0f))
+            .focusGlow(focused, INK, shape, 20.u, alpha = .45f, dropColor = Themes.current.shadow, dropOffset = if (focused) 6.u else Dp(0f))
             .clip(shape)
             .background(if (filled) PINK else PANEL)
             .border(INK_LINE.u, if (filled) PINK else INK, shape)
@@ -443,8 +442,6 @@ private fun PaperButton(text: String, modifier: Modifier, fr: FocusRequester?, p
 val Color.forText: Color get() = if (Themes.current.coloredText) this else INK
 
 /* ---------------------------------------------------------------- retro 8-bit chrome */
-
-private val PIXEL_SHADOW = Color(0xCC090E1C)
 
 @Composable
 private fun PixelBox(
@@ -468,7 +465,7 @@ private fun PixelBox(
     Box(
         modifier
             .graphicsLayer { scaleX = s; scaleY = s }
-            .focusGlow(focused, PINK, RoundedCornerShape(0.u), 30.u, alpha = .80f, dropColor = PIXEL_SHADOW, dropOffset = if (focused) 10.u else 6.u, dropX = true)
+            .focusGlow(focused, PINK, RoundedCornerShape(0.u), 30.u, alpha = .80f, dropColor = Themes.current.shadow, dropOffset = if (focused) 10.u else 6.u, dropX = true)
             .background(PANEL)
             .background(if (focused) color.copy(alpha = .16f) else if (selected) color.copy(alpha = .1f) else Color.Transparent)
             .border(if (focused) 5.u else 4.u, edge)
@@ -493,7 +490,7 @@ private fun PixelButton(text: String, color: Color, modifier: Modifier, fr: Focu
     Box(
         modifier
             .graphicsLayer { scaleX = s; scaleY = s }
-            .focusGlow(focused, PINK, RoundedCornerShape(0.u), 24.u, alpha = .75f, dropColor = PIXEL_SHADOW, dropOffset = if (focused) 8.u else 5.u, dropX = true)
+            .focusGlow(focused, PINK, RoundedCornerShape(0.u), 24.u, alpha = .75f, dropColor = Themes.current.shadow, dropOffset = if (focused) 8.u else 5.u, dropX = true)
             .background(bg)
             .border(4.u, if (focused) INK else if (strong) PINK else INK.copy(alpha = .8f))
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
@@ -503,7 +500,7 @@ private fun PixelButton(text: String, color: Color, modifier: Modifier, fr: Focu
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
-            text.uppercase(),
+            label(text),
             style = TextStyle(fontFamily = Themes.current.body, fontWeight = FontWeight.Medium, fontSize = 30.us, color = fg, letterSpacing = 1.5.sp),
         )
     }

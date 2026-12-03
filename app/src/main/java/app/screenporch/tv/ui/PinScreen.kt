@@ -228,7 +228,7 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                     ),
                 ) {
                     keys.forEach { k ->
-                        val digitSize = if (style == ThemeStyle.PIXEL_8BIT) 58.us else 72.us
+                        val digitSize = displaySize(72).us
                         Box(Modifier.width(130.u).height(80.u), contentAlignment = Alignment.Center) {
                             when {
                                 k == DEL -> Box(Modifier.size(52.u).neon(delBaked) { if (on) 1f else .8f })

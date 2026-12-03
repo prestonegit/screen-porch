@@ -211,17 +211,17 @@ fun HomeScreen(
             if (minutesLeft != null) {
                 when (Themes.current.style) {
                     ThemeStyle.PORCH -> Words("$minutesLeft min left", 26, INK, Modifier.clip(RoundedCornerShape(999.u)).background(PANEL).border(3.u, INK, RoundedCornerShape(999.u)).padding(horizontal = 20.u, vertical = 6.u), bold = true)
-                    ThemeStyle.CITY -> Words("$minutesLeft min left", 26, Color(0xFFFFE08A), Modifier.clip(RoundedCornerShape(999.u)).background(Color(0xFFFFD166).copy(alpha = .16f)).padding(horizontal = 20.u, vertical = 6.u), bold = true)
-                    ThemeStyle.PIXEL_8BIT -> Words("$minutesLeft MIN LEFT", 26, PINK, Modifier.background(PANEL).border(3.u, PINK).padding(horizontal = 20.u, vertical = 6.u), bold = true)
+                    ThemeStyle.CITY -> Words("$minutesLeft min left", 26, Themes.current.badge, Modifier.clip(RoundedCornerShape(999.u)).background(Color(0xFFFFD166).copy(alpha = .16f)).padding(horizontal = 20.u, vertical = 6.u), bold = true)
+                    ThemeStyle.PIXEL_8BIT -> Words(label("$minutesLeft min left"), 26, Themes.current.badge, Modifier.background(PANEL).border(3.u, PINK).padding(horizontal = 20.u, vertical = 6.u), bold = true)
                 }
             }
             Spacer(Modifier.width(12.u))
             if (!p.restricted) TopIcon(Themes.current.icons.gear, onSettings)
             TopIcon(Themes.current.icons.lock, onSwitch)
-            NeonText(now.format(timeFmt), AMBER, if (Themes.current.style == ThemeStyle.PIXEL_8BIT) 44.us else 56.us, Modifier.padding(start = 20.u), daylit = sky.look.daylit)
+            NeonText(now.format(timeFmt), AMBER, displaySize(56).us, Modifier.padding(start = 20.u), daylit = sky.look.daylit)
         }
         if (note != null) {
-            val noteShape = if (Themes.current.style == ThemeStyle.PIXEL_8BIT) RoundedCornerShape(0.u) else RoundedCornerShape(999.u)
+            val noteShape = themedCorners(999)
             Words(note, 28, INK, Modifier.align(Alignment.TopCenter).padding(top = 150.u).clip(noteShape).background(PANEL).padding(horizontal = 34.u, vertical = 14.u))
         }
 
@@ -279,7 +279,7 @@ private fun TopIcon(g: Glyph, onClick: () -> Unit) {
 /** On the porch: the card is the pastel, the folder drawn and named in ink. One shape, told apart by drawing and name. */
 @Composable
 private fun PaperFolder(f: Folder, fr: FocusRequester?, k: Float, onClick: () -> Unit) {
-    val big = rememberBaked(Themes.current.icons.folder(f.key), (130 * k).u, INK, LocalSky.current.look.daylit, onSpot = true)
+    val big = rememberBaked(Themes.current.icons.folder(f), (130 * k).u, INK, LocalSky.current.look.daylit, onSpot = true)
     FocusBox(INK, Modifier.size((280 * k).u, (320 * k).u), fr = fr, shape = RoundedCornerShape((36 * k).u), fill = Color(f.neon), onClick = onClick) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size((130 * k).u).neon(big) { 1f })
@@ -293,12 +293,12 @@ private fun PaperFolder(f: Folder, fr: FocusRequester?, k: Float, onClick: () ->
 @Composable
 private fun PixelFolder(f: Folder, fr: FocusRequester?, k: Float, onClick: () -> Unit) {
     val color = Color(f.neon)
-    val big = rememberBaked(Themes.current.icons.folder(f.key), (130 * k).u, color, LocalSky.current.look.daylit)
+    val big = rememberBaked(Themes.current.icons.folder(f), (130 * k).u, color, LocalSky.current.look.daylit)
     FocusBox(color, Modifier.size((280 * k).u, (320 * k).u), fr = fr, onClick = onClick) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size((130 * k).u).neon(big) { 1f })
             Spacer(Modifier.height((30 * k).u))
-            Words(f.label.uppercase(), (32 * k).toInt(), color, neonFace = true)
+            Words(label(f.label), (32 * k).toInt(), color, neonFace = true)
         }
     }
 }
@@ -317,7 +317,7 @@ private fun FolderSign(f: Folder, fr: FocusRequester?, k: Float = 1f, onClick: (
 private fun NeonFolder(f: Folder, fr: FocusRequester?, onClick: () -> Unit) {
     val sky = LocalSky.current
     val color = Color(f.neon)
-    val baked = rememberBaked(Themes.current.icons.folder(f.key), 180.u, color, sky.look.daylit)
+    val baked = rememberBaked(Themes.current.icons.folder(f), 180.u, color, sky.look.daylit)
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val s by animateFloatAsState(if (focused) 1.15f else 1f, spring(dampingRatio = .55f, stiffness = 380f), label = "sign")
@@ -365,8 +365,8 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
     Box(Modifier.fillMaxSize()) {
         Scrim()
         Row(Modifier.padding(top = 90.u, start = 120.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.u)) {
-            Box(Modifier.size(110.u).neon(rememberBaked(Themes.current.icons.folder(f.key), 110.u, Color(f.neon).forText, sky.look.daylit)) { 1f })
-            NeonText(f.label, Color(f.neon), if (Themes.current.style == ThemeStyle.PIXEL_8BIT) 64.us else 84.us, daylit = sky.look.daylit)
+            Box(Modifier.size(110.u).neon(rememberBaked(Themes.current.icons.folder(f), 110.u, Color(f.neon).forText, sky.look.daylit)) { 1f })
+            NeonText(f.label, Color(f.neon), displaySize(84).us, daylit = sky.look.daylit)
             Words(appCount(mine.size), 26, QUIET)
         }
         AppGrid(mine, repo, Modifier.padding(top = 260.u))
@@ -378,12 +378,12 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
 private fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, Long, Color>>, now: ZonedDateTime, modifier: Modifier) {
     val today = (now.dayOfWeek.value - 1).let { if (now.hour < 5) (it + 6) % 7 else it }
     val maxDay = (week.byDay.maxOrNull() ?: 0L).coerceAtLeast(1L)
-    val pixel = Themes.current.style == ThemeStyle.PIXEL_8BIT
-    val panelShape = if (pixel) RoundedCornerShape(0.u) else RoundedCornerShape(36.u)
-    val barShape = if (pixel) RoundedCornerShape(0.u) else RoundedCornerShape(8.u)
-    val dayBarShape = if (pixel) RoundedCornerShape(0.u) else RoundedCornerShape(6.u)
-    val barWidth = if (pixel) 480.u else 560.u
-    val totalSize = if (pixel) 36 else 48
+    val panelShape = themedCorners(36)
+    val barShape = themedCorners(8)
+    val dayBarShape = themedCorners(6)
+    // Wide faces need the room for the labels under the bar; give back half of what the numerals lose.
+    val barWidth = (560 * (1f + Themes.current.displayScale) / 2f).u
+    val totalSize = displaySize(48)
     val border = when (Themes.current.style) {
         ThemeStyle.PORCH -> 3.u to INK
         ThemeStyle.CITY -> 2.u to INK.copy(alpha = .12f)

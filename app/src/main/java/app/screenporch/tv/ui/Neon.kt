@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
 import app.screenporch.tv.R
+import app.screenporch.tv.data.Folder
 import kotlinx.coroutines.delay
 
 /* ---------------------------------------------------------------- design units */
@@ -82,15 +83,15 @@ fun NeonText(
 ) {
     if (!Themes.current.glow && !sign) {
         val textColor = if (Themes.current.coloredText) color else Themes.current.ink
-        val pixel = Themes.current.style == ThemeStyle.PIXEL_8BIT
-        val shadow = if (pixel) {
-            Shadow(Color(0xD9090E1C), Offset(3f, 3f), blurRadius = 0f)
+        val t = Themes.current
+        val shadow = if (t.textShadow) {
+            Shadow(t.shadow, if (t.textShadowBlur == 0f) Offset(3f, 3f) else Offset(0f, 2f), blurRadius = t.textShadowBlur)
         } else null
         val style = TextStyle(
             fontFamily = if (family == TiltNeon) Themes.current.display else family,
             fontWeight = if (family == TiltNeon && Themes.current.displayBold) FontWeight.SemiBold else FontWeight.Normal,
             fontSize = size, color = textColor.copy(alpha = alpha),
-            letterSpacing = if (pixel) 0.04.em else (-0.01).em,
+            letterSpacing = t.displayTracking.em,
             shadow = shadow,
         )
         BasicText(text, modifier, style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
@@ -146,13 +147,13 @@ class Glyph(val viewBox: Float, val stroke: Float, val parts: List<Part>)
 /** Profile, category, and chrome icons owned by a theme. */
 data class IconSet(
     val avatars: List<Glyph>,
-    val folders: Map<String, Glyph>,
+    val folders: Map<Folder, Glyph>,
     val gear: Glyph,
     val lock: Glyph,
     val backspace: Glyph,
 ) {
     fun avatar(index: Int): Glyph = avatars[index.mod(avatars.size)]
-    fun folder(key: String): Glyph = folders[key] ?: folders.getValue("tools")
+    fun folder(f: Folder): Glyph = folders.getValue(f)
 }
 
 private fun pxGlyph(vararg rows: String) = Glyph(rows.size.toFloat(), 1f, listOf(GPixel(rows.toList())))
@@ -243,12 +244,12 @@ object Glyphs {
     val defaultIcons = IconSet(
         avatars = avatars,
         folders = mapOf(
-            "watch" to watch,
-            "listen" to listen,
-            "games" to games,
-            "social" to social,
-            "news" to news,
-            "tools" to tools,
+            Folder.WATCH to watch,
+            Folder.LISTEN to listen,
+            Folder.GAMES to games,
+            Folder.SOCIAL to social,
+            Folder.NEWS to news,
+            Folder.TOOLS to tools,
         ),
         gear = gear,
         lock = lock,
@@ -486,12 +487,12 @@ object Glyphs {
     val pixelIcons = IconSet(
         avatars = listOf(pxStar, pxMoon, pxRocket, pxBolt, pxPlanet, pxLeaf, pxCat, pxListen),
         folders = mapOf(
-            "watch" to pxWatch,
-            "listen" to pxListen,
-            "games" to pxGames,
-            "social" to pxSocial,
-            "news" to pxNews,
-            "tools" to pxTools,
+            Folder.WATCH to pxWatch,
+            Folder.LISTEN to pxListen,
+            Folder.GAMES to pxGames,
+            Folder.SOCIAL to pxSocial,
+            Folder.NEWS to pxNews,
+            Folder.TOOLS to pxTools,
         ),
         gear = pxGear,
         lock = pxLock,

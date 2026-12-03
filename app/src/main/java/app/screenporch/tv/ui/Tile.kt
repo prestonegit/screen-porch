@@ -80,10 +80,7 @@ fun SceneTile(
     val glowPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
     var lastShadowRadius = remember { -1f }
     var lastGlowRadius = remember { -1f }
-    val tileShape = when (Themes.current.style) {
-        ThemeStyle.PORCH, ThemeStyle.CITY -> RoundedCornerShape(corner)
-        ThemeStyle.PIXEL_8BIT -> RoundedCornerShape(0.dp)
-    }
+    val tileShape = RoundedCornerShape(corner * Themes.current.cornerScale)
 
     Box(
         modifier
@@ -102,7 +99,7 @@ fun SceneTile(
                 when (Themes.current.style) {
                     ThemeStyle.PORCH -> { // paper and ink: flat shadow + warm terracotta glow on focus (no outer box)
                         if (lift > 0.01f) {
-                            drawRoundRect(Color(0x402A2240), topLeft = Offset(0f, 8.dp.toPx() * lift), size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr))
+                            drawRoundRect(Themes.current.shadow, topLeft = Offset(0f, 8.dp.toPx() * lift), size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr))
                             glowPaint.color = PINK.copy(alpha = (0.65f * lift).coerceIn(0f, 1f)).toArgb()
                             val gr = 26.dp.toPx()
                             if (gr != lastGlowRadius) {
@@ -116,7 +113,7 @@ fun SceneTile(
                     }
                     ThemeStyle.PIXEL_8BIT -> { // hard pixel drop shadow + bright gold outer glow (no outer box)
                         val drop = 6.dp.toPx() + 4.dp.toPx() * lift
-                        drawRect(Color(0xCC090E1C), topLeft = Offset(drop, drop), size = size)
+                        drawRect(Themes.current.shadow, topLeft = Offset(drop, drop), size = size)
                         if (lift > 0.01f) {
                             glowPaint.color = PINK.copy(alpha = (0.78f * lift).coerceIn(0f, 1f)).toArgb()
                             val gr = 32.dp.toPx()

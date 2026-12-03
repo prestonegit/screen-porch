@@ -94,7 +94,7 @@ data class SkyLook(
 
 private val SKY_POS = floatArrayOf(0f, .32f, .55f, .7f, .86f, 1f)
 
-/** The four time-of-day skies for a theme style. */
+/** The four time-of-day skies a theme uses. */
 data class SkyPalette(
     val night: SkyLook,
     val morning: SkyLook,
@@ -104,18 +104,14 @@ data class SkyPalette(
 
 object Skies {
     private fun c(v: Long) = Color(v)
-    private val palette: SkyPalette get() = when (Themes.current.style) {
-        ThemeStyle.PORCH -> porchPalette
-        ThemeStyle.CITY -> cityPalette
-        ThemeStyle.PIXEL_8BIT -> pixelPalette
-    }
+    private val palette: SkyPalette get() = Themes.current.sky
     val night get() = palette.night
     val morning get() = palette.morning
     val day get() = palette.day
     val evening get() = palette.evening
 
     // The porch: muted, low-saturation skies in the spirit of the painted time's-up scene.
-    private val porchPalette = SkyPalette(
+    val porchPalette = SkyPalette(
         night = SkyLook(
             stops = listOf(c(0xFF0D1426), c(0xFF131C33), c(0xFF1A2540), c(0xFF222E4A), c(0xFF2A3753), c(0xFF2A3753)),
             far = c(0xFF1B2338), near = c(0xFF0B101C), windows = 1f, cloud = Color.Transparent,
@@ -142,7 +138,7 @@ object Skies {
         ),
     )
 
-    private val cityPalette = SkyPalette(
+    val cityPalette = SkyPalette(
         night = SkyLook(
             stops = listOf(c(0xFF05040D), c(0xFF0A0720), c(0xFF160B2F), c(0xFF27103F), c(0xFF3A1550), c(0xFF4A1A5E)),
             far = c(0xFF1E0F38), near = c(0xFF07040E), windows = 1f, cloud = Color.Transparent,
@@ -170,7 +166,7 @@ object Skies {
     )
 
     // Retro 8-bit: punchy NES / PICO-8 inspired skies across the day.
-    private val pixelPalette = SkyPalette(
+    val pixelPalette = SkyPalette(
         night = SkyLook(
             stops = listOf(c(0xFF090E1C), c(0xFF111B33), c(0xFF1D2B53), c(0xFF253563), c(0xFF2B3E70), c(0xFF2B3E70)),
             far = c(0xFF1A2444), near = c(0xFF13192E), windows = 1f, cloud = Color.Transparent,

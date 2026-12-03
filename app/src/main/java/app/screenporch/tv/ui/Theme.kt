@@ -2,6 +2,9 @@ package app.screenporch.tv.ui
 
 import android.content.Context
 import androidx.annotation.FontRes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +18,9 @@ import app.screenporch.tv.R
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.FolderPaint
 import app.screenporch.tv.data.PersonPaints
+import app.screenporch.tv.sky.Skies
+import app.screenporch.tv.sky.SkyPalette
+import kotlin.math.roundToInt
 
 /** Titles on the porch: Fraunces (SIL OFL), soft and upright. */
 @OptIn(ExperimentalTextApi::class)
@@ -48,8 +54,9 @@ val PixelifySans = FontFamily(
 val Silkscreen = FontFamily(Font(R.font.silkscreen, FontWeight.Normal))
 
 /**
- * The rendering family a theme uses for cards, buttons, tiles, folders, and the sky.
- * Adding a new style makes the compiler flag every surface that needs a branch.
+ * The drawing family a theme uses for cards, buttons, tiles, folders and the horizon.
+ * Only branch on this where the *drawing itself* differs. Sizes, corners, spacing and colours
+ * belong in [Theme] fields so themes that share a style (or a future style) pick them up.
  */
 enum class ThemeStyle {
     /** Paper and ink: cream/plum cards with ink outlines, flat shadows, pastel spots, town horizon. */
@@ -107,6 +114,26 @@ data class Theme(
     val capsLabels: Boolean,
     /** Corner radius of buttons, in design px (999 = a pill). */
     val buttonRadius: Int,
+    /** Time-of-day skies. Themes that share a style can still have their own sky. */
+    val sky: SkyPalette,
+    /** Multiplies rounded corners on panels, tiles, switches and badges (1 = as designed, 0 = square). */
+    val cornerScale: Float = 1f,
+    /** Multiplies big display numbers and titles (clock, PIN digits, totals) for wide faces. */
+    val displayScale: Float = 1f,
+    /** Extra letter spacing for body text, in sp (0 = the font's own). */
+    val bodyTracking: Float = 0f,
+    /** Letter spacing for flat (non-glowing) display text, in em. */
+    val displayTracking: Float = -0.01f,
+    /** Blur of the text shadow when [textShadow] is on (0 = a hard offset shadow). */
+    val textShadowBlur: Float = 12f,
+    /** Text shadows and the flat drop shadow under focused cards. */
+    val shadow: Color = Color(0xCC0A0720),
+    /** The "N min left" badge on the home screen. */
+    val badge: Color = accent,
+    /** Big values inside pickers (the session length). */
+    val valueInk: Color = ink,
+    /** The knob of a switch that's on. */
+    val knob: Color = Color(0xFF0A0720),
     /** Profile, category, and chrome icons used by this theme. */
     val icons: IconSet = Glyphs.defaultIcons,
     /** Optional dark-sky variant swapped in automatically when [Themes.dark] is true. */
@@ -150,12 +177,15 @@ object Themes {
         glow = false, display = Fraunces, body = Figtree, headsupFont = R.font.figtree,
         displayBold = true, textShadow = false, coloredText = false, askHeaderAvatar = false,
         capsLabels = false, buttonRadius = 20,
+        sky = Skies.porchPalette, shadow = Color(0x402A2240), badge = Color(0xFF2A2240), valueInk = Color(0xFF2A2240),
     )
     val porchNight = porchBase.copy(
         ink = Color(0xFFF6EBD6), quiet = Color(0xFFD9D0EE),
         accent = Color(0xFFD9674A), panel = Color(0xFF2B2544),
         second = Color(0xFFA9D5A9), grownUp = Color(0xFFF6EBD6), clock = Color(0xFFF6EBD6),
         scrim = Color(0x8C1F1A33),
+        // copy() keeps the day values, so anything derived from ink has to be restated here.
+        badge = Color(0xFFF6EBD6), valueInk = Color(0xFFF6EBD6),
     )
     val porchDay = porchBase.copy(night = porchNight)
 
@@ -170,6 +200,7 @@ object Themes {
         glow = true, display = TiltNeon, body = null, headsupFont = R.font.tilt_neon,
         displayBold = false, textShadow = true, coloredText = true, askHeaderAvatar = true,
         capsLabels = true, buttonRadius = 999,
+        sky = Skies.cityPalette, badge = Color(0xFFFFE08A), valueInk = Color(0xFFFFF6D6),
     )
 
     val pixel = Theme(
@@ -183,6 +214,9 @@ object Themes {
         glow = false, display = Silkscreen, body = PixelifySans, headsupFont = R.font.silkscreen,
         displayBold = false, textShadow = true, coloredText = true, askHeaderAvatar = true,
         capsLabels = true, buttonRadius = 0, icons = Glyphs.pixelIcons,
+        sky = Skies.pixelPalette, cornerScale = 0f, displayScale = .78f,
+        bodyTracking = 1.5f, displayTracking = .04f, textShadowBlur = 0f,
+        shadow = Color(0xCC090E1C), valueInk = Color(0xFFFFF6D6),
     )
     private val choices = listOf(porchDay, city, pixel)
 
@@ -221,3 +255,10 @@ object Themes {
 
 /** Small labels: "STEP 2 OF 6" in City lights, "Step 2 of 6" on the porch. */
 fun label(s: String) = if (Themes.current.capsLabels) s.uppercase() else s
+
+/** A rounded shape of [px] design px, scaled by the theme's [Theme.cornerScale]. */
+@Composable @ReadOnlyComposable
+fun themedCorners(px: Number): RoundedCornerShape = RoundedCornerShape((px.toFloat() * Themes.current.cornerScale).u)
+
+/** A display size of [px] design px, scaled by the theme's [Theme.displayScale]. */
+fun displaySize(px: Int): Int = (px * Themes.current.displayScale).roundToInt()
