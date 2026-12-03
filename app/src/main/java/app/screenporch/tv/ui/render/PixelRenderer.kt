@@ -226,8 +226,9 @@ object PixelRenderer : ThemeRenderer {
         )
     }
 
+    // The person's own colour first, then two that can never repeat it or each other.
     override fun screenTimeRankColors(person: Person): List<Color> =
-        listOf(Color(person.neon), Color(PERSON_COLORS[3]), Themes.current.grownUp)
+        (listOf(person.neon) + listOf(0xFFFF77A8, 0xFFFFEC27, 0xFF00E436).filter { it != person.neon }.take(2)).map { Color(it) }
 
     @Composable
     override fun screenTimePanelBorder(): Pair<Dp, Color> = 4.u to INK.copy(alpha = .85f)

@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,7 +56,9 @@ import app.screenporch.tv.data.TvApp
 import app.screenporch.tv.data.Week
 import app.screenporch.tv.data.folderOf
 import app.screenporch.tv.sky.LocalSky
+import java.time.DayOfWeek
 import java.time.ZonedDateTime
+import java.util.Locale
 import java.time.format.DateTimeFormatter
 
 private val AMBER get() = Themes.current.clock
@@ -248,7 +251,8 @@ fun HomeScreen(
             val rank = Themes.current.renderer.screenTimeRankColors(p)
             val groups: List<Triple<String, Long, Color>> = week.byApp.entries.sortedByDescending { it.value }.take(3)
                 .mapIndexed { i, e -> Triple(apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key, e.value, rank[i]) }
-            ScreenTimePanel(p, week, groups, now, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.u))
+            // Rests on the porch handrail (its top bar is 46 px up) rather than cutting through the posts.
+            ScreenTimePanel(p, week, groups, now, Modifier.align(Alignment.BottomCenter).padding(bottom = 46.u))
         }
     }
 }
@@ -313,44 +317,55 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
     }
 }
 
-/** This week's screen time: the total, a split bar of the top three, and a bar per day. */
+/**
+ * This week's screen time, read from across the room: the total, the top three apps each with its
+ * own colour tab and time, and a bar per day with its initial. One line of facts, no legend to decode.
+ */
 @Composable
 internal fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, Long, Color>>, now: ZonedDateTime, modifier: Modifier = Modifier) {
     val today = (now.dayOfWeek.value - 1).let { if (now.hour < 5) (it + 6) % 7 else it }
     val maxDay = (week.byDay.maxOrNull() ?: 0L).coerceAtLeast(1L)
-    val panelShape = themedCorners(36)
-    val barShape = themedCorners(8)
-    val dayBarShape = themedCorners(6)
-    // Wide faces need the room for the labels under the bar; give back half of what the numerals lose.
-    val barWidth = (560 * (1f + Themes.current.displayScale) / 2f).u
-    val totalSize = displaySize(48)
+    val panelShape = themedCorners(32)
+    val tabShape = themedCorners(5)
+    val dayBarShape = themedCorners(5)
     val border = Themes.current.renderer.screenTimePanelBorder()
+    val rule = INK.copy(alpha = .14f)
     Row(
-        modifier.widthIn(max = 1728.u).clip(panelShape).background(PANEL).border(border.first, border.second, panelShape)
-            .padding(horizontal = 40.u, vertical = 20.u),
+        modifier.widthIn(max = 1728.u).height(IntrinsicSize.Min).clip(panelShape).background(PANEL).border(border.first, border.second, panelShape)
+            .padding(horizontal = 40.u, vertical = 12.u),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(32.u),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.u)) {
-            Words(label("${p.name} this week"), 20, QUIET.copy(alpha = .85f))
-            Words(durText(week.total), totalSize, INK, neonFace = true)
+        Column {
+            Words(label("${p.name} this week"), 26, QUIET)
+            Words(durText(week.total), displaySize(48), INK, neonFace = true)
         }
         if (groups.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.u)) {
-                Row(Modifier.width(barWidth).height(16.u).clip(barShape), horizontalArrangement = Arrangement.spacedBy(6.u)) {
-                    groups.forEach { (_, ms, c) -> Box(Modifier.weight(ms.toFloat().coerceAtLeast(1f)).fillMaxHeight().background(c)) }
-                }
-                Row(Modifier.widthIn(max = barWidth), horizontalArrangement = Arrangement.spacedBy(24.u)) {
-                    groups.forEach { (name, ms, _) -> Words("$name ${durText(ms)}", 24, INK.copy(alpha = .85f), Modifier.weight(1f, fill = false)) }
+            Box(Modifier.padding(horizontal = 36.u).width(2.u).fillMaxHeight().padding(vertical = 8.u).background(rule))
+            Row(horizontalArrangement = Arrangement.spacedBy(36.u), verticalAlignment = Alignment.CenterVertically) {
+                groups.forEach { (name, ms, c) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.u), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(10.u).height(60.u).clip(tabShape).background(c))
+                        Column {
+                            Words(name, 26, QUIET, Modifier.widthIn(max = 240.u))
+                            Words(durText(ms), 34, INK, bold = true)
+                        }
+                    }
                 }
             }
         }
-        Row(Modifier.height(64.u), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.u)) {
+        Box(Modifier.padding(horizontal = 36.u).width(2.u).fillMaxHeight().padding(vertical = 8.u).background(rule))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.u)) {
             week.byDay.forEachIndexed { d, ms ->
-                val h = if (d > today) 8f else (8f + 56f * ms / maxDay)
-                Box(Modifier.width(12.u).height(h.u).clip(dayBarShape).background(
-                    when { d == today -> PINK; d < today -> INK.copy(alpha = .55f); else -> INK.copy(alpha = .15f) }
-                ))
+                Column(Modifier.width(28.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.u)) {
+                    Box(Modifier.height(44.u), contentAlignment = Alignment.BottomCenter) {
+                        val h = if (d > today) 6f else (6f + 38f * ms / maxDay)
+                        Box(Modifier.width(14.u).height(h.u).clip(dayBarShape).background(
+                            when { d == today -> PINK; d < today -> INK.copy(alpha = .55f); else -> INK.copy(alpha = .15f) }
+                        ))
+                    }
+                    val initial = DayOfWeek.of(d + 1).getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault())
+                    Words(initial, 26, if (d == today) INK else QUIET.copy(alpha = if (d > today) .5f else 1f), bold = d == today, center = true)
+                }
             }
         }
     }

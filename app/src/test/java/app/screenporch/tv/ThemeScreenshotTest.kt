@@ -166,7 +166,7 @@ class ThemeScreenshotTest(
                     apps = sampleApps,
                     repo = repo,
                     now = fixedNow,
-                    week = null,
+                    week = sampleWeek,
                     minutesLeft = 15L,
                     note = null,
                     onFolder = {},
