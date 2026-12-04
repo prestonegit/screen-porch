@@ -3,6 +3,8 @@ package app.screenporch.tv
 import android.content.SharedPreferences
 import app.screenporch.tv.data.PinStore
 import app.screenporch.tv.data.Verdict
+import app.screenporch.tv.ui.FORGOT_AFTER
+import app.screenporch.tv.ui.showsForgotPin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,6 +14,24 @@ class PinTest {
     private var now = 1_000_000L
     private val prefs = FakePrefs()
     private fun store() = PinStore(prefs) { now }
+
+    // "Forgot PIN?": hidden from kids' idle button-pressing, there for a caretaker who really forgot
+
+    @Test fun forgotPinStaysHiddenUntilThePinHasReallyGoneWrong() {
+        assertFalse(showsForgotPin(misses = 0, locked = false))
+        assertFalse(showsForgotPin(misses = FORGOT_AFTER - 1, locked = false))
+        assertTrue(showsForgotPin(misses = FORGOT_AFTER, locked = false))
+    }
+
+    @Test fun aLockoutAlwaysShowsForgotPin() {
+        // Coming back to a locked PIN screen starts the count again, but the lockout itself still shows the way out.
+        assertTrue(showsForgotPin(misses = 0, locked = true))
+    }
+
+    @Test fun forgotPinShowsBeforeTheLockout() {
+        // A caretaker sees it while they can still try: before the 5th wrong PIN locks the screen.
+        assertTrue(FORGOT_AFTER < 5)
+    }
 
     // PINs
 

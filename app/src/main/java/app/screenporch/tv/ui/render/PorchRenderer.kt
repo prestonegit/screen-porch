@@ -261,6 +261,7 @@ object PorchRenderer : ThemeRenderer {
 
     override val showMiddayRays: Boolean = false
     override val showFireflies: Boolean = true
+    override val showPlane: Boolean = false
 
     override fun createHorizonWorld(): HorizonWorld {
         val town = genTown()

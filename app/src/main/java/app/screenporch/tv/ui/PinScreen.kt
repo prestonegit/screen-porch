@@ -48,7 +48,13 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -103,6 +109,7 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
     var row by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var mismatch by remember { mutableStateOf(false) }
+    var misses by remember { mutableIntStateOf(0) }
     var lockedUntil by remember { mutableLongStateOf(lock?.let { family.lockedUntil(it) } ?: 0L) }
     var nowMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     val wrong = remember { Animatable(0f) }
@@ -138,6 +145,7 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                     family.passed(mode.lock)
                     onSuccess()
                 } else {
+                    misses++
                     val until = family.fail(mode.lock, MAX_TRIES, LOCKOUT_MS)
                     if (until > 0) lockedUntil = until
                     miss()
@@ -188,11 +196,11 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         NeonText(shown, color, titleSize.us, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
-        Spacer(Modifier.height(24.u))
-        Row(Modifier.graphicsLayer { translationX = shakeX * density }, horizontalArrangement = Arrangement.spacedBy(46.u)) {
+        Spacer(Modifier.height(44.u))
+        Row(Modifier.graphicsLayer { translationX = shakeX * density }, horizontalArrangement = Arrangement.spacedBy(52.u)) {
             repeat(length) { i -> Dot(on = i < entered.length, color = color) }
         }
-        Spacer(Modifier.height(26.u))
+        Spacer(Modifier.height(48.u))
         Column(
             Modifier
                 .focusRequester(padFr)
@@ -220,7 +228,7 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                     }
                 }
                 .focusable(),
-            verticalArrangement = Arrangement.spacedBy(4.u),
+            verticalArrangement = Arrangement.spacedBy(16.u),
         ) {
             PAD.forEachIndexed { i, keys ->
                 val on = i == row && !locked
@@ -250,10 +258,11 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
             Spacer(Modifier.height(18.u))
             NeonText("${((lockedUntil - nowMs) / 1000) + 1}s", color, 40.us, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
         }
-        if (forgot != null) {
-            Spacer(Modifier.height(18.u))
-            // A quiet way out, not a second call to action: the theme's button at a little over half size.
-            Box(Modifier.shrunk(.6f)) { Pill("Forgot PIN?", color = QUIET, strong = false, onClick = forgot) }
+        // Kids press anything on screen, so the way out stays hidden until the PIN has really gone wrong,
+        // and even then it's a small line of text (down from the last row reaches it).
+        if (forgot != null && showsForgotPin(misses, locked)) {
+            Spacer(Modifier.height(28.u))
+            ForgotLink(color, forgot)
         }
     }
 }
@@ -271,9 +280,24 @@ private fun Dot(on: Boolean, color: Color) {
     )
 }
 
-/** Lays the content out at [k] of its size (unlike a plain scale, which leaves the full-size gap). */
-private fun Modifier.shrunk(k: Float) = layout { m, c ->
-    val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
-    val w = (p.width * k).toInt(); val h = (p.height * k).toInt()
-    layout(w, h) { p.placeWithLayer((w - p.width) / 2, (h - p.height) / 2) { scaleX = k; scaleY = k } }
+/** Wrong tries in one sitting before "Forgot PIN?" shows. A lockout (5 in a row) shows it too, even after leaving and coming back. */
+internal const val FORGOT_AFTER = 3
+internal fun showsForgotPin(misses: Int, locked: Boolean) = locked || misses >= FORGOT_AFTER
+
+/** "Forgot PIN?" as a small, quiet line of text that lights up in [color] when focused. */
+@Composable
+private fun ForgotLink(color: Color, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    Txt(
+        "Forgot PIN?",
+        TextStyle(
+            fontFamily = Themes.current.body, fontSize = 22.us,
+            color = if (focused) color else QUIET.copy(alpha = .7f),
+            textDecoration = if (focused) TextDecoration.Underline else null,
+        ),
+        Modifier.semantics { role = Role.Button }
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
+            .padding(horizontal = 16.u, vertical = 8.u),
+    )
 }
