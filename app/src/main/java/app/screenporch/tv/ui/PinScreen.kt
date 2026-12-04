@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.sky.LocalScene
 import app.screenporch.tv.sky.LocalSky
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -116,11 +118,14 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
         nowMs = SystemClock.elapsedRealtime()
     }
     val locked = nowMs < lockedUntil
+    val reducedMotion = LocalScene.current.reducedMotion
 
     suspend fun miss() {
-        wrong.snapTo(0f)
-        wrong.animateTo(1f, tween(480, easing = LinearEasing))
-        wrong.snapTo(0f)
+        if (!reducedMotion) {
+            wrong.snapTo(0f)
+            wrong.animateTo(1f, tween(480, easing = LinearEasing))
+            wrong.snapTo(0f)
+        }
         entered = ""
     }
 
@@ -151,9 +156,11 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
 
     fun press(key: String) {
         if (busy || locked) return
-        scope.launch {
-            pulse.snapTo(0.94f)
-            pulse.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 700f))
+        if (!reducedMotion) {
+            scope.launch {
+                pulse.snapTo(0.94f)
+                pulse.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 700f))
+            }
         }
         when (key) {
             "" -> Unit
@@ -191,7 +198,12 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                 .focusRequester(padFr)
                 .semantics {
                     contentDescription = "PIN keypad. Up and down choose a row; left, OK and right enter its numbers."
-                    stateDescription = "${entered.length} of $length digits entered. Row ${row + 1}."
+                    stateDescription = if (locked) {
+                        val secs = ((lockedUntil - nowMs) / 1000) + 1
+                        "Locked for $secs seconds."
+                    } else {
+                        "${entered.length} of $length digits entered. Row ${row + 1}."
+                    }
                 }
                 .onKeyEvent { ev ->
                     if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -223,11 +235,11 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                 ) {
                     keys.forEach { k ->
                         val digitSize = displaySize(72).us
-                        Box(Modifier.width(130.u).height(80.u), contentAlignment = Alignment.Center) {
+                        Box(Modifier.width(130.u).heightIn(min = 80.u), contentAlignment = Alignment.Center) {
                             when {
                                 k == DEL -> Box(Modifier.size(52.u).neon(delBaked) { if (on) 1f else .8f })
                                 on -> NeonText(k, color, digitSize, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
-                                else -> Txt(k, TextStyle(fontFamily = Themes.current.display, fontSize = digitSize, color = INK))
+                                else -> Txt(k, TextStyle(fontFamily = Themes.current.display, fontSize = digitSize, color = INK), Modifier.wrapContentSize(unbounded = true))
                             }
                         }
                     }

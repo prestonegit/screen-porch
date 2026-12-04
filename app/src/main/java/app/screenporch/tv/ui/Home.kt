@@ -3,10 +3,8 @@ package app.screenporch.tv.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -21,17 +19,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,7 +47,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import app.screenporch.tv.data.AppRepo
 import app.screenporch.tv.data.Family
-import app.screenporch.tv.data.PERSON_COLORS
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.TvApp
@@ -82,7 +78,7 @@ fun PickPerson(family: Family, now: ZonedDateTime, onPick: (Person) -> Unit) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(48.u), contentPadding = PaddingValues(horizontal = 96.u)) {
                 items(family.people, key = { it.id }) { p ->
                     val i = family.people.indexOf(p)
-                    FocusBox(Color(p.neon), Modifier.size(300.u, 340.u), fr = if (i == 0) first else null, onClick = { onPick(p) }) { f ->
+                    FocusBox(Color(p.neon), Modifier.width(300.u).heightIn(min = 340.u), fr = if (i == 0) first else null, onClick = { onPick(p) }) { f ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.u)) {
                             Avatar(p, 170.u, if (f) 1f else .65f)
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -338,15 +334,27 @@ internal fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, 
         }
         Box(Modifier.padding(horizontal = 36.u).width(2.u).fillMaxHeight().padding(vertical = 8.u).background(rule))
         Row(horizontalArrangement = Arrangement.spacedBy(4.u)) {
+            val locale = Locale.getDefault()
             week.byDay.forEachIndexed { d, ms ->
-                Column(Modifier.width(28.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.u)) {
+                val day = DayOfWeek.of(d + 1)
+                val fullName = day.getDisplayName(java.time.format.TextStyle.FULL, locale)
+                val initial = day.getDisplayName(java.time.format.TextStyle.NARROW, locale)
+                val dayDesc = when {
+                    d == today -> "$fullName, today, ${durText(ms)}"
+                    d < today -> "$fullName, ${durText(ms)}"
+                    else -> fullName
+                }
+                Column(
+                    Modifier.widthIn(min = 28.u).clearAndSetSemantics { contentDescription = dayDesc },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.u),
+                ) {
                     Box(Modifier.height(44.u), contentAlignment = Alignment.BottomCenter) {
                         val h = if (d > today) 6f else (6f + 38f * ms / maxDay)
                         Box(Modifier.width(14.u).height(h.u).clip(dayBarShape).background(
                             when { d == today -> PINK; d < today -> INK.copy(alpha = .55f); else -> INK.copy(alpha = .15f) }
                         ))
                     }
-                    val initial = DayOfWeek.of(d + 1).getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault())
                     Words(initial, 26, if (d == today) INK else QUIET.copy(alpha = if (d > today) .5f else 1f), bold = d == today, center = true)
                 }
             }

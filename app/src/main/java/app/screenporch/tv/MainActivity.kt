@@ -424,12 +424,21 @@ private fun PorchApp(
     }
 
     // Session over: over sixteen seconds the city heads outside.
+    // Keep the finished drawing when a caretaker opens "More time for …?" and cancels back.
     val windDown = remember { Animatable(0f) }
-    LaunchedEffect(screen is Screen.TimeUp) {
+    val inTimeUpFlow = screen is Screen.TimeUp ||
+        (screen is Screen.Start && screen.extending) ||
+        (screen is Screen.Recover && (screen.back as? Screen.Start)?.extending == true) ||
+        (screen is Screen.NewPin && (screen.back as? Screen.Start)?.extending == true)
+    LaunchedEffect(screen is Screen.TimeUp, inTimeUpFlow) {
         if (screen is Screen.TimeUp) {
+            if (windDown.value < 1f) {
+                val remainingMs = ((1f - windDown.value) * 16_000).toInt()
+                windDown.animateTo(1f, tween(if (reducedMotion) 0 else remainingMs, easing = LinearEasing))
+            }
+        } else if (!inTimeUpFlow) {
             windDown.snapTo(0f)
-            windDown.animateTo(1f, tween(if (reducedMotion) 0 else 16_000, easing = LinearEasing))
-        } else windDown.snapTo(0f)
+        }
     }
     // Whatever the time of day, the city empties out: most windows switch off, one by one, as everyone heads outside.
     val skyLook = if (screen is Screen.TimeUp) look.copy(lightsOut = .85f * windDown.value) else look
