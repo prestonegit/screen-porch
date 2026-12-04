@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -199,7 +200,7 @@ object PixelRenderer : ThemeRenderer {
         val big = rememberBaked(Themes.current.icons.folder(f), (130 * k).u, color, LocalSky.current.look.daylit)
         FocusBox(
             color,
-            Modifier.size((280 * k).u, (320 * k).u),
+            Modifier.width((280 * k).u).heightIn(min = (320 * k).u),
             fr = fr,
             selected = false,
             shape = RoundedCornerShape(0.u),

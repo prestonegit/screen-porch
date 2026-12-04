@@ -84,6 +84,8 @@ class DiagStore(
     /** One writer at a time: the background thread and a crashing thread share the temp file. */
     private val ioLock = Any()
     private val buffer = ArrayList<DiagEntry>(MAX_ENTRIES)
+    /** Set by [clear] so a pending startup load doesn't resurrect cleared history. */
+    private var cleared = false
     /** Open until the saved history is merged in, so no write can replace it with startup-only entries. */
     private val loaded = CountDownLatch(if (file != null && async) 1 else 0)
     private val writer = if (async) {
@@ -116,7 +118,10 @@ class DiagStore(
     fun entries(): List<DiagEntry> = synchronized(lock) { buffer.toList() }
 
     fun clear() {
-        synchronized(lock) { buffer.clear() }
+        synchronized(lock) {
+            cleared = true
+            buffer.clear()
+        }
         persist(sync = !async)
     }
 
@@ -218,6 +223,7 @@ class DiagStore(
             val parsed = parseEntriesJson(raw)
             if (parsed.isEmpty()) return
             synchronized(lock) {
+                if (cleared) return
                 // Prepend disk entries before any entries recorded during startup.
                 val merged = ArrayList<DiagEntry>(MAX_ENTRIES)
                 for (e in parsed) {

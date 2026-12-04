@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -77,7 +78,7 @@ fun PickPerson(family: Family, now: ZonedDateTime, onPick: (Person) -> Unit) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(48.u), contentPadding = PaddingValues(horizontal = 96.u)) {
                 items(family.people, key = { it.id }) { p ->
                     val i = family.people.indexOf(p)
-                    FocusBox(Color(p.neon), Modifier.size(300.u, 340.u), fr = if (i == 0) first else null, onClick = { onPick(p) }) { f ->
+                    FocusBox(Color(p.neon), Modifier.width(300.u).heightIn(min = 340.u), fr = if (i == 0) first else null, onClick = { onPick(p) }) { f ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.u)) {
                             Avatar(p, 170.u, if (f) 1f else .65f)
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {

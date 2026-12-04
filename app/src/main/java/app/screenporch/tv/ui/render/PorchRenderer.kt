@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -199,7 +200,7 @@ object PorchRenderer : ThemeRenderer {
         val big = rememberBaked(Themes.current.icons.folder(f), (130 * k).u, INK, LocalSky.current.look.daylit, onSpot = true)
         FocusBox(
             INK,
-            Modifier.size((280 * k).u, (320 * k).u),
+            Modifier.width((280 * k).u).heightIn(min = (320 * k).u),
             fr = fr,
             selected = false,
             shape = RoundedCornerShape((36 * k).u),

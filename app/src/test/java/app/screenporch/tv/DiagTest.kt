@@ -155,6 +155,24 @@ class DiagTest {
     }
 
     @Test
+    fun clearDuringStartupDoesNotResurrectSavedHistory() {
+        val dir = createTempDirectory(prefix = "diag-clear-").toFile()
+        try {
+            val file = File(dir, "diag.json")
+            DiagStore(file = file, clockSec = { 1_700_000_100L }, async = false).event("earlier.launch")
+
+            val store = DiagStore(file = file, clockSec = { 1_700_000_200L }, async = true)
+            store.clear()
+            store.flush()
+
+            assertTrue(store.entries().isEmpty())
+            assertTrue(DiagStore(file = file, async = false).entries().isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun privacyStripsSensitiveMessagesAndExternalFrames() {
         val dir = createTempDirectory(prefix = "diag-privacy-").toFile()
         try {

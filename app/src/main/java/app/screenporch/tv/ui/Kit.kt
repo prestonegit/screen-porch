@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -241,10 +243,10 @@ fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: 
         Words(if (live && minutes > min) "▲  " + lengthText(step(-1)) else " ", 28, QUIET)
         val pickerShape = themedCorners(24)
         Box(
-            Modifier.width(420.u).height(96.u).clip(pickerShape)
+            Modifier.widthIn(min = 420.u).heightIn(min = 96.u).clip(pickerShape)
                 .background(color.copy(alpha = if (live) .28f else if (focused) .18f else .1f))
                 .border(if (focused) 4.u else 2.u, color.copy(alpha = if (focused) 1f else .5f), pickerShape)
-                .padding(vertical = 14.u),
+                .padding(horizontal = 24.u, vertical = 14.u),
             contentAlignment = Alignment.Center,
         ) { Words(lengthText(minutes), displaySize(56), Themes.current.valueInk, neonFace = true) }
         Words(if (live && minutes < 480) "▼  " + lengthText(step(1)) else " ", 28, QUIET)
