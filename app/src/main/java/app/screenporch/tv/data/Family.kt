@@ -77,10 +77,17 @@ class Family private constructor(ctx: Context) {
         savePeople()
     }
 
-    /** Down to one profile (the free plan): everyone else goes, with their PINs; [id] can open every app. */
-    fun keepOnly(id: String) {
+    /** Anything beyond the free home screen: a second person, a PIN, or someone with chosen apps. */
+    val usesHousehold get() = people.size > 1 || people.any { it.restricted || pins.isSet(it.id) }
+
+    /**
+     * Down to the free home screen: one person who can open every app, with no PINs or recovery
+     * code. Everyone else goes, with their app lists.
+     */
+    fun goFree(id: String) {
         val p = person(id) ?: return
-        people.filter { it.id != id }.forEach { pins.clear(it.id) }
+        people.forEach { pins.clear(it.id) }
+        pins.clear(PinStore.RECOVERY)
         people = listOf(p.copy(allApps = true, needsGrownUp = false))
         savePeople()
     }

@@ -10,7 +10,7 @@
 - Named home toolbar/avatar/color controls, switch/selection state semantics, system font scaling.
 - Explicit backup and device-transfer exclusions.
 - Private release signing shared by both apps; no fallback to the debug key.
-- 30-day Play-installed household trial and paid Household Key; source/sideloaded copies stay free.
+- Free tier is a plain home screen (every app, folders/grid, looks; no profiles, PINs, app limits or screen time). The household is a 30-day Play-installed trial, said at setup and in its last week, then a week to choose with "Remind me tomorrow"; paid Household Key, buyable from a phone by QR; source/sideloaded copies stay free.
 - Local bounded diagnostics and user-initiated support export, described in the privacy policy.
 - Automated unit tests and release lint. See `docs/RELEASE_VERIFICATION.md` for current results and limits.
 
@@ -31,7 +31,9 @@ Record device, Android version, artifact/build type, result and evidence for eac
 - Folder/grid navigation using only a remote; all three themes, day/night, enlarged text and TalkBack.
 - Allowed app playback, blocked app, Settings guard and expiration during playback, including both reminders.
 - Home and Back from apps; sleep/wake, process restart and cold reboot; Accessibility disabled/re-enabled.
-- Expired trial, keep-one-profile, key installation/removal and returning from Google Play.
+- Last week of the trial, the week to choose ("Remind me tomorrow", kid sessions never interrupted), after it, switching to the free home screen (PINs, recovery code, app lists and screen time gone; Settings skips PINs and app lists; Add person asks for the key), key installation/removal and returning from Google Play.
+- A single-profile household with a PIN or chosen apps is asked like any other household.
+- Household Key QR scanned on Android and iPhone: the Play page opens and the purchase can install to the TV.
 - Support QR scanned on a phone; decoded summary and fallback code match and exclude household secrets.
 - At least an Android 9 device/emulator and a modern Google TV device; test HDMI-CEC/TV-off on physical hardware.
 

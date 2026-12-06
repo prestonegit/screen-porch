@@ -19,6 +19,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import app.screenporch.tv.ui.u
+import app.screenporch.tv.ui.SettingsScreen
+import app.screenporch.tv.ui.PersonSettingsScreen
+import app.screenporch.tv.ui.PersonPinScreen
+import app.screenporch.tv.ui.keyStatus
+import android.content.pm.PackageManager
 import app.screenporch.tv.ui.Themes
 import app.screenporch.tv.ui.Headline
 import androidx.compose.foundation.layout.padding
@@ -47,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.core.content.ContextCompat
 import app.screenporch.tv.data.AppRepo
@@ -57,6 +63,8 @@ import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.Plan
 import app.screenporch.tv.data.ScreenTime
 import app.screenporch.tv.data.SessionStore
+import app.screenporch.tv.data.Standing
+import app.screenporch.tv.data.Tally
 import app.screenporch.tv.data.TvApp
 import app.screenporch.tv.data.Week
 import app.screenporch.tv.sky.LocalScene
@@ -95,21 +103,32 @@ import app.screenporch.tv.ui.TimeUpScreen
 import app.screenporch.tv.ui.caretakerPinTitle
 import app.screenporch.tv.ui.UnlockPerson
 import app.screenporch.tv.ui.WelcomeScreen
+import app.screenporch.tv.ui.freeMonthNote
+import app.screenporch.tv.ui.keepWords
+import app.screenporch.tv.ui.recapLine
+import app.screenporch.tv.ui.setupNote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 sealed interface Screen {
     // first run (and Settings later)
     data object Welcome : Screen
     data object People : Screen
-    data class EditPerson(val draft: Person, val isNew: Boolean) : Screen
+    data class EditPerson(val draft: Person, val isNew: Boolean, val inSetup: Boolean = true) : Screen
     data class SetPin(val index: Int) : Screen
     data object Layout : Screen
     data object Folders : Screen
     data class PersonApps(val index: Int) : Screen
-    data object Finish : Screen
+    /** The TV's own switches. [back] set: opened from Settings (or a repair), so it returns there instead of finishing setup. */
+    data class Finish(val back: Screen? = null) : Screen
+    // Settings: one page, then one page per person
+    data object Settings : Screen
+    data class PersonSettings(val id: String) : Screen
+    data class PersonPin(val id: String) : Screen
+    data object SettingsFolders : Screen
     // every day
     data object Pick : Screen
     data class Unlock(val id: String) : Screen
@@ -117,7 +136,7 @@ sealed interface Screen {
     data class Home(val id: String) : Screen
     data class FolderOpen(val id: String, val folder: Folder) : Screen
     data class TimeUp(val id: String) : Screen
-    /** Free days over: get the Household Key or keep one profile, then carry on to [next]. */
+    /** The Household Key: get it, go down to the free home screen, or (while there's time) later; then carry on to [next]. */
     data class Keep(val next: Screen, val keepId: String?) : Screen
     /** Forgot PIN: the recovery code, then a new PIN for [id] (a caretaker), then back to [back]. */
     data class Recover(val id: String?, val back: Screen) : Screen
@@ -132,13 +151,15 @@ sealed interface Screen {
     data object Support : Screen
 }
 
-private val Screen.isSetup get() = this is Screen.Welcome || this is Screen.People || this is Screen.EditPerson ||
-    this is Screen.SetPin || this is Screen.Layout || this is Screen.Folders || this is Screen.PersonApps || this is Screen.Finish
+/** Screens full of rows and app tiles: the sky goes plain behind them (no town, moon or clouds to read through). */
+private val Screen.busy get() = this is Screen.Settings || this is Screen.PersonSettings || this is Screen.SettingsFolders ||
+    this is Screen.Folders || this is Screen.PersonApps || this is Screen.FolderOpen || this is Screen.Keep
 
 class MainActivity : ComponentActivity() {
     private lateinit var family: Family
     private lateinit var session: SessionStore
     private lateinit var plan: Plan
+    private lateinit var tally: Tally
     private var screen by mutableStateOf<Screen>(Screen.Pick)
     private var note by mutableStateOf<String?>(null)
     private var resumeTick by mutableIntStateOf(0)
@@ -162,7 +183,8 @@ class MainActivity : ComponentActivity() {
         return when {
             p != null && session.expired() -> Screen.TimeUp(p.id)
             p != null -> Screen.Home(p.id)
-            family.people.size == 1 -> pick(family.people.first())
+            // A single person can still be a household (a PIN, or chosen apps): after its days to choose, that's the moment to ask.
+            family.people.size == 1 -> family.people.first().let { only -> gate(pick(only), only.id, calm = false) }
             else -> Screen.Pick
         }
     }
@@ -181,6 +203,7 @@ class MainActivity : ComponentActivity() {
         family = Family.get(this)
         session = SessionStore.get(this)
         plan = Plan.get(this)
+        tally = Tally.get(this)
         screen = entry()
         readIntent(intent)
         ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -209,15 +232,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Once the free days are over, a household stops at the Household Key screen on the way to [next]. */
-    private fun gate(next: Screen, keepId: String?): Screen =
-        if (plan.mustUnlock(family.people.size)) Screen.Keep(next, keepId ?: firstGrownUp()?.id ?: family.people.firstOrNull()?.id) else next
+    /**
+     * Once the free month is over, a household stops at the Household Key screen on the way to [next].
+     * In the week to choose that's only at a [calm] moment: a caretaker on their own time, never a kid
+     * waiting for the session a caretaker just started.
+     */
+    private fun gate(next: Screen, keepId: String?, calm: Boolean): Screen =
+        if (plan.shouldAsk(family.usesHousehold, calm)) keep(next, keepId) else next
+
+    private fun keep(next: Screen, keepId: String?) =
+        Screen.Keep(next, keepId ?: firstGrownUp()?.id ?: family.people.firstOrNull()?.id)
 
     /** A caretaker PIN exists but its recovery code was never shown: show it now, before [next]. */
     private fun withCode(next: Screen): Screen =
         if (family.needsRecovery) Screen.ShowCode(family.newRecovery(), next) else next
 
-    /** Who stays if the household goes down to one profile: a caretaker with a PIN, else any every-app person. */
+    /** Whose settings stay if the household goes down to the free home screen: a caretaker with a PIN, else any every-app person. */
     private fun firstGrownUp() = family.people.firstOrNull { it.allApps && family.hasPin(it.id) } ?: family.people.firstOrNull { it.allApps }
 
     /** What screens can ask the activity to do. */
@@ -225,16 +255,30 @@ class MainActivity : ComponentActivity() {
         // The key screen comes up right after a caretaker's PIN. A household with no caretaker PIN sees it on "who's watching?".
         fun pick(p: Person) {
             val next = this@MainActivity.pick(p)
-            screen = if (family.grownUpPinExists) next else gate(next, p.id.takeIf { p.allApps })
+            screen = if (family.grownUpPinExists) next else gate(next, p.id.takeIf { p.allApps }, calm = p.allApps)
         }
         fun unlocked(id: String) {
             session.start(id, null)
-            screen = withCode(gate(Screen.Home(id), id.takeIf { family.person(id)?.allApps == true }))
+            val caretaker = family.person(id)?.allApps == true
+            screen = withCode(gate(Screen.Home(id), id.takeIf { caretaker }, calm = caretaker))
         }
         fun started(id: String, minutes: Int, extending: Boolean) {
-            if (extending && session.active == id) session.extend(minutes) else session.start(id, minutes)
-            screen = withCode(gate(Screen.Home(id), null))
+            if (extending && session.active == id) session.extend(minutes)
+            else { session.start(id, minutes); if (minutes > 0) tally.sessionStarted(id) }
+            screen = withCode(gate(Screen.Home(id), null, calm = false))
         }
+        /** A caretaker opening Settings is on their own time: in the week to choose, a good moment to ask. */
+        fun settings(p: Person) {
+            screen = if (plan.standing() == Standing.GRACE) gate(Screen.Settings, p.id, calm = true) else Screen.Settings
+        }
+        /** Settings' "Household Key": buy early, before anyone has to choose. */
+        fun householdKey() { screen = keep(Screen.Settings, null) }
+        /** "Remind me tomorrow" (in the week to choose) or "Not now". */
+        fun later(next: Screen) {
+            if (family.usesHousehold && plan.standing() == Standing.GRACE) plan.remindTomorrow()
+            screen = next
+        }
+        fun timeUp() = tally.timeUp()
         fun leaveSettings() { screen = entry() }
         /** A caretaker PIN opened Settings: back to the screen they were heading for if it can be opened directly, else Settings' front page. The kid's session carries on. */
         fun openSettings(s: Screen.SettingsPin) {
@@ -258,8 +302,9 @@ class MainActivity : ComponentActivity() {
             Diag.event("pin.recover")
             screen = Screen.ShowCode(family.newRecovery(), back)
         }
-        fun keepOnly(id: String) {
-            family.keepOnly(id)
+        /** Down to the free home screen. */
+        fun goFree(id: String) {
+            family.goFree(id)
             session.end(); session.start(id, null)
             screen = Screen.Home(id)
         }
@@ -267,14 +312,16 @@ class MainActivity : ComponentActivity() {
             val play = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${Plan.KEY_PACKAGE}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { startActivity(play) }.onFailure {
                 Diag.fail("launch.market", it)
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${Plan.KEY_PACKAGE}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Plan.KEY_WEB_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     .onFailure { webErr -> Diag.fail("launch.market_web", webErr) }
             }
         }
-        /** Adding a second profile after the free days needs the key; this asks for it first. */
-        fun addPerson(add: () -> Unit) {
-            if (plan.mayAddPerson(family.people.size)) add() else screen = Screen.Keep(Screen.People, null)
+        /** Adding a person after the free month needs the key; this asks for it first. */
+        fun addPerson(back: Screen, add: () -> Unit) {
+            if (plan.mayStart()) add() else screen = keep(back, null)
         }
+        /** PINs and app lists on a free home screen: the key first. */
+        fun needKey(back: Screen) { screen = keep(back, null) }
         fun openSupport() {
             screen = if (family.grownUpPinExists) Screen.SupportPin else Screen.Support
         }
@@ -299,7 +346,7 @@ class MainActivity : ComponentActivity() {
             }
             HomeGuard.REASON_BLOCKED -> {
                 val p = family.person(session.active)
-                if (p != null) { screen = Screen.Home(p.id); note = "That app isn't on ${p.name}'s list" }
+                if (p != null) { screen = Screen.Home(p.id); note = "That app isn't on ${p.name}'s list"; tally.blockedApp() }
             }
             null -> when (val s = screen) {
                 is Screen.FolderOpen -> screen = entry() // Home pressed inside a folder
@@ -314,8 +361,9 @@ class MainActivity : ComponentActivity() {
                 "welcome" -> screen = Screen.Welcome
                 "pick" -> screen = Screen.Pick
                 "people" -> screen = Screen.People
+                "settings" -> screen = Screen.Settings
                 "folders" -> screen = Screen.Folders
-                "finish" -> screen = Screen.Finish
+                "finish" -> screen = Screen.Finish()
                 "support" -> screen = Screen.Support
                 "home" -> session.active?.let { screen = Screen.Home(it) }
                 "expire" -> session.active?.let { session.expireNow(); screen = Screen.TimeUp(it) }
@@ -406,9 +454,16 @@ private fun PorchApp(
     // Shown at once from the last load, refreshed in the background each time the launcher returns.
     val apps by produceState(appCache, resumeTick) { value = withContext(Dispatchers.IO) { repo.everything() }.also { appCache = it } }
     val activeId = session.active
-    val week by produceState<Week?>(null, resumeTick, activeId, clockNow.hour, DemoWeeks.on) {
+    val nowMs = now.toInstant().toEpochMilli()
+    val standing = plan.shownStanding(nowMs)
+    val household = family.usesHousehold
+    // PINs and app lists can be set: free in the free month, then for a household that kept them.
+    val householdOpen = Plan.mayStart(standing) || household
+    // Screen time is the household's: a free home screen doesn't show it (or ask for usage access).
+    val screenTimeOn = Plan.householdOn(standing, household)
+    val week by produceState<Week?>(null, resumeTick, activeId, clockNow.hour, DemoWeeks.on, screenTimeOn) {
         value = when {
-            activeId == null -> null
+            activeId == null || !screenTimeOn -> null
             BuildConfig.DEBUG && DemoWeeks.on -> DemoWeeks.forPerson(family.person(activeId))
             else -> withContext(Dispatchers.IO) {
                 runCatching { screenTime.thisWeek(activeId) }
@@ -451,36 +506,81 @@ private fun PorchApp(
         val u = maxWidth.value / 1920f
         CompositionLocalProvider(LocalScene provides sceneLook, LocalSky provides SkyEnv(skyLook, tick, animate), LocalU provides u) {
             val home = screen is Screen.Home || screen is Screen.FolderOpen || screen is Screen.TimeUp
-            NeonSky(skyLook, tick, animate, introKey = home, sunRight = !home, plain = screen is Screen.FolderOpen || (screen is Screen.Home && family.layout == "grid"))
+            NeonSky(skyLook, tick, animate, introKey = home, sunRight = !home, plain = screen.busy || (screen is Screen.Home && family.layout == "grid"))
             AnimatedContent(targetState = screen, transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(160)) }, label = "screen") { s ->
                 fun person(id: String) = family.person(id)
+                val zone = ZoneId.systemDefault()
+                /** Where the free month stands: on "who's watching?" only near its end, in Settings always. */
+                fun freeNote(settings: Boolean) = freeMonthNote(standing, household, plan.trialEndsAt, plan.chooseBy, nowMs, zone, settings)
+                /** Per-person app lists, unless this is (or has become) a free home screen. */
+                val appsOrFinish: Screen = if (householdOpen) Screen.PersonApps(0) else Screen.Finish()
                 when (s) {
                     Screen.Welcome -> WelcomeScreen { go(Screen.People) }
                     Screen.People -> PeopleStep(
                         family,
                         onEdit = { go(Screen.EditPerson(it, isNew = false)) },
-                        onAdd = { act.addPerson { go(Screen.EditPerson(family.newPerson(), isNew = true)) } },
-                        onNext = { go(Screen.SetPin(0)) },
-                        onTvSettings = if (family.setupDone) ({ repo.openSettings(Settings.ACTION_SETTINGS) }) else null,
-                        onSupport = if (family.setupDone) ({ act.openSupport() }) else null,
-                        onBack = if (family.setupDone) ({ act.leaveSettings() }) else null,
+                        onAdd = { act.addPerson(Screen.People) { go(Screen.EditPerson(family.newPerson(), isNew = true)) } },
+                        onNext = { go(if (householdOpen) Screen.SetPin(0) else Screen.Layout) },
+                        // Setting up: say how long profiles for everyone are free, before anyone adds them.
+                        freeNote = if (Plan.mayStart(standing) && standing != Standing.KEY) setupNote(plan.trialEndsAt, zone) else freeNote(settings = true),
                     )
-                    is Screen.EditPerson -> EditPersonScreen(family, s.draft, s.isNew) { go(Screen.People) }
+                    is Screen.EditPerson -> EditPersonScreen(family, s.draft, s.isNew, inSetup = s.inSetup) {
+                        // From Settings: back to their page once they exist (a new person left unsaved goes back to Settings).
+                        go(if (s.inSetup) Screen.People else if (family.person(s.draft.id) != null) Screen.PersonSettings(s.draft.id) else Screen.Settings)
+                    }
+                    Screen.Settings -> {
+                        val usage = remember(resumeTick) { screenTime.allowed() }
+                        val isHome = remember(resumeTick) {
+                            ctx.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+                                ?.activityInfo?.packageName == ctx.packageName
+                        }
+                        val tvReady = (guardReady || family.people.none { it.restricted }) && (usage || !screenTimeOn) && (isHome || guardReady)
+                        SettingsScreen(
+                            family,
+                            tvReady = tvReady,
+                            keyStatus = keyStatus(standing, household, plan.trialEndsAt, plan.chooseBy, nowMs, zone),
+                            onPerson = { go(Screen.PersonSettings(it.id)) },
+                            onAdd = { act.addPerson(Screen.Settings) { go(Screen.EditPerson(family.newPerson(), isNew = true, inSetup = false)) } },
+                            onFolders = { go(Screen.SettingsFolders) },
+                            onTv = { go(Screen.Finish(back = Screen.Settings)) },
+                            onSupport = { act.openSupport() },
+                            onHouseholdKey = if (standing != Standing.KEY) ({ act.householdKey() }) else null,
+                            onBack = { act.leaveSettings() },
+                        )
+                    }
+                    is Screen.PersonSettings -> person(s.id)?.let { p ->
+                        PersonSettingsScreen(
+                            family, p, apps, householdOpen,
+                            onEdit = { go(Screen.EditPerson(p, isNew = false, inSetup = false)) },
+                            onPin = { go(Screen.PersonPin(p.id)) },
+                            onRemove = if (family.people.size > 1) ({ family.remove(p.id); go(Screen.Settings) }) else null,
+                            onNeedKey = { act.needKey(s) },
+                            onBack = { go(Screen.Settings) },
+                        )
+                    }
+                    is Screen.PersonPin -> person(s.id)?.let { p ->
+                        PersonPinScreen(family, p, onSet = { go(act.withCode(Screen.PersonSettings(p.id))) }, onBack = { go(Screen.PersonSettings(p.id)) })
+                    }
+                    Screen.SettingsFolders -> FoldersStep(family, apps, onNext = { go(Screen.Settings) }, onGrid = null, onBack = { go(Screen.Settings) }, inSetup = false)
                     is Screen.SetPin -> PinStep(
                         family, s.index,
                         onNext = { go(act.withCode(if (s.index + 1 < family.people.size) Screen.SetPin(s.index + 1) else Screen.Layout)) },
                         onBack = { go(if (s.index > 0) Screen.SetPin(s.index - 1) else Screen.People) },
                     )
-                    Screen.Layout -> LayoutStep(family, onBack = { go(Screen.People) }) { go(if (it == "folders") Screen.Folders else Screen.PersonApps(0)) }
-                    Screen.Folders -> FoldersStep(family, apps, onNext = { go(Screen.PersonApps(0)) }, onGrid = { family.chooseLayout("grid"); go(Screen.PersonApps(0)) }, onBack = { go(Screen.Layout) })
+                    Screen.Layout -> LayoutStep(family, onBack = { go(Screen.People) }) { go(if (it == "folders") Screen.Folders else appsOrFinish) }
+                    Screen.Folders -> FoldersStep(family, apps, onNext = { go(appsOrFinish) }, onGrid = { family.chooseLayout("grid"); go(appsOrFinish) }, onBack = { go(Screen.Layout) })
                     is Screen.PersonApps -> PersonAppsStep(
                         family, s.index, apps,
-                        onNext = { go(if (s.index + 1 < family.people.size) Screen.PersonApps(s.index + 1) else Screen.Finish) },
+                        onNext = { go(if (s.index + 1 < family.people.size) Screen.PersonApps(s.index + 1) else Screen.Finish()) },
                         onBack = { go(if (s.index > 0) Screen.PersonApps(s.index - 1) else Screen.Layout) },
                     )
-                    Screen.Finish -> FinishStep(repo, screenTime, resumeTick, onBack = { if (family.setupDone) act.leaveSettings() else go(Screen.PersonApps((family.people.size - 1).coerceAtLeast(0))) }) { act.finishSetup() }
+                    is Screen.Finish -> if (s.back != null) FinishStep(repo, screenTime, resumeTick, askScreenTime = screenTimeOn, doneLabel = "Done", onBack = { go(s.back) }) { go(s.back) }
+                    else FinishStep(repo, screenTime, resumeTick, askScreenTime = screenTimeOn, onBack = {
+                        if (family.setupDone) act.leaveSettings()
+                        else go(if (householdOpen) Screen.PersonApps((family.people.size - 1).coerceAtLeast(0)) else Screen.Layout)
+                    }) { act.finishSetup() }
 
-                    Screen.Pick -> PickPerson(family, clockNow) { act.pick(it) }
+                    Screen.Pick -> PickPerson(family, clockNow, freeNote(settings = false)) { act.pick(it) }
                     is Screen.Unlock -> person(s.id)?.let { p ->
                         CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(p.id, s)) }) {
                             UnlockPerson(p, family, { act.unlocked(p.id) }, { go(Screen.Pick) })
@@ -500,36 +600,38 @@ private fun PorchApp(
                     is Screen.NewPin -> person(s.id)?.let { p ->
                         Box(Modifier.fillMaxSize()) {
                             Scrim()
-                            Box(Modifier.align(Alignment.Center)) {
-                                PinPad("New PIN for ${p.name}", Color(p.neon), PinMode.Create { act.newPin(p.id, it, s.back) }, {}, { go(s.back) }, titleSize = 72)
+                            Box(Modifier.align(Alignment.TopCenter).padding(top = app.screenporch.tv.ui.PAGE_TOP.u)) {
+                                PinPad("New PIN for ${p.name}", Color(p.neon), PinMode.Create { act.newPin(p.id, it, s.back) }, {}, { go(s.back) })
                             }
                         }
                     }
                     is Screen.ShowCode -> RecoveryCodeScreen(s.code) { go(s.next) }
                     is Screen.SettingsPin -> Box(Modifier.fillMaxSize()) {
                         Scrim()
-                        Column(Modifier.align(Alignment.TopCenter).padding(top = 120.u), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.align(Alignment.TopCenter).padding(top = app.screenporch.tv.ui.PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
                             CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
-                                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { act.openSettings(s) }, { go(s.back) }, titleSize = 72)
+                                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { act.openSettings(s) }, { go(s.back) })
                             }
                         }
                     }
                     Screen.SupportPin -> Box(Modifier.fillMaxSize()) {
                         Scrim()
-                        Column(Modifier.align(Alignment.TopCenter).padding(top = 120.u), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.align(Alignment.TopCenter).padding(top = app.screenporch.tv.ui.PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
                             CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, Screen.SupportPin)) }) {
-                                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { go(Screen.Support) }, { go(Screen.People) }, titleSize = 72)
+                                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { go(Screen.Support) }, { go(Screen.Settings) })
                             }
                         }
                     }
-                    Screen.Support -> SupportScreen(onFixLimits = { go(Screen.Finish) }, onBack = { go(Screen.People) })
+                    Screen.Support -> SupportScreen(onFixLimits = { go(Screen.Finish(back = Screen.Settings)) }, onBack = { go(Screen.Settings) })
                     is Screen.Home -> person(s.id)?.let { p ->
                         val left = if (p.restricted && session.endsAt > 0) ((session.endsAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) else null
                         HomeScreen(
                             family, p, apps, repo, clockNow, week, left, note,
+                            // The free home screen has no one to name and no one to switch to.
+                            showPerson = household,
                             onFolder = { go(Screen.FolderOpen(p.id, it)) },
                             onSwitch = { act.switchPerson() },
-                            onSettings = { go(Screen.People) },
+                            onSettings = { act.settings(p) },
                         )
                     }
                     is Screen.FolderOpen -> person(s.id)?.let { p -> FolderScreen(family, p, s.folder, apps, repo) { go(Screen.Home(p.id)) } }
@@ -540,30 +642,39 @@ private fun PorchApp(
                         }
                         // Back from Google Play with the key: carry straight on.
                         LaunchedEffect(plan.hasKey) { if (plan.hasKey) go(s.next) }
-                        val household = family.people.size > 1
+                        val tally = remember { Tally.get(ctx) }
+                        val names = tally.timed.mapNotNull { family.person(it)?.name }.sorted()
+                        val choosing = household && standing >= Standing.GRACE
                         KeepHousehold(
-                            keepName = family.person(s.keepId)?.name,
-                            household = household,
+                            words = keepWords(standing, household, plan.trialEndsAt, plan.chooseBy, zone),
+                            recap = if (household) recapLine(names, tally.sessions, tally.onTime, tally.blocked) else null,
                             onGetKey = { act.getKey() },
-                            onKeepOnly = { s.keepId?.let { act.keepOnly(it) } },
-                            onNotNow = if (household) null else ({ go(s.next) }),
+                            onGoFree = if (choosing) ({ s.keepId?.let { act.goFree(it) } }) else null,
+                            laterLabel = when {
+                                household && standing == Standing.OVER -> null
+                                household && standing == Standing.GRACE -> "Remind me tomorrow"
+                                else -> "Not now"
+                            },
+                            onLater = if (household && standing == Standing.OVER) null else ({ act.later(s.next) }),
                         )
                     }
                     is Screen.TimeUp -> person(s.id)?.let { p ->
+                        LaunchedEffect(Unit) { act.timeUp() }
                         TimeUpScreen(windDown.value, onAddTime = { go(Screen.Start(p.id, extending = true)) }, onDone = { act.switchPerson() })
                     }
                 }
             }
             if (family.setupDone && family.people.any { it.restricted } && !guardReady &&
                 (screen is Screen.Home || screen is Screen.FolderOpen || screen is Screen.Pick)) {
-                Row(Modifier.align(Alignment.BottomCenter).padding(24.u)
-                    .background(Themes.current.panel).padding(horizontal = 32.u, vertical = 16.u),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.u)) {
+                Row(Modifier.align(Alignment.BottomCenter).padding(bottom = app.screenporch.tv.ui.Gap.L.u)
+                    .clip(app.screenporch.tv.ui.themedCorners(28)).background(Themes.current.panel)
+                    .padding(start = app.screenporch.tv.ui.Gap.L.u, end = app.screenporch.tv.ui.Gap.S.u, top = app.screenporch.tv.ui.Gap.S.u, bottom = app.screenporch.tv.ui.Gap.S.u),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(app.screenporch.tv.ui.Gap.L.u)) {
                     Column(Modifier.widthIn(max = 1000.u)) {
-                        Words("App limits aren't working", 30, Themes.current.ink, bold = true)
-                        Words("Apps can stay open after time runs out.", 28, Themes.current.quiet, lines = 2)
+                        Words("App limits aren't working", app.screenporch.tv.ui.Size.BODY, Themes.current.ink, bold = true)
+                        Words("Apps can stay open after time runs out.", app.screenporch.tv.ui.Size.CAPTION, Themes.current.quiet, lines = 2)
                     }
-                    Pill("Fix app limits", onClick = { go(Screen.Finish) })
+                    Pill("Fix app limits", onClick = { go(Screen.Finish()) })
                 }
             }
         }

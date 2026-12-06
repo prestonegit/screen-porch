@@ -410,7 +410,7 @@ object Diag {
             trialDay = plan?.trialDay() ?: 1,
             daysLeft = plan?.daysLeft() ?: 0,
             keyInstalled = plan?.hasKey ?: false,
-            unlocked = plan?.let { !it.mustUnlock(profiles) } ?: true,
+            unlocked = plan?.let { !it.mustUnlock(family?.usesHousehold ?: false) } ?: true,
             entries = entries(),
         )
     }

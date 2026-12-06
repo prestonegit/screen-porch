@@ -64,37 +64,43 @@ private val timeFmt = DateTimeFormatter.ofPattern("h:mm")
 /* ---------------------------------------------------------------- who's watching */
 
 @Composable
-fun PickPerson(family: Family, now: ZonedDateTime, onPick: (Person) -> Unit) {
+fun PickPerson(family: Family, now: ZonedDateTime, freeNote: String? = null, onPick: (Person) -> Unit) {
     val first = remember { FocusRequester() }
     RequestInitialFocus(first)
     BackHandler { }
     val sky = LocalSky.current
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        NeonText(now.format(timeFmt), AMBER, 56.us, Modifier.align(Alignment.TopStart).padding(top = 64.u, start = 104.u), daylit = sky.look.daylit)
+        NeonText(now.format(timeFmt), AMBER, displaySize(56).us, Modifier.align(Alignment.TopStart).padding(top = Gap.XL.u, start = PAGE_X.u), daylit = sky.look.daylit)
         Column(Modifier.fillMaxWidth().padding(top = 200.u), horizontalAlignment = Alignment.CenterHorizontally) {
-            Headline("Who's watching?", size = 96)
-            Spacer(Modifier.height(80.u))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(48.u), contentPadding = PaddingValues(horizontal = 96.u)) {
+            Headline("Who's watching?", size = Size.DISPLAY)
+            Spacer(Modifier.height(Gap.XXL.u))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap.XL.u), contentPadding = PaddingValues(horizontal = PAGE_X.u)) {
                 items(family.people, key = { it.id }) { p ->
                     val i = family.people.indexOf(p)
                     FocusBox(Color(p.neon), Modifier.width(300.u).heightIn(min = 340.u), fr = if (i == 0) first else null, onClick = { onPick(p) }) { f ->
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.u)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
                             Avatar(p, 170.u, if (f) 1f else .65f)
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Words(p.name, 38, INK, neonFace = true)
+                                Words(p.name, Size.LARGE, INK, neonFace = true)
                                 // Whose PIN opens Settings and starts the kids' time: said quietly, not as a badge.
                                 // Every card keeps the line (blank when not a caretaker), so names and faces line up.
                                 val caretaker = family.isCaretaker(p)
                                 // Hidden lines stay out of screen readers too, or every card would say "Caretaker".
-                                Words(label("Caretaker"), 20, QUIET, Modifier.graphicsLayer { alpha = if (caretaker) 1f else 0f }
+                                Words(label("Caretaker"), Size.CAPTION, QUIET, Modifier.graphicsLayer { alpha = if (caretaker) 1f else 0f }
                                     .then(if (caretaker) Modifier else Modifier.clearAndSetSemantics {}))
                             }
                         }
                     }
                 }
             }
+            // The free month's last days, said quietly so its end is no surprise.
+            if (freeNote != null) {
+                Spacer(Modifier.height(Gap.XL.u))
+                FreeMonthNote(freeNote)
+            }
         }
+
     }
 }
 
@@ -102,8 +108,8 @@ fun PickPerson(family: Family, now: ZonedDateTime, onPick: (Person) -> Unit) {
 fun UnlockPerson(p: Person, family: Family, onOk: () -> Unit, onCancel: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        Box(Modifier.fillMaxWidth().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
-            PinPad("Enter ${p.name}'s PIN", Color(p.neon), PinMode.Enter { family.checkPin(p.id, it) }, onOk, onCancel, titleSize = 72)
+        Box(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), contentAlignment = Alignment.TopCenter) {
+            PinPad("Enter ${p.name}'s PIN", Color(p.neon), PinMode.Enter { family.checkPin(p.id, it) }, onOk, onCancel)
         }
     }
 }
@@ -119,27 +125,26 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
     val c = Color(p.neon)
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        Column(Modifier.fillMaxWidth().padding(top = 110.u), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
             if (!askPin) {
                 // Who it's for, then how long. The PIN step that follows says whose PIN, so no headline repeats it.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.u)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.M.u)) {
                     // On the porch a round avatar beside the title read as a second moon, so the name alone says who it's for.
                     if (Themes.current.askHeaderAvatar) Avatar(p, 96.u)
-                    Headline(if (extending) "More time for ${p.name}?" else p.name, Themes.current.grownUp, 76)
+                    Headline(if (extending) "More time for ${p.name}?" else p.name, Themes.current.grownUp)
                 }
-                Spacer(Modifier.height(56.u))
+                Spacer(Modifier.height(Gap.XL.u))
                 RequestInitialFocus(pick, askPin)
-                Words(if (extending) "How much more?" else "How long?", 34, QUIET)
-                Spacer(Modifier.height(16.u))
+                Words(if (extending) "How much more?" else "How long?", Size.LEAD, QUIET)
+                Spacer(Modifier.height(Gap.S.u))
                 LengthPicker(minutes, c, onChange = { minutes = it }, fr = pick, allowNoLimit = !extending || minutes == 0,
                     onDone = { if (family.grownUpPinExists) askPin = true else onStart(minutes) })
                 if (!family.grownUpPinExists) {
-                    Spacer(Modifier.height(24.u))
-                    Words("Give a caretaker a PIN in Settings to lock this.", 22, QUIET)
+                    Spacer(Modifier.height(Gap.M.u))
+                    Words("Give a caretaker a PIN in Settings to lock this.", Size.CAPTION, QUIET)
                 }
             } else {
-                Spacer(Modifier.height(10.u))
-                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false }, titleSize = 72)
+                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false })
             }
         }
     }
@@ -191,6 +196,7 @@ fun HomeScreen(
     onFolder: (Folder) -> Unit,
     onSwitch: () -> Unit,
     onSettings: () -> Unit,
+    showPerson: Boolean = true,
 ) {
     BackHandler { }
     val sky = LocalSky.current
@@ -200,20 +206,26 @@ fun HomeScreen(
 
     Box(Modifier.fillMaxSize()) {
         // top bar (all on the right: the sun lives top left)
-        Row(Modifier.align(Alignment.TopEnd).padding(top = 56.u, end = 96.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(26.u)) {
-            Avatar(p, 60.u)
-            Words(p.name, 30, INK)
+        Row(Modifier.align(Alignment.TopEnd).padding(top = Gap.XL.u, end = PAGE_X.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.M.u)) {
+            // Who's watching is also the way to someone else: press it to switch.
+            if (showPerson) {
+                FocusBox(Color(p.neon), Modifier.semantics { contentDescription = "${p.name}. Switch person" }, shape = themedCorners(999), onClick = onSwitch) {
+                    Row(Modifier.padding(start = Gap.XS.u, end = Gap.M.u, top = Gap.XS.u, bottom = Gap.XS.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+                        Avatar(p, 56.u)
+                        Words(p.name, Size.BODY, INK)
+                    }
+                }
+            }
+            // Their time sits beside their name: whose minutes these are is never a guess.
             if (minutesLeft != null) {
                 Themes.current.renderer.MinutesLeftBadge(minutesLeft)
             }
-            Spacer(Modifier.width(12.u))
             if (!p.restricted) TopIcon(Themes.current.icons.gear, "Settings", onSettings)
-            TopIcon(Themes.current.icons.lock, "Switch person", onSwitch)
-            NeonText(now.format(timeFmt), AMBER, displaySize(56).us, Modifier.padding(start = 20.u), daylit = sky.look.daylit)
+            NeonText(now.format(timeFmt), AMBER, displaySize(56).us, Modifier.padding(start = Gap.S.u), daylit = sky.look.daylit)
         }
         if (note != null) {
             val noteShape = themedCorners(999)
-            Words(note, 28, INK, Modifier.align(Alignment.TopCenter).padding(top = 150.u).clip(noteShape).background(PANEL).padding(horizontal = 34.u, vertical = 14.u))
+            Words(note, Size.BODY, INK, Modifier.align(Alignment.TopCenter).padding(top = 150.u).clip(noteShape).background(PANEL).padding(horizontal = 34.u, vertical = 14.u))
         }
 
         if (useFolders) {
@@ -264,23 +276,33 @@ private fun FolderSign(f: Folder, fr: FocusRequester?, k: Float = 1f, onClick: (
     Themes.current.renderer.FolderSign(f, fr, k, onClick)
 
 @Composable
-private fun AppGrid(apps: List<TvApp>, repo: AppRepo, modifier: Modifier = Modifier) {
+private fun AppGrid(apps: List<TvApp>, repo: AppRepo, modifier: Modifier = Modifier, centered: Boolean = false) {
     val first = remember { FocusRequester() }
     RequestInitialFocus(first, apps.size)
+    val tile: @Composable (Int, TvApp) -> Unit = { i, app ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            SceneTile(width = 300.u, height = 169.u, onClick = { repo.launch(app.pkg) }, focusRequester = if (i == 0) first else null) { AppArt(app) }
+            // The banner already says what the app is; only label apps that have no banner.
+            if (app.banner == null) { Spacer(Modifier.height(Gap.S.u)); Words(app.label, Size.CAPTION, INK.copy(alpha = .85f), Modifier.width(300.u), center = true) }
+        }
+    }
+    // A folder with fewer apps than a row sits in the middle instead of in a corner.
+    if (centered) {
+        Row(
+            modifier.fillMaxWidth().padding(horizontal = PAGE_X.u, vertical = Gap.L.u),
+            horizontalArrangement = Arrangement.spacedBy(Gap.XL.u, Alignment.CenterHorizontally),
+        ) { apps.forEachIndexed { i, app -> tile(i, app) } }
+        return
+    }
+    // Five across on the page frame.
     LazyVerticalGrid(
         columns = GridCells.Fixed(5),
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 120.u, vertical = 36.u), // room for the focus ring
-        horizontalArrangement = Arrangement.spacedBy(40.u),
-        verticalArrangement = Arrangement.spacedBy(40.u),
+        contentPadding = PaddingValues(horizontal = PAGE_X.u, vertical = Gap.L.u), // room for the focus ring
+        horizontalArrangement = Arrangement.spacedBy(Gap.XL.u),
+        verticalArrangement = Arrangement.spacedBy(Gap.XL.u),
     ) {
-        itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                SceneTile(width = 300.u, height = 169.u, onClick = { repo.launch(app.pkg) }, focusRequester = if (i == 0) first else null) { AppArt(app) }
-                // The banner already says what the app is; only label apps that have no banner.
-                if (app.banner == null) { Spacer(Modifier.height(12.u)); Words(app.label, 24, INK.copy(alpha = .85f), Modifier.width(300.u), center = true) }
-            }
-        }
+        itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app -> tile(i, app) }
     }
 }
 
@@ -291,8 +313,8 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
     val mine = apps.orEmpty().filter { p.mayOpen(it.pkg) && folderOf(it, family.moved) == f }
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        NeonText(f.label, Color(f.neon), displaySize(84).us, Modifier.padding(top = 90.u, start = 120.u), daylit = sky.look.daylit)
-        AppGrid(mine, repo, Modifier.padding(top = 260.u))
+        NeonText(f.label, Color(f.neon), displaySize(Size.TITLE).us, Modifier.padding(top = PAGE_TOP.u, start = PAGE_X.u), daylit = sky.look.daylit)
+        AppGrid(mine, repo, Modifier.padding(top = 280.u), centered = mine.size < 5)
     }
 }
 
