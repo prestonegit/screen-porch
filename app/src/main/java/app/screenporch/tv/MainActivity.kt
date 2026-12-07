@@ -115,6 +115,13 @@ import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
+/**
+ * The Household Key screen never stands in front of a PIN: its switch to the free home screen clears every
+ * PIN, so whoever holds the remote could take it. On the way to [Screen.Unlock] or [Screen.Start] it waits
+ * until the PIN is in.
+ */
+internal fun keyScreenMayCover(next: Screen) = next !is Screen.Unlock && next !is Screen.Start
+
 sealed interface Screen {
     // first run (and Settings later)
     data object Welcome : Screen
@@ -237,10 +244,11 @@ class MainActivity : ComponentActivity() {
     /**
      * Once the free month is over, a household stops at the Household Key screen on the way to [next].
      * In the week to choose that's only at a [calm] moment: a caretaker on their own time, never a kid
-     * waiting for the session a caretaker just started.
+     * waiting for the session a caretaker just started. Never before a PIN ([keyScreenMayCover]): unlocked()
+     * and started() ask once it's in.
      */
     private fun gate(next: Screen, keepId: String?, calm: Boolean): Screen =
-        if (plan.shouldAsk(family.usesHousehold, calm)) keep(next, keepId) else next
+        if (keyScreenMayCover(next) && plan.shouldAsk(family.usesHousehold, calm)) keep(next, keepId) else next
 
     private fun keep(next: Screen, keepId: String?) =
         Screen.Keep(next, keepId ?: firstGrownUp()?.id ?: family.people.firstOrNull()?.id)

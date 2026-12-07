@@ -61,4 +61,11 @@ class FreeTierTest {
         assertFalse(family.hasRecovery)
         assertFalse(family.usesHousehold)
     }
+
+    @Test fun theFreeSwitchNeverComesBeforeAPin() {
+        assertFalse(keyScreenMayCover(Screen.Unlock(only.id)))
+        assertFalse(keyScreenMayCover(Screen.Start(only.id)))
+        assertTrue(keyScreenMayCover(Screen.Home(only.id)))
+        assertTrue(keyScreenMayCover(Screen.Settings))
+    }
 }

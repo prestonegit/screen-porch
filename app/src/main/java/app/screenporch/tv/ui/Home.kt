@@ -356,7 +356,7 @@ internal fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, 
         }
         Box(Modifier.padding(horizontal = 36.u).width(2.u).fillMaxHeight().padding(vertical = 8.u).background(rule))
         Row(horizontalArrangement = Arrangement.spacedBy(4.u)) {
-            val locale = Locale.getDefault()
+            val locale: Locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
             week.byDay.forEachIndexed { d, ms ->
                 val day = DayOfWeek.of(d + 1)
                 val fullName = day.getDisplayName(java.time.format.TextStyle.FULL, locale)
