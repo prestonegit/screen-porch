@@ -14,6 +14,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          # The runner's cmdline-tools no longer ship a 'tools' package, so skip the default.
+          packages: 'platform-tools'
       - uses: gradle/actions/setup-gradle@v4
       - run: sdkmanager 'platforms;android-37'
       - run: ./gradlew testDebugUnitTest lintRelease assembleDebug
