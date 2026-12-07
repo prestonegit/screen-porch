@@ -18,7 +18,7 @@ jobs:
           # The runner's cmdline-tools no longer ship a 'tools' package, so skip the default.
           packages: 'platform-tools'
       - uses: gradle/actions/setup-gradle@v4
-      - run: sdkmanager 'platforms;android-37'
+      - run: sdkmanager 'platforms;android-37.0'
       - run: ./gradlew testDebugUnitTest lintRelease assembleDebug
       - run: python3 scripts/prepare-pages.py --check
       - run: node scripts/test-support-page.cjs
