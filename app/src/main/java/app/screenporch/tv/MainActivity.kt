@@ -103,6 +103,8 @@ import app.screenporch.tv.ui.TimeUpScreen
 import app.screenporch.tv.ui.caretakerPinTitle
 import app.screenporch.tv.ui.UnlockPerson
 import app.screenporch.tv.ui.WelcomeScreen
+import app.screenporch.tv.ui.LocalSetupSteps
+import app.screenporch.tv.ui.welcomeHouseholdNote
 import app.screenporch.tv.ui.freeMonthNote
 import app.screenporch.tv.ui.keepWords
 import app.screenporch.tv.ui.recapLine
@@ -320,6 +322,17 @@ class MainActivity : ComponentActivity() {
         fun addPerson(back: Screen, add: () -> Unit) {
             if (plan.mayStart()) add() else screen = keep(back, null)
         }
+        /** "Set up a household" on the first screen: people next, or the key first once the free month is over. */
+        fun setUpHousehold() {
+            if (plan.mayStart()) { family.chooseHomeOnly(false); screen = Screen.People }
+            else screen = keep(Screen.Welcome, null)
+        }
+        /** "Just a home screen": one person who can open every app, nothing else; straight to the layout. */
+        fun setUpHomeOnly() {
+            family.chooseHomeOnly(true)
+            family.people.firstOrNull()?.let { family.goFree(it.id) } ?: family.upsert(family.newPerson())
+            screen = Screen.Layout
+        }
         /** PINs and app lists on a free home screen: the key first. */
         fun needKey(back: Screen) { screen = keep(back, null) }
         fun openSupport() {
@@ -459,8 +472,10 @@ private fun PorchApp(
     val household = family.usesHousehold
     // PINs and app lists can be set: free in the free month, then for a household that kept them.
     val householdOpen = Plan.mayStart(standing) || household
+    // Chose "Just a home screen" and hasn't added a person or PIN since: setup skips people, and there's no screen time.
+    val homeScreenOnly = family.homeOnly && !household
     // Screen time is the household's: a free home screen doesn't show it (or ask for usage access).
-    val screenTimeOn = Plan.householdOn(standing, household)
+    val screenTimeOn = Plan.householdOn(standing, household) && !homeScreenOnly
     val week by produceState<Week?>(null, resumeTick, activeId, clockNow.hour, DemoWeeks.on, screenTimeOn) {
         value = when {
             activeId == null || !screenTimeOn -> null
@@ -504,7 +519,11 @@ private fun PorchApp(
     val sceneLook = SceneLook(Palettes.adultNight, Offset(0f, 0f), 1f - look.night, reducedMotion)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val u = maxWidth.value / 1920f
-        CompositionLocalProvider(LocalScene provides sceneLook, LocalSky provides SkyEnv(skyLook, tick, animate), LocalU provides u) {
+        CompositionLocalProvider(
+            LocalScene provides sceneLook, LocalSky provides SkyEnv(skyLook, tick, animate), LocalU provides u,
+            // "Just a home screen" sets up only the layout, folders and TV settings.
+            LocalSetupSteps provides if (homeScreenOnly && !family.setupDone) listOf(3, 4, 6) else null,
+        ) {
             val home = screen is Screen.Home || screen is Screen.FolderOpen || screen is Screen.TimeUp
             NeonSky(skyLook, tick, animate, introKey = home, sunRight = !home, plain = screen.busy || (screen is Screen.Home && family.layout == "grid"))
             AnimatedContent(targetState = screen, transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(160)) }, label = "screen") { s ->
@@ -513,9 +532,13 @@ private fun PorchApp(
                 /** Where the free month stands: on "who's watching?" only near its end, in Settings always. */
                 fun freeNote(settings: Boolean) = freeMonthNote(standing, household, plan.trialEndsAt, plan.chooseBy, nowMs, zone, settings)
                 /** Per-person app lists, unless this is (or has become) a free home screen. */
-                val appsOrFinish: Screen = if (householdOpen) Screen.PersonApps(0) else Screen.Finish()
+                val appsOrFinish: Screen = if (householdOpen && !homeScreenOnly) Screen.PersonApps(0) else Screen.Finish()
                 when (s) {
-                    Screen.Welcome -> WelcomeScreen { go(Screen.People) }
+                    Screen.Welcome -> WelcomeScreen(
+                        welcomeHouseholdNote(standing, plan.trialEndsAt, zone),
+                        onHousehold = { act.setUpHousehold() },
+                        onHomeOnly = { act.setUpHomeOnly() },
+                    )
                     Screen.People -> PeopleStep(
                         family,
                         onEdit = { go(Screen.EditPerson(it, isNew = false)) },
@@ -567,7 +590,7 @@ private fun PorchApp(
                         onNext = { go(act.withCode(if (s.index + 1 < family.people.size) Screen.SetPin(s.index + 1) else Screen.Layout)) },
                         onBack = { go(if (s.index > 0) Screen.SetPin(s.index - 1) else Screen.People) },
                     )
-                    Screen.Layout -> LayoutStep(family, onBack = { go(Screen.People) }) { go(if (it == "folders") Screen.Folders else appsOrFinish) }
+                    Screen.Layout -> LayoutStep(family, onBack = { go(if (homeScreenOnly) Screen.Welcome else Screen.People) }) { go(if (it == "folders") Screen.Folders else appsOrFinish) }
                     Screen.Folders -> FoldersStep(family, apps, onNext = { go(appsOrFinish) }, onGrid = { family.chooseLayout("grid"); go(appsOrFinish) }, onBack = { go(Screen.Layout) })
                     is Screen.PersonApps -> PersonAppsStep(
                         family, s.index, apps,
@@ -577,7 +600,7 @@ private fun PorchApp(
                     is Screen.Finish -> if (s.back != null) FinishStep(repo, screenTime, resumeTick, askScreenTime = screenTimeOn, doneLabel = "Done", onBack = { go(s.back) }) { go(s.back) }
                     else FinishStep(repo, screenTime, resumeTick, askScreenTime = screenTimeOn, onBack = {
                         if (family.setupDone) act.leaveSettings()
-                        else go(if (householdOpen) Screen.PersonApps((family.people.size - 1).coerceAtLeast(0)) else Screen.Layout)
+                        else go(if (householdOpen && !homeScreenOnly) Screen.PersonApps((family.people.size - 1).coerceAtLeast(0)) else Screen.Layout)
                     }) { act.finishSetup() }
 
                     Screen.Pick -> PickPerson(family, clockNow, freeNote(settings = false)) { act.pick(it) }

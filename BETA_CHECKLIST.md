@@ -33,6 +33,7 @@ Record device, Android version, artifact/build type, result and evidence for eac
 - Home and Back from apps; sleep/wake, process restart and cold reboot; Accessibility disabled/re-enabled.
 - Last week of the trial, the week to choose ("Remind me tomorrow", kid sessions never interrupted), after it, switching to the free home screen (PINs, recovery code, app lists and screen time gone; Settings skips PINs and app lists; Add person asks for the key), key installation/removal and returning from Google Play.
 - A single-profile household with a PIN or chosen apps is asked like any other household.
+- First run: "Just a home screen" goes Layout → Folders → TV settings (no people, PINs, app lists or usage access; step bar says 1–3 of 3) and lands on a plain grid with no profile chip; "Set up a household" runs the full setup, or shows the Household Key screen after the free month.
 - Household Key QR scanned on Android and iPhone: the Play page opens and the purchase can install to the TV.
 - Support QR scanned on a phone; decoded summary and fallback code match and exclude household secrets.
 - At least an Android 9 device/emulator and a modern Google TV device; test HDMI-CEC/TV-off on physical hardware.

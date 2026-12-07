@@ -18,7 +18,19 @@ class FreeTierTest {
     private val family get() = Family.get(RuntimeEnvironment.getApplication())
     private val only get() = family.people.single()
 
-    @Before fun plainHomeScreen() = family.seedSolo()
+    @Before fun plainHomeScreen() { family.seedSolo(); family.chooseHomeOnly(false) }
+
+    @Test fun justAHomeScreenIsRemembered() {
+        family.chooseHomeOnly(true)
+        assertTrue(Family.get(RuntimeEnvironment.getApplication()).homeOnly)
+        assertFalse(family.usesHousehold)
+    }
+
+    @Test fun addingSomeoneLaterMakesAHomeScreenAHousehold() {
+        family.chooseHomeOnly(true)
+        family.upsert(family.newPerson())
+        assertTrue(family.usesHousehold)
+    }
 
     @Test fun aPlainHomeScreenIsNotAHousehold() = assertFalse(family.usesHousehold)
 

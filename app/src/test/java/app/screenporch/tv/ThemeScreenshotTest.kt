@@ -69,6 +69,9 @@ import app.screenporch.tv.ui.KeepHousehold
 import app.screenporch.tv.ui.keepWords
 import app.screenporch.tv.data.Standing
 import app.screenporch.tv.ui.PeopleStep
+import app.screenporch.tv.ui.WelcomeScreen
+import app.screenporch.tv.ui.LayoutStep
+import app.screenporch.tv.ui.LocalSetupSteps
 import app.screenporch.tv.ui.SettingsScreen
 import app.screenporch.tv.ui.PersonSettingsScreen
 import app.screenporch.tv.ui.StartSession
@@ -416,6 +419,26 @@ class ThemeScreenshotTest(
             }
         }
         snapshot("home_free")
+    }
+
+    @Test
+    fun welcomeChoice() {
+        composeRule.setContent {
+            ThemedStage(sunRight = true) { WelcomeScreen("Free until January 4", onHousehold = {}, onHomeOnly = {}) }
+        }
+        snapshot("welcome")
+    }
+
+    @Test
+    fun homeOnlyLayoutStep() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { Family.get(ctx) }
+            ThemedStage(sunRight = true) {
+                CompositionLocalProvider(LocalSetupSteps provides listOf(3, 4, 6)) { LayoutStep(family) {} }
+            }
+        }
+        snapshot("layout_home_only")
     }
 
     @Test

@@ -119,6 +119,14 @@ class Family private constructor(ctx: Context) {
     fun checkGrownUpPin(pin: String) = people.any { it.allApps && pins.isSet(it.id) && pins.check(it.id, pin) }
 
     fun chooseLayout(l: String) { layout = l; prefs.edit().putString("layout", l).apply() }
+
+    /**
+     * Chose "Just a home screen" when setting up: setup skips people, PINs, app lists and screen time.
+     * Adding a person or a PIN later (in Settings) makes it a household like any other.
+     */
+    var homeOnly by mutableStateOf(prefs.getBoolean("home_only", false)); private set
+
+    fun chooseHomeOnly(on: Boolean) { homeOnly = on; prefs.edit().putBoolean("home_only", on).apply() }
     fun toggleHidden(key: String) {
         hidden = if (key in hidden) hidden - key else hidden + key
         prefs.edit().putStringSet("hidden", hidden).apply()

@@ -177,6 +177,13 @@ internal fun keyStatus(standing: Standing, household: Boolean, trialEndsAt: Long
     Standing.OVER -> if (household) "Needed for profiles" else "Free version"
 }
 
+/** Under "Set up a household" on the first screen: how it's free, if it isn't already unlocked. */
+internal fun welcomeHouseholdNote(standing: Standing, trialEndsAt: Long, zone: ZoneId): String? = when (standing) {
+    Standing.KEY -> null
+    Standing.TRIAL, Standing.ENDING -> "Free until ${day(trialEndsAt, zone)}"
+    Standing.GRACE, Standing.OVER -> "With the Household Key"
+}
+
 /** Said while setting up a new TV, so the free month's end is never a surprise. */
 internal fun setupNote(trialEndsAt: Long, zone: ZoneId) =
     "Profiles, PINs, app limits and screen time are free until ${day(trialEndsAt, zone)}. After that, Screen Porch stays free as a simple home screen, or the Household Key keeps everything: one purchase, no subscription."

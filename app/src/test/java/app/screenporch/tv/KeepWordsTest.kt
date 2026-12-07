@@ -6,6 +6,7 @@ import app.screenporch.tv.ui.freeMonthNote
 import app.screenporch.tv.ui.keepWords
 import app.screenporch.tv.ui.recapLine
 import app.screenporch.tv.ui.setupNote
+import app.screenporch.tv.ui.welcomeHouseholdNote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -80,6 +81,13 @@ class KeepWordsTest {
         val note = setupNote(trialEnd, zone)
         assertTrue(note, note.startsWith("Profiles, PINs, app limits and screen time are free until ${date(trialEnd)}."))
         assertTrue(note, note.contains("Screen Porch stays free as a simple home screen"))
+    }
+
+    @Test fun theFirstScreenSaysHowTheHouseholdIsFree() {
+        assertEquals("Free until ${date(trialEnd)}", welcomeHouseholdNote(Standing.TRIAL, trialEnd, zone))
+        assertEquals("Free until ${date(trialEnd)}", welcomeHouseholdNote(Standing.ENDING, trialEnd, zone))
+        assertEquals("With the Household Key", welcomeHouseholdNote(Standing.OVER, trialEnd, zone))
+        assertNull(welcomeHouseholdNote(Standing.KEY, trialEnd, zone))
     }
 
     @Test fun theKeyScreenSaysWhatHappensNext() {

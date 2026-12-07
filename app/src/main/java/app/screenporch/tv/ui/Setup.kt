@@ -78,7 +78,11 @@ fun Scrim() {
 /* ---------------------------------------------------------------- welcome */
 
 @Composable
-fun WelcomeScreen(onStart: () -> Unit) {
+/**
+ * The first screen: a household (profiles, PINs, app limits and screen time; [householdNote] says how
+ * it's free) or just a home screen (every app, free for good), which skips everything about people.
+ */
+fun WelcomeScreen(householdNote: String?, onHousehold: () -> Unit, onHomeOnly: () -> Unit) {
     val go = remember { FocusRequester() }
     RequestInitialFocus(go)
     BackHandler { }
@@ -87,16 +91,30 @@ fun WelcomeScreen(onStart: () -> Unit) {
         Scrim()
         Column(Modifier.align(Alignment.TopCenter).padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
             NeonText("Screen Porch", PINK, displaySize(150).us, daylit = sky.look.daylit)
-            Spacer(Modifier.height(Gap.XL.u))
+            Spacer(Modifier.height(Gap.L.u))
             Words("A calmer home screen for everyone who watches this TV.", Size.LARGE, INK)
-            Spacer(Modifier.height(Gap.XXL.u))
-            Pill("Get started", fr = go, onClick = onStart)
-            Spacer(Modifier.height(Gap.XL.u))
-            // Privacy in one plain line under the button, not a card fighting the town for the corner.
+            Spacer(Modifier.height(Gap.S.u))
+            // Privacy in one plain line under the promise, not a card fighting the town for the corner
+            // (and above the choices, so it never lands on the rooftops).
             Words("No ads, no account. Your family's details stay on this TV.", Size.BODY, QUIET)
+            Spacer(Modifier.height(Gap.XL.u))
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.XXL.u)) {
+                WelcomeChoice(PINK, "Set up a household", "Profiles, PINs, app limits and screen time", householdNote, go, onHousehold)
+                WelcomeChoice(QUIET, "Just a home screen", "Every app, in folders or a grid", "Free, always", null, onHomeOnly)
+            }
         }
     }
 }
+
+@Composable
+private fun WelcomeChoice(color: Color, title: String, what: String, note: String?, fr: FocusRequester?, onClick: () -> Unit) =
+    FocusBox(color, Modifier.size(620.u, 280.u), fr = fr, onClick = onClick) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+            Words(title, displaySize(46), INK, neonFace = true)
+            Words(what, Size.BODY, QUIET, center = true, lines = 2)
+            if (note != null) Words(note, Size.BODY, INK, bold = true)
+        }
+    }
 
 /* ---------------------------------------------------------------- people */
 

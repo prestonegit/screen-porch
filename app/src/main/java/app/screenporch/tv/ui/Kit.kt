@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.selected as semanticsSelected
@@ -187,9 +188,18 @@ internal fun Modifier.focusGlow(
 fun Pill(text: String, color: Color = PINK, modifier: Modifier = Modifier, fr: FocusRequester? = null, strong: Boolean = true, onClick: () -> Unit) =
     Themes.current.renderer.Pill(text, color, modifier, fr, strong, onClick)
 
+/**
+ * The full setup's step numbers (1 to 6) this setup actually goes through, when it's shorter than the
+ * full household setup: "Just a home screen" is Layout, Folders and Finish (3, 4 and 6). Null: all six.
+ */
+val LocalSetupSteps = staticCompositionLocalOf<List<Int>?> { null }
+
 /** Setup progress: "Step 2 of 6 · PINs" beside six short marks, top left, clear of the moon. */
 @Composable
-fun StepBar(step: Int, label: String, total: Int = 6) {
+fun StepBar(fullStep: Int, label: String, fullTotal: Int = 6) {
+    val steps = LocalSetupSteps.current
+    val step = steps?.indexOf(fullStep)?.takeIf { it >= 0 }?.plus(1) ?: fullStep
+    val total = steps?.size ?: fullTotal
     Row(
         Modifier.padding(start = PAGE_X.u, top = Gap.XL.u),
         verticalAlignment = Alignment.CenterVertically,
