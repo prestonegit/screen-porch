@@ -258,6 +258,7 @@ object PixelRenderer : ThemeRenderer {
 
     override val showMiddayRays: Boolean = false
     override val showFireflies: Boolean = false
+    override val showPlane: Boolean = true
 
     override fun createHorizonWorld(): HorizonWorld {
         val pixelWorld = genPixelWorld()

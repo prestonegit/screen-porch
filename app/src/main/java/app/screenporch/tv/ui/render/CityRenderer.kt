@@ -298,6 +298,7 @@ object CityRenderer : ThemeRenderer {
 
     override val showMiddayRays: Boolean = true
     override val showFireflies: Boolean = false
+    override val showPlane: Boolean = true
 
     override fun createHorizonWorld(): HorizonWorld {
         val city = genCity()

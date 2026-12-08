@@ -109,6 +109,8 @@ interface ThemeRenderer {
 
     val showMiddayRays: Boolean
     val showFireflies: Boolean
+    /** A passing plane's blinking lights. Off on the painted porch, where they read as a stray dot drifting across the sky. */
+    val showPlane: Boolean
 
     fun createHorizonWorld(): HorizonWorld
 

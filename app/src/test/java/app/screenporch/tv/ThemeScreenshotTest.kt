@@ -364,6 +364,31 @@ class ThemeScreenshotTest(
         snapshot("pin_caretaker")
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun caretakerPinAfterWrongTries() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx).also { it.passed("pin") } }
+            ThemedStage(sunRight = true) {
+                Scrim()
+                Box(Modifier.fillMaxSize().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
+                    CompositionLocalProvider(LocalForgotPin provides {}) {
+                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {}, titleSize = 72)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        repeat(3) {
+            composeRule.onRoot().performKeyInput { repeat(4) { pressKey(Key.Nine) } }
+            composeRule.mainClock.advanceTimeBy(1_000)
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Forgot PIN?").assertExists()
+        snapshot("pin_forgot")
+    }
+
     @Test
     fun startSession() {
         composeRule.setContent {

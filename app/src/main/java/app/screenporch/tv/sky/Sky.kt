@@ -436,8 +436,9 @@ private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
     val morning = look.dawnSun > .4f
     val night = look.night > .5f
 
-    LaunchedEffect(animate) {
-        if (!animate) return@LaunchedEffect
+    val plane = Themes.current.renderer.showPlane
+    LaunchedEffect(animate, plane) {
+        if (!animate || !plane) { planeAt = 0L; return@LaunchedEffect }
         kotlinx.coroutines.delay(6000)
         while (true) {
             planeLtr = Random.nextBoolean(); planeY = 110f + Random.nextFloat() * 170f
@@ -481,7 +482,7 @@ private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
                 drawStars(TWINKLERS, look, tw)
             }
             // plane: red + white strobes, 34 s across
-            if (planeAt > 0 && now > 0) {
+            if (plane && planeAt > 0 && now > 0) {
                 val p = (now - planeAt) / 34_000f
                 if (p in 0f..1f) {
                     val x = if (planeLtr) -40 + p * 2000 else 1960 - p * 2000
