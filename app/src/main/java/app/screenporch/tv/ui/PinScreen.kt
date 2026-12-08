@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,7 +99,7 @@ private val PAD = listOf(
  * Down from the last row leaves the pad, so buttons placed below it can be reached.
  */
 @Composable
-fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, onCancel: () -> Unit, titleSize: Int = Size.TITLE, takeFocus: Boolean = true, length: Int = PIN_LEN) {
+fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, onCancel: () -> Unit, titleSize: Int = Size.TITLE, takeFocus: Boolean = true, length: Int = PIN_LEN, note: String? = null) {
     val family = Family.get(LocalContext.current)
     val lock = (mode as? PinMode.Enter)?.lock
     val forgot = if (mode is PinMode.Enter) LocalForgotPin.current else null
@@ -196,6 +197,11 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         NeonText(shown, color, titleSize.us, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
+        // What the PIN is for sits right under the question it explains.
+        if (note != null) {
+            Spacer(Modifier.height(Gap.S.u))
+            Words(note, Size.BODY, QUIET, center = true, lines = 2, modifier = Modifier.widthIn(max = 1100.u))
+        }
         Spacer(Modifier.height(44.u))
         Row(Modifier.graphicsLayer { translationX = shakeX * density }, horizontalArrangement = Arrangement.spacedBy(52.u)) {
             repeat(length) { i -> Dot(on = i < entered.length, color = color) }

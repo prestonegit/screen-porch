@@ -349,10 +349,9 @@ fun PersonSetupStep(
             PersonPage.CARETAKER_PIN -> {
                 val grownUp = family.people.first { it.allApps }
                 Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Words("A caretaker's PIN starts ${p.name.possessive} watching. Choose one for ${grownUp.name}.", Size.BODY, QUIET, center = true, lines = 2)
-                    Spacer(Modifier.height(Gap.M.u))
                     PinPad(
                         title = "${grownUp.name.possessive} PIN",
+                        note = "A caretaker's PIN starts ${p.name.possessive} watching. Choose one for ${grownUp.name}.",
                         color = Color(grownUp.neon),
                         mode = PinMode.Create { family.setPin(grownUp.id, it) },
                         onSuccess = { forward(p) },
@@ -447,10 +446,9 @@ private fun OwnPin(family: Family, p: Person, why: String, doneLabel: String, on
                 Pill("Remove it", color = QUIET, strong = false) { family.clearPin(p.id); has = false }
             }
         } else {
-            Words(why, Size.BODY, QUIET, center = true, lines = 2)
-            Spacer(Modifier.height(Gap.M.u))
             PinPad(
                 title = "A PIN for ${p.name}?",
+                note = why,
                 color = c,
                 mode = PinMode.Create { family.setPin(p.id, it) },
                 onSuccess = onDone,
@@ -655,7 +653,10 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, askScreen
     val steps = finishSettings(askScreenTime, googleTv, guard)
     val first = remember { FocusRequester() }
     // Coming back (or starting over after a restart) lands on the first thing still to do.
-    var setting by remember { mutableIntStateOf(steps.firstOrNull { !complete(it) } ?: steps.last()) }
+    // Until someone picks a step (Continue, or a trip to Settings) it follows what's still to do, so a guard
+    // that connects a moment late (right after an install) moves the screen on instead of parking it on "ready".
+    var picked by remember { mutableStateOf<Int?>(null) }
+    val setting = picked ?: steps.firstOrNull { !complete(it) } ?: steps.last()
     // The home step drops out on Google TV once the guard is on: land on what's left.
     val cur = setting.takeIf { it in steps } ?: steps.last()
     val repairing = Family.get(ctx).setupDone
@@ -665,7 +666,7 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, askScreen
     // Google Play asks for a clear explanation, and a yes, before sending anyone to Accessibility settings.
     if (disclosing) {
         AccessibilityDisclosure(
-            onAgree = { disclosing = false; SettingsTrip.start(SettingsTrip.For.ACCESSIBILITY); repo.openAccessibility() },
+            onAgree = { disclosing = false; picked = cur; SettingsTrip.start(SettingsTrip.For.ACCESSIBILITY); repo.openAccessibility() },
             onCancel = { disclosing = false },
         )
         return
@@ -692,8 +693,8 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, askScreen
     fun next() {
         val at = steps.indexOf(cur)
         if (repairing || at == steps.lastIndex) {
-            if (needsGuard && !guard) setting = 0 else onDone()
-        } else setting = steps[at + 1]
+            if (needsGuard && !guard) picked = 0 else onDone()
+        } else picked = steps[at + 1]
     }
     Box(Modifier.fillMaxSize()) {
         Scrim()
@@ -712,8 +713,8 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, askScreen
                 if (complete) next()
                 else when (cur) {
                     0 -> disclosing = true
-                    1 -> { SettingsTrip.start(SettingsTrip.For.USAGE); repo.openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS) }
-                    else -> { SettingsTrip.start(SettingsTrip.For.HOME); repo.openSettings(Settings.ACTION_HOME_SETTINGS) }
+                    1 -> { picked = cur; SettingsTrip.start(SettingsTrip.For.USAGE); repo.openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS) }
+                    else -> { picked = cur; SettingsTrip.start(SettingsTrip.For.HOME); repo.openSettings(Settings.ACTION_HOME_SETTINGS) }
                 }
             }
             if (!complete && (cur != 0 || !needsGuard)) {

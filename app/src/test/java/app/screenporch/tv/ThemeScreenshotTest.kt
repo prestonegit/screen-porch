@@ -458,10 +458,10 @@ class ThemeScreenshotTest(
     }
 
     /** One page of a kid's setup, on the demo family's first kid. */
-    private fun wizardPage(page: PersonPage, name: String, plain: Boolean = false) {
+    private fun wizardPage(page: PersonPage, name: String, plain: Boolean = false, noPins: Boolean = false) {
         composeRule.setContent {
             val ctx = LocalContext.current
-            val family = remember { demoFamily(ctx) }
+            val family = remember { demoFamily(ctx).also { f -> if (noPins) f.people.forEach { f.clearPin(it.id) } } }
             val kid = family.people.indexOfFirst { it.restricted }
             ThemedStage(sunRight = true, plain = plain) {
                 CompositionLocalProvider(LocalSetupSteps provides listOf(1, 2, 3, 4, 6)) {
@@ -476,6 +476,8 @@ class ThemeScreenshotTest(
     @Test fun wizardApps() = wizardPage(PersonPage.APPS, "wizard_apps", plain = true)
     @Test fun wizardStart() = wizardPage(PersonPage.START, "wizard_start")
     @Test fun wizardLength() = wizardPage(PersonPage.LENGTH, "wizard_length")
+    @Test fun wizardPin() = wizardPage(PersonPage.PIN, "wizard_pin", noPins = true)
+    @Test fun wizardCaretakerPin() = wizardPage(PersonPage.CARETAKER_PIN, "wizard_caretaker_pin", noPins = true)
 
     @Test
     fun welcomeChoice() {
