@@ -1,7 +1,5 @@
 package app.screenporch.tv.ui
 
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -55,13 +53,19 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.possessive
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.PERSON_COLORS
 import app.screenporch.tv.data.Person
+import app.screenporch.tv.data.PersonPage
+import app.screenporch.tv.data.PersonWizard
 import app.screenporch.tv.data.ScreenTime
 import app.screenporch.tv.data.TvApp
 import app.screenporch.tv.data.AppRepo
 import app.screenporch.tv.data.Diag
+import app.screenporch.tv.data.SettingsTrip
+import app.screenporch.tv.data.isDefaultHome
+import app.screenporch.tv.data.isGoogleTv
 import app.screenporch.tv.data.folderOf
 import app.screenporch.tv.sky.LocalSky
 
@@ -249,44 +253,211 @@ fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, inSetup: Boo
     }
 }
 
-/* ---------------------------------------------------------------- PINs */
+/* ---------------------------------------------------------------- each person, a page at a time */
 
+/**
+ * Setting up one person in small pages: caretaker or kid, then (for a kid) their apps, how they
+ * start watching, and how long; a PIN where one is needed. [onPage] moves within this person,
+ * [onNext] means they're done, [onBack] leaves them backwards.
+ */
 @Composable
-fun PinStep(family: Family, index: Int, onNext: () -> Unit, onBack: () -> Unit) {
+fun PersonSetupStep(
+    family: Family,
+    index: Int,
+    page: PersonPage,
+    apps: List<TvApp>?,
+    onPage: (PersonPage) -> Unit,
+    onNext: () -> Unit,
+    onBack: () -> Unit,
+) {
     val p = family.people.getOrNull(index) ?: run { LaunchedEffect(Unit) { onNext() }; return }
     val c = Color(p.neon)
-    var has by remember(p.id) { mutableStateOf(family.hasPin(p.id)) }
+    fun forward(q: Person) { PersonWizard.next(q, page, family.grownUpPinExists)?.let(onPage) ?: onNext() }
+    fun choose(q: Person) { family.upsert(q); forward(q) }
+    fun backward() { PersonWizard.back(p, page)?.let(onPage) ?: onBack() }
+    BackHandler { backward() }
+    val nextName = family.people.getOrNull(index + 1)?.name
+    val doneLabel = if (nextName != null) "Next: $nextName" else "Continue"
+
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        StepBar(2, "PINs")
-        Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (has) {
-                val keep = remember { FocusRequester() }
-                RequestInitialFocus(keep)
-                BackHandler { onBack() }
-                Headline("${p.name} has a PIN", c)
-                Spacer(Modifier.height(Gap.XL.u))
-                Row(horizontalArrangement = Arrangement.spacedBy(Gap.L.u)) {
-                    Pill("Keep it", fr = keep, onClick = onNext)
-                    Pill("Remove it", color = QUIET, strong = false) { family.clearPin(p.id); has = false }
+        StepBar(2, "${p.name}, ${pageLabel(p, page)}")
+        when (page) {
+            PersonPage.KIND -> WizardPage(p, "Who is ${p.name}?", "This decides what ${p.name} can open, and whether someone has to start their watching.") {
+                val first = remember(p.id) { FocusRequester() }
+                RequestInitialFocus(first, p.id)
+                Row(horizontalArrangement = Arrangement.spacedBy(Gap.XXL.u)) {
+                    ChoiceCard(c, "A caretaker", "Opens every app, Settings too. Their PIN starts watching for the kids.",
+                        chosen = p.allApps, fr = if (p.allApps) first else null) { choose(p.copy(allApps = true, needsGrownUp = false)) }
+                    ChoiceCard(c, "A kid", "Opens only the apps you choose, for as long as you say.",
+                        chosen = !p.allApps, fr = if (p.allApps) null else first) { choose(p.copy(allApps = false)) }
                 }
-            } else {
-                Words(
-                    if (p.allApps) "Optional. A PIN keeps others out of ${p.name}'s profile and lets ${p.name} start or extend someone else's session."
-                    else "Optional. A PIN keeps others out of ${p.name}'s profile.",
-                    Size.BODY, QUIET,
-                )
-                Spacer(Modifier.height(Gap.M.u))
-                PinPad(
-                    title = "A PIN for ${p.name}?",
-                    color = c,
-                    mode = PinMode.Create { family.setPin(p.id, it) },
-                    onSuccess = onNext,
-                    onCancel = onBack,
-                )
-                Spacer(Modifier.height(Gap.M.u))
-                Pill("Skip, no PIN", color = QUIET, strong = false, onClick = onNext)
             }
+
+            PersonPage.PIN -> {
+                val caretakerFor = p.allApps
+                OwnPin(
+                    family, p,
+                    why = if (caretakerFor) "Recommended. ${p.name.possessive} PIN starts watching for the kids and opens Settings. Without a caretaker PIN, anyone can start."
+                    else "Optional. A PIN keeps others out of ${p.name.possessive} profile.",
+                    doneLabel = doneLabel,
+                    onDone = { forward(p) },
+                    onBack = { backward() },
+                )
+            }
+
+            PersonPage.APPS -> {
+                val first = remember(p.id) { FocusRequester() }
+                RequestInitialFocus(first, apps != null)
+                WizardHeader(p, "What can ${p.name} open?")
+                Column(
+                    Modifier.fillMaxSize().padding(start = PAGE_X.u, end = PAGE_X.u, top = 290.u, bottom = 176.u)
+                        .clip(themedCorners(28)).background(PANEL).padding(Gap.L.u),
+                ) {
+                    Words(if (p.apps.isEmpty()) "Choose the apps ${p.name} can open. Everything else stays hidden." else "${p.name} can open ${appCount(p.apps.size)}", Size.BODY, INK)
+                    Spacer(Modifier.height(Gap.M.u))
+                    LazyVerticalGrid(GridCells.Fixed(6), contentPadding = PaddingValues(Gap.XS.u), horizontalArrangement = Arrangement.spacedBy(Gap.M.u), verticalArrangement = Arrangement.spacedBy(Gap.M.u)) {
+                        items(apps.orEmpty(), key = { it.pkg }) { app ->
+                            val on = app.pkg in p.apps
+                            AppChip(app, c, on = on, fr = if (app.pkg == apps?.firstOrNull()?.pkg) first else null) {
+                                family.upsert(p.copy(apps = if (on) p.apps - app.pkg else p.apps + app.pkg))
+                            }
+                        }
+                    }
+                }
+                Pill("Continue", modifier = Modifier.align(Alignment.BottomEnd).padding(end = PAGE_X.u, bottom = Gap.XXL.u)) { forward(p) }
+            }
+
+            PersonPage.START -> WizardPage(p, "How does ${p.name} start watching?", "You can change this any time in Settings.") {
+                val first = remember(p.id) { FocusRequester() }
+                RequestInitialFocus(first, p.id)
+                val caretaker = family.people.any { it.allApps }
+                Row(horizontalArrangement = Arrangement.spacedBy(Gap.XXL.u)) {
+                    if (caretaker) {
+                        ChoiceCard(c, "A caretaker starts it", "${p.name} picks their profile, a caretaker chooses how long and enters their PIN. When time's up, the TV comes back here.",
+                            chosen = p.needsGrownUp, fr = if (p.needsGrownUp) first else null) { choose(p.copy(needsGrownUp = true)) }
+                    }
+                    ChoiceCard(c, "On their own", "${p.name} can start any time, with just their apps and no time limit.",
+                        chosen = !p.needsGrownUp || !caretaker, fr = if (p.needsGrownUp && caretaker) null else first) { choose(p.copy(needsGrownUp = false)) }
+                }
+                if (!caretaker) {
+                    Spacer(Modifier.height(Gap.L.u))
+                    Words("To have a caretaker start it, go back to People and make someone a caretaker.", Size.BODY, QUIET, center = true, lines = 2)
+                }
+            }
+
+            PersonPage.CARETAKER_PIN -> {
+                val grownUp = family.people.first { it.allApps }
+                Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Words("A caretaker's PIN starts ${p.name.possessive} watching. Choose one for ${grownUp.name}.", Size.BODY, QUIET, center = true, lines = 2)
+                    Spacer(Modifier.height(Gap.M.u))
+                    PinPad(
+                        title = "${grownUp.name.possessive} PIN",
+                        color = Color(grownUp.neon),
+                        mode = PinMode.Create { family.setPin(grownUp.id, it) },
+                        onSuccess = { forward(p) },
+                        onCancel = { backward() },
+                    )
+                    Spacer(Modifier.height(Gap.M.u))
+                    Pill("Let ${p.name} start on their own", color = QUIET, strong = false) {
+                        family.upsert(p.copy(needsGrownUp = false)); onPage(PersonPage.PIN)
+                    }
+                }
+            }
+
+            PersonPage.LENGTH -> WizardPage(
+                p, "How long can ${p.name} watch?",
+                "Each time a caretaker starts it, the time begins here and they can change it then. When it's up, the TV comes back to Screen Porch and a caretaker can add more.",
+            ) {
+                val first = remember(p.id) { FocusRequester() }
+                RequestInitialFocus(first, p.id)
+                val choices = listOf(30, 45, 60, 90, 120, 0)
+                val mine = p.sessionMin.takeIf { it in choices } ?: 60
+                Row(horizontalArrangement = Arrangement.spacedBy(Gap.L.u)) {
+                    choices.forEach { m ->
+                        FocusBox(c, Modifier.size(220.u, 160.u), fr = if (m == mine) first else null, selected = m == p.sessionMin, onClick = {
+                            family.upsert(p.copy(sessionMin = m)); onNext()
+                        }) {
+                            Words(lengthText(m), Size.LARGE, INK, neonFace = true)
+                            if (m == p.sessionMin) CheckBadge(c, Modifier.align(Alignment.TopEnd).padding(Gap.S.u))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(Gap.L.u))
+                Words(if (nextName != null) "Then on to $nextName." else "Then on to how the home screen looks.", Size.BODY, QUIET)
+            }
+        }
+    }
+}
+
+private fun pageLabel(p: Person, page: PersonPage) = when (page) {
+    PersonPage.KIND -> "who they are"
+    PersonPage.PIN -> "PIN"
+    PersonPage.APPS -> "apps"
+    PersonPage.START -> "starting"
+    PersonPage.CARETAKER_PIN -> "caretaker PIN"
+    PersonPage.LENGTH -> "how long"
+}
+
+@Composable
+private fun WizardHeader(p: Person, title: String) =
+    Row(Modifier.padding(start = PAGE_X.u, top = PAGE_TOP.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.M.u)) {
+        Avatar(p, 96.u)
+        Headline(title, Color(p.neon))
+    }
+
+/** A centred page: who it's about, the question, a line on what it means, then the choices. */
+@Composable
+private fun WizardPage(p: Person, title: String, what: String, content: @Composable () -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u, start = PAGE_X.u, end = PAGE_X.u), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.M.u)) {
+            Avatar(p, 96.u)
+            Headline(title, Color(p.neon))
+        }
+        Spacer(Modifier.height(Gap.S.u))
+        Words(what, Size.BODY, QUIET, center = true, lines = 3)
+        Spacer(Modifier.height(Gap.XL.u))
+        content()
+    }
+
+/** One answer to a wizard question: a big card that says what choosing it means. */
+@Composable
+private fun ChoiceCard(color: Color, title: String, what: String, chosen: Boolean, fr: FocusRequester?, onClick: () -> Unit) =
+    FocusBox(color, Modifier.size(640.u, 300.u), fr = fr, selected = chosen, onClick = onClick) {
+        Column(Modifier.padding(horizontal = Gap.L.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+            Words(title, displaySize(44), INK, neonFace = true)
+            Words(what, Size.BODY, QUIET, center = true, lines = 3)
+        }
+        if (chosen) CheckBadge(color, Modifier.align(Alignment.TopEnd).padding(Gap.M.u))
+    }
+
+/** A person's own PIN: keep or remove one they have, or make one (or skip). */
+@Composable
+private fun OwnPin(family: Family, p: Person, why: String, doneLabel: String, onDone: () -> Unit, onBack: () -> Unit) {
+    val c = Color(p.neon)
+    var has by remember(p.id) { mutableStateOf(family.hasPin(p.id)) }
+    Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (has) {
+            val keep = remember { FocusRequester() }
+            RequestInitialFocus(keep)
+            Headline("${p.name} has a PIN", c)
+            Spacer(Modifier.height(Gap.XL.u))
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.L.u)) {
+                Pill(if (doneLabel == "Continue") "Keep it" else "Keep it, $doneLabel", fr = keep, onClick = onDone)
+                Pill("Remove it", color = QUIET, strong = false) { family.clearPin(p.id); has = false }
+            }
+        } else {
+            Words(why, Size.BODY, QUIET, center = true, lines = 2)
+            Spacer(Modifier.height(Gap.M.u))
+            PinPad(
+                title = "A PIN for ${p.name}?",
+                color = c,
+                mode = PinMode.Create { family.setPin(p.id, it) },
+                onSuccess = onDone,
+                onCancel = onBack,
+            )
+            Spacer(Modifier.height(Gap.M.u))
+            Pill("Skip, no PIN", color = QUIET, strong = false, onClick = onDone)
         }
     }
 }
@@ -426,8 +597,8 @@ private fun MoveApp(app: TvApp, from: Folder, onMove: (Folder) -> Unit) {
 
 /** An app as a small labelled tile. */
 @Composable
-fun AppChip(app: TvApp, color: Color, hint: String? = null, on: Boolean? = null, onClick: () -> Unit) {
-    FocusBox(color, Modifier.fillMaxWidth().height(150.u), selected = on == true, shape = RoundedCornerShape(18.u), onClick = onClick) { f ->
+fun AppChip(app: TvApp, color: Color, hint: String? = null, on: Boolean? = null, fr: FocusRequester? = null, onClick: () -> Unit) {
+    FocusBox(color, Modifier.fillMaxWidth().height(150.u), fr = fr, selected = on == true, shape = RoundedCornerShape(18.u), onClick = onClick) { f ->
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.XS.u)) {
             Box(Modifier.size(140.u, 64.u), contentAlignment = Alignment.Center) { AppArt(app, 56.u) }
             Words(
@@ -443,81 +614,32 @@ fun AppChip(app: TvApp, color: Color, hint: String? = null, on: Boolean? = null,
     }
 }
 
-/* ---------------------------------------------------------------- apps per person */
-
-@Composable
-fun PersonAppsStep(family: Family, index: Int, apps: List<TvApp>?, onNext: () -> Unit, onBack: () -> Unit) {
-    val p = family.people.getOrNull(index) ?: run { LaunchedEffect(Unit) { onNext() }; return }
-    val c = Color(p.neon)
-    val first = remember(p.id) { FocusRequester() }
-    RequestInitialFocus(first, p.id)
-    BackHandler { onBack() }
-    fun save(q: Person) = family.upsert(q)
-    val nextName = family.people.getOrNull(index + 1)?.name
-
-    Box(Modifier.fillMaxSize()) {
-        Scrim()
-        StepBar(5, "Apps for each person")
-        Row(Modifier.padding(start = PAGE_X.u, top = PAGE_TOP.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.M.u)) {
-            Avatar(p, 96.u)
-            Headline("What can ${p.name} open?", c)
-        }
-        // Same shape as a person's page in Settings: the switches on the left, their apps on the right.
-        Row(
-            Modifier.fillMaxSize().padding(start = PAGE_X.u, end = PAGE_X.u, top = 290.u, bottom = 176.u),
-            horizontalArrangement = Arrangement.spacedBy(Gap.XL.u),
-        ) {
-            Column(Modifier.width(680.u), verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
-                SettingRow("Every app", color = c, fr = first, trailing = { Switch(p.allApps, c) }, onClick = { save(p.copy(allApps = !p.allApps)) })
-                if (p.restricted) {
-                    SettingRow("Needs a caretaker to start", color = c, trailing = { Switch(p.needsGrownUp, c) }, onClick = { save(p.copy(needsGrownUp = !p.needsGrownUp)) })
-                    if (p.needsGrownUp) LengthRow("How long they can watch", p.sessionMin, c, onChange = { save(p.copy(sessionMin = it)) })
-                }
-            }
-            val panelShape = themedCorners(28)
-            Column(Modifier.weight(1f).fillMaxHeight().clip(panelShape).background(PANEL).padding(Gap.L.u)) {
-                if (p.allApps) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
-                            Words("${p.name} can open every app", Size.LEAD, INK, center = true)
-                            Words("Including Settings and the Play Store. Turn off Every app to choose.", Size.BODY, QUIET, center = true, lines = 2)
-                        }
-                    }
-                } else {
-                    Words(if (p.apps.isEmpty()) "Choose what ${p.name} can open" else "${p.name} can open ${appCount(p.apps.size)}", Size.BODY, INK)
-                    Spacer(Modifier.height(Gap.M.u))
-                    LazyVerticalGrid(GridCells.Fixed(4), contentPadding = PaddingValues(Gap.XS.u), horizontalArrangement = Arrangement.spacedBy(Gap.M.u), verticalArrangement = Arrangement.spacedBy(Gap.M.u)) {
-                        items(apps.orEmpty(), key = { it.pkg }) { app ->
-                            val on = app.pkg in p.apps
-                            AppChip(app, c, on = on) { save(p.copy(apps = if (on) p.apps - app.pkg else p.apps + app.pkg)) }
-                        }
-                    }
-                }
-            }
-        }
-        Pill(
-            if (nextName != null) "Next: $nextName" else "Continue",
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = PAGE_X.u, bottom = Gap.XXL.u),
-            onClick = onNext,
-        )
-    }
-}
-
 /* ---------------------------------------------------------------- finish */
+
+/** The TV switches setup asks for, in order: 0 app limits (Accessibility), 1 weekly report (usage access), 2 home screen. */
+internal fun finishSettings(askScreenTime: Boolean, googleTv: Boolean, guard: Boolean): List<Int> = buildList {
+    add(0)
+    if (askScreenTime) add(1)
+    // On Google TV the guard already sends Home here, and choosing a home app does nothing more.
+    if (!(googleTv && guard)) add(2)
+}
 
 @Composable
 fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, askScreenTime: Boolean = true, doneLabel: String = "Back to TV", onBack: (() -> Unit)? = null, onDone: () -> Unit) {
     BackHandler { onBack?.invoke() }
     val ctx = LocalContext.current
+    // Checked every second, not only on coming back: Settings may never hand the screen back by itself.
     val guard by produceState(HomeGuard.ready(ctx), resumeTick) {
         while (true) { value = HomeGuard.ready(ctx); delay(1000) }
     }
-    val needsGuard = Family.get(ctx).people.any { it.restricted }
-    val usage = remember(resumeTick) { screenTime.allowed() }
-    val home = remember(resumeTick) {
-        ctx.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
-            ?.activityInfo?.packageName == ctx.packageName
+    val home by produceState(isDefaultHome(ctx), resumeTick) {
+        while (true) { value = isDefaultHome(ctx); delay(1000) }
     }
+    val usage by produceState(screenTime.allowed(), resumeTick) {
+        while (true) { value = screenTime.allowed(); delay(1000) }
+    }
+    val googleTv = remember { isGoogleTv(ctx) }
+    val needsGuard = Family.get(ctx).people.any { it.restricted }
     var prevGuard by remember { mutableStateOf(guard) }
     var prevUsage by remember { mutableStateOf(usage) }
     var prevHome by remember { mutableStateOf(home) }
@@ -527,50 +649,55 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, askScreen
         if (!prevHome && home) Diag.event("perm.home")
         prevGuard = guard; prevUsage = usage; prevHome = home
     }
+    // Back in Screen Porch: whatever trip was under way is over.
+    LaunchedEffect(resumeTick) { SettingsTrip.end() }
+    fun complete(i: Int) = when (i) { 0 -> guard; 1 -> usage; else -> home }
+    val steps = finishSettings(askScreenTime, googleTv, guard)
     val first = remember { FocusRequester() }
-    var setting by remember { mutableIntStateOf(0) }
+    // Coming back (or starting over after a restart) lands on the first thing still to do.
+    var setting by remember { mutableIntStateOf(steps.firstOrNull { !complete(it) } ?: steps.last()) }
+    // The home step drops out on Google TV once the guard is on: land on what's left.
+    val cur = setting.takeIf { it in steps } ?: steps.last()
     val repairing = Family.get(ctx).setupDone
     var disclosing by remember { mutableStateOf(false) }
-    if (!disclosing) RequestInitialFocus(first, setting)
+    if (!disclosing) RequestInitialFocus(first, cur)
 
     // Google Play asks for a clear explanation, and a yes, before sending anyone to Accessibility settings.
     if (disclosing) {
         AccessibilityDisclosure(
-            onAgree = { disclosing = false; repo.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+            onAgree = { disclosing = false; SettingsTrip.start(SettingsTrip.For.ACCESSIBILITY); repo.openAccessibility() },
             onCancel = { disclosing = false },
         )
         return
     }
 
-    val complete = when (setting) { 0 -> guard; 1 -> usage; else -> home }
-    val title = when (setting) {
+    val complete = complete(cur)
+    val title = when (cur) {
         0 -> if (!askScreenTime) (if (guard) "The Home button is ready" else "Let Home open Screen Porch")
             else if (guard) "App limits are ready" else "Let Screen Porch close apps"
-        1 -> if (usage) "Screen time is ready" else "See how long everyone watches"
+        1 -> if (usage) "The weekly report is ready" else "A weekly watch report"
         else -> if (home) "Your home screen is ready" else "Open Screen Porch with Home"
     }
-    val explanation = when (setting) {
-        0 -> if (!askScreenTime) "On Google TV, this lets the Home button bring you back to Screen Porch."
+    val explanation = when (cur) {
+        0 -> if (!askScreenTime) "This lets the Home button bring you back to Screen Porch."
             else "This lets Screen Porch block apps you've ruled out and close them when time runs out."
-        1 -> "Show this week's time for each person and app. This is optional."
-        else -> "Choose Screen Porch as your TV's home screen. On Google TV, the first setting already handles the Home button."
+        1 -> "Shows this week's watching for each person and app, in Settings. It doesn't limit anything, and it's optional."
+        else -> "Choose Screen Porch as your TV's home screen, so the Home button opens it."
     }
-    val instruction = when (setting) {
-        0 -> "Choose Screen Porch in Accessibility, then turn it on."
-        1 -> "In the next screen: choose Screen Porch, then allow usage access."
-        else -> "Choose Screen Porch from the list of home apps."
+    val instruction = when (cur) {
+        0 -> "In Accessibility, scroll all the way down to Services, choose Screen Porch, then Enable, then OK. You'll come back here by yourself."
+        1 -> "Next, scroll all the way down to Screen Porch and switch it on. You'll come back here by yourself."
+        else -> "Choose Screen Porch from the list of home apps." + if (guard) " You'll come back here by yourself." else " If your remote has no Home button, press Back when you're done."
     }
     fun next() {
-        if ((repairing || setting == 2) && needsGuard && !guard) {
-            setting = 0
-        } else if (repairing || setting == 2) onDone()
-        // A free home screen has no screen time to ask about.
-        else if (setting == 0 && !askScreenTime) setting = 2
-        else setting++
+        val at = steps.indexOf(cur)
+        if (repairing || at == steps.lastIndex) {
+            if (needsGuard && !guard) setting = 0 else onDone()
+        } else setting = steps[at + 1]
     }
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        if (!repairing) StepBar(6, if (askScreenTime) "TV settings, ${setting + 1} of 3" else "TV settings, ${if (setting == 0) 1 else 2} of 2")
+        if (!repairing) StepBar(6, "TV settings, ${steps.indexOf(cur) + 1} of ${steps.size}")
         Column(Modifier.fillMaxSize().padding(start = 220.u, end = 220.u, top = PAGE_TOP.u, bottom = Gap.XXL.u)
             .verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Gap.M.u)) {
@@ -579,26 +706,24 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, askScreen
             if (!complete) Words(instruction, Size.BODY, QUIET, center = true, lines = 3)
             else Words("You're all set for this step.", Size.BODY, QUIET)
             Spacer(Modifier.height(20.u))
-            val action = when (setting) {
-                0 -> Settings.ACTION_ACCESSIBILITY_SETTINGS
-                1 -> Settings.ACTION_USAGE_ACCESS_SETTINGS
-                else -> Settings.ACTION_HOME_SETTINGS
-            }
-            Pill(if (complete) (if (repairing) doneLabel else if (setting == 2) "Finish" else "Continue")
-                else when (setting) { 0 -> if (askScreenTime) "Turn on app limits" else "Turn on the Home button"; 1 -> "Set up screen time"; else -> "Choose home screen" }, fr = first) {
+            val last = steps.indexOf(cur) == steps.lastIndex
+            Pill(if (complete) (if (repairing) doneLabel else if (last) "Finish" else "Continue")
+                else when (cur) { 0 -> if (askScreenTime) "Turn on app limits" else "Turn on the Home button"; 1 -> "Set up the report"; else -> "Choose home screen" }, fr = first) {
                 if (complete) next()
-                else if (setting == 0) disclosing = true
-                else repo.openSettings(action)
+                else when (cur) {
+                    0 -> disclosing = true
+                    1 -> { SettingsTrip.start(SettingsTrip.For.USAGE); repo.openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS) }
+                    else -> { SettingsTrip.start(SettingsTrip.For.HOME); repo.openSettings(Settings.ACTION_HOME_SETTINGS) }
+                }
             }
-            if (!complete && (setting != 0 || !needsGuard)) {
-                Pill(if (setting == 2) "Finish without this" else "Skip for now", color = QUIET, strong = false) { next() }
+            if (!complete && (cur != 0 || !needsGuard)) {
+                Pill(if (last) "Finish without this" else "Skip for now", color = QUIET, strong = false) { next() }
             }
-
         }
     }
 }
 
-/** What the Accessibility switch is for, in plain words, before Android's own screen opens. */
+/** What the Accessibility switch is for, in plain words, before Android's own screens open. */
 @Composable
 private fun AccessibilityDisclosure(onAgree: () -> Unit, onCancel: () -> Unit) {
     val agree = remember { FocusRequester() }
@@ -607,14 +732,14 @@ private fun AccessibilityDisclosure(onAgree: () -> Unit, onCancel: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Scrim()
         Column(
-            Modifier.align(Alignment.Center).width(1240.u).clip(RoundedCornerShape(32.u)).background(PANEL)
+            Modifier.align(Alignment.Center).width(1300.u).clip(RoundedCornerShape(32.u)).background(PANEL)
                 .border(2.u, INK.copy(alpha = .15f), RoundedCornerShape(32.u)).padding(Gap.XXL.u),
             verticalArrangement = Arrangement.spacedBy(Gap.M.u),
         ) {
             Words("Let Screen Porch manage app limits?", Size.HEADING, INK, neonFace = true, lines = 2)
-            Words("Android calls this permission Accessibility.", Size.BODY, INK, lines = 2)
-            Words("Screen Porch sees which app is open. It uses that to block apps, end timed sessions, show time-left reminders and handle the Home button.", Size.BODY, QUIET, lines = 4)
-            Words("It can't read the screen or what you type. This information stays on your TV.", Size.BODY, INK, lines = 2)
+            Words("Android calls this permission Accessibility. Screen Porch uses it for one thing: noticing which app is open, so it can block apps, end timed sessions, show time-left reminders and answer the Home button.", Size.BODY, INK, lines = 4)
+            Words("Android will warn that Screen Porch \"can collect all of the text you type\". That's Android's standard warning for this permission. Screen Porch can't read the screen or anything you type, and nothing it sees leaves this TV.", Size.BODY, QUIET, lines = 4)
+            Words("Next: scroll all the way down to Services, choose Screen Porch, then Enable, then OK on Android's warning. You'll come back here by yourself.", Size.BODY, INK, lines = 3)
             Spacer(Modifier.height(Gap.S.u))
             Row(horizontalArrangement = Arrangement.spacedBy(Gap.L.u)) {
                 Pill("I agree, open settings", fr = agree, onClick = onAgree)

@@ -92,14 +92,14 @@ object PorchRenderer : ThemeRenderer {
         val src = remember { MutableInteractionSource() }
         val focused by src.collectIsFocusedAsState()
         val s by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "paper")
-        val edge = if (fill != null) SPOT_INK else INK
+        val edge = if (fill != null) SPOT_INK else Themes.current.edge
         Box(
             modifier
                 .graphicsLayer { scaleX = s; scaleY = s }
                 .focusGlow(focused, PINK, shape, 26.u, alpha = .60f, dropColor = Themes.current.shadow, dropOffset = if (focused) 10.u else Dp(0f))
                 .clip(shape)
                 .background(fill ?: PANEL)
-                .border(if (focused) 5.u else INK_LINE.u, if (focused || selected) PINK else edge.copy(alpha = if (dashed) .45f else 1f), shape)
+                .border(if (focused) 5.u else INK_LINE.u, if (focused || selected) PINK else edge.copy(alpha = edge.alpha * if (dashed) .45f else 1f), shape)
                 .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
                 .clickable(interactionSource = src, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center,
@@ -153,7 +153,7 @@ object PorchRenderer : ThemeRenderer {
         // A pastel spot with the drawing in ink, outlined like the time's-up scene.
         val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit, onSpot = true)
         Box(
-            Modifier.size(size).clip(CircleShape).background(color).border(3.u, INK, CircleShape),
+            Modifier.size(size).clip(CircleShape).background(color).border(3.u, Themes.current.edge, CircleShape),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(size * .56f).neon(baked) { 1f }) }
     }

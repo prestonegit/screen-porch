@@ -36,6 +36,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.screenporch.tv.data.AppRepo
 import app.screenporch.tv.data.Family
 import app.screenporch.tv.data.Person
+import app.screenporch.tv.data.PersonPage
+import app.screenporch.tv.ui.PersonSetupStep
 import app.screenporch.tv.data.TvApp
 import app.screenporch.tv.data.Week
 import app.screenporch.tv.sky.LocalSky
@@ -429,6 +431,26 @@ class ThemeScreenshotTest(
         }
         snapshot("home_free")
     }
+
+    /** One page of a kid's setup, on the demo family's first kid. */
+    private fun wizardPage(page: PersonPage, name: String, plain: Boolean = false) {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx) }
+            val kid = family.people.indexOfFirst { it.restricted }
+            ThemedStage(sunRight = true, plain = plain) {
+                CompositionLocalProvider(LocalSetupSteps provides listOf(1, 2, 3, 4, 6)) {
+                    PersonSetupStep(family, kid, page, sampleApps, onPage = {}, onNext = {}, onBack = {})
+                }
+            }
+        }
+        snapshot(name)
+    }
+
+    @Test fun wizardKind() = wizardPage(PersonPage.KIND, "wizard_kind")
+    @Test fun wizardApps() = wizardPage(PersonPage.APPS, "wizard_apps", plain = true)
+    @Test fun wizardStart() = wizardPage(PersonPage.START, "wizard_start")
+    @Test fun wizardLength() = wizardPage(PersonPage.LENGTH, "wizard_length")
 
     @Test
     fun welcomeChoice() {

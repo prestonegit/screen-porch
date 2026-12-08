@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_guard_label">Screen Porch</string>
-    <string name="home_guard_desc">Opens Screen Porch when Home is pressed, returns to Screen Porch when someone opens an app not on their list or their session ends, and shows time-left reminders. Reads nothing on screen.</string>
+    <string name="home_guard_desc">Screen Porch only notices which app is open. It uses that to open Screen Porch when Home is pressed, close apps that aren\'t on someone\'s list or when their time is up, and show time-left reminders. It can\'t read the screen or anything you type, and nothing leaves this TV.</string>
 </resources>

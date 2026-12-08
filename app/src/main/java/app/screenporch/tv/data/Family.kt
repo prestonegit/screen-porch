@@ -13,6 +13,10 @@ import java.util.UUID
 object PersonPaints { var current by mutableStateOf(listOf(0xFFA9D5A9, 0xFFF2B8C9, 0xFFF7D99B, 0xFFB7C9E2, 0xFFD9C4E8)) }
 val PERSON_COLORS: List<Long> get() = PersonPaints.current
 const val AVATAR_COUNT = 8
+val DEFAULT_NAMES = listOf("Big Kids", "Little Kids")
+
+/** "Sam's", but "Big Kids'": a name ending in s takes just the apostrophe. */
+val String.possessive: String get() = if (endsWith("s") || endsWith("S")) "$this'" else "$this's"
 
 /**
  * Someone who uses the TV. [allApps] people can open anything; everyone else only [apps].
@@ -57,12 +61,14 @@ class Family private constructor(ctx: Context) {
 
     fun newPerson(): Person {
         val n = people.size
+        // The usual first two: the caretaker with every app, then the little ones who need them to start.
         return Person(
             id = UUID.randomUUID().toString(),
-            name = "Person ${n + 1}",
+            name = DEFAULT_NAMES.getOrNull(n)?.takeIf { d -> people.none { it.name == d } } ?: "Person ${n + 1}",
             avatar = n % AVATAR_COUNT,
             color = n % PERSON_COLORS.size,
             allApps = n == 0,
+            needsGrownUp = n != 0,
         )
     }
 
@@ -161,7 +167,13 @@ class Family private constructor(ctx: Context) {
         finishSetup()
     }
 
-    fun finishSetup() { setupDone = true; prefs.edit().putBoolean("setup_done", true).apply() }
+    fun finishSetup() { setupDone = true; prefs.edit().putBoolean("setup_done", true).remove("setup_spot").apply() }
+
+    /** Where first-run setup had got to (null once it's done, or before it starts). */
+    val setupSpot: SetupSpot? get() = if (setupDone) null else SetupSpot.decode(prefs.getString("setup_spot", null))
+    fun saveSetupSpot(spot: SetupSpot) {
+        if (!setupDone) prefs.edit().putString("setup_spot", spot.encode()).apply()
+    }
 
     private fun loadPeople(): List<Person> {
         val raw = prefs.getString("people", null) ?: return emptyList()

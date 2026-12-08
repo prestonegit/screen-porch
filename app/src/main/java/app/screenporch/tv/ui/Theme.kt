@@ -301,6 +301,8 @@ data class Theme(
     ),
     /** Colours for the time's-up drawn scene ([DrawnScene] and [TimeUpScreen]). */
     val timeUp: TimeUpPalette = TimeUpPalettes.porch,
+    /** The outline of a resting card (Porch). Night softens it so a dark room isn't a grid of bright lines. */
+    val edge: Color = ink,
     /** Optional dark-sky variant swapped in automatically when [Themes.dark] is true. */
     val night: Theme? = null,
 ) {
@@ -310,6 +312,8 @@ data class Theme(
 
 object Themes {
     private val pastels = listOf(0xFFA9D5A9, 0xFFF2B8C9, 0xFFF7D99B, 0xFFB7C9E2, 0xFFD9C4E8) // sage, rose, butter, powder, lilac
+    /** The same pastels at dusk: about a fifth darker, so cards don't glare in a dark room. */
+    private val duskPastels = listOf(0xFF84A684, 0xFFBD909D, 0xFFC1A979, 0xFF8F9DB0, 0xFFA999B5)
     private val porchFolders = mapOf(
         Folder.WATCH to 0xFFA9D5A9,
         Folder.LISTEN to 0xFFF2B8C9,
@@ -317,6 +321,14 @@ object Themes {
         Folder.SOCIAL to 0xFFD9C4E8,
         Folder.NEWS to 0xFFE8D3B4,
         Folder.TOOLS to 0xFFB7C9E2,
+    )
+    private val porchDuskFolders = mapOf(
+        Folder.WATCH to 0xFF84A684,
+        Folder.LISTEN to 0xFFBD909D,
+        Folder.GAMES to 0xFFC1A979,
+        Folder.SOCIAL to 0xFFA999B5,
+        Folder.NEWS to 0xFFB5A58D,
+        Folder.TOOLS to 0xFF8F9DB0,
     )
     private val cityFolders = mapOf(
         Folder.WATCH to 0xFF3FF0D0,
@@ -361,6 +373,7 @@ object Themes {
         accent = Color(0xFFD9674A), panel = Color(0xFF2B2544),
         second = Color(0xFFA9D5A9), grownUp = Color(0xFFF6EBD6), clock = Color(0xFFF6EBD6),
         scrim = Color(0x8C1F1A33),
+        people = duskPastels, folders = porchDuskFolders, edge = Color(0x52F6EBD6),
         // copy() keeps the day values, so anything derived from ink has to be restated here.
         badge = Color(0xFFF6EBD6), valueInk = Color(0xFFF6EBD6),
         headsUp = HeadsUpPalette(
@@ -424,8 +437,11 @@ object Themes {
     private val choices = listOf(porchDay, city, pixel)
 
     private var chosen by mutableStateOf(porchDay)
+    private var nightSky by mutableStateOf(false)
     /** Set from the sky: true once it's too dark behind the words for ink on paper. */
-    var dark by mutableStateOf(false)
+    var dark: Boolean
+        get() = nightSky
+        set(v) { if (v != nightSky) { nightSky = v; paint() } }
 
     val current: Theme get() = if (dark) (chosen.night ?: chosen) else chosen
     val all get() = choices
@@ -451,8 +467,13 @@ object Themes {
     /** Apply [t] in memory without touching SharedPreferences. */
     fun select(t: Theme) {
         chosen = t
-        PersonPaints.current = t.people
-        FolderPaint.current = t.folders
+        paint()
+    }
+
+    /** People and folder colours follow the look in use, night variant included. */
+    private fun paint() {
+        PersonPaints.current = current.people
+        FolderPaint.current = current.folders
     }
 }
 

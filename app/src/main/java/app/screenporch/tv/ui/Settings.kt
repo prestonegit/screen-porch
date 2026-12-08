@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.possessive
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.TvApp
@@ -247,9 +248,9 @@ fun PersonPinScreen(family: Family, p: Person, onSet: () -> Unit, onBack: () -> 
                 val keep = remember { FocusRequester() }
                 RequestInitialFocus(keep)
                 BackHandler { onBack() }
-                Headline("${p.name}'s PIN", c)
+                Headline("${p.name.possessive} PIN", c)
                 Spacer(Modifier.height(Gap.M.u))
-                Words(if (p.allApps) "It opens ${p.name}'s profile and starts other people's time." else "It keeps others out of ${p.name}'s profile.", Size.BODY, QUIET)
+                Words(if (p.allApps) "It opens ${p.name.possessive} profile and starts other people's time." else "It keeps others out of ${p.name.possessive} profile.", Size.BODY, QUIET)
                 Spacer(Modifier.height(Gap.XL.u))
                 Row(horizontalArrangement = Arrangement.spacedBy(Gap.L.u)) {
                     Pill("Change PIN", fr = keep, onClick = { changing = true })

@@ -91,6 +91,7 @@ class ThemeTest {
     }
 
     @Test fun selectSyncsPersonAndFolderPaints() {
+        Themes.dark = false
         Themes.all.forEach { t ->
             Themes.select(t)
             assertEquals(t, Themes.current)
@@ -101,6 +102,17 @@ class ThemeTest {
                 assertEquals(t.folders[f], f.neon)
             }
         }
+    }
+
+    @Test fun porchNightSoftensCardsAndPaints() {
+        Themes.select(Themes.porchDay)
+        Themes.dark = true
+        assertEquals(Themes.porchNight.people, PERSON_COLORS)
+        assertEquals(Themes.porchNight.folders, FolderPaint.current)
+        assertTrue(Themes.porchNight.edge.alpha < .5f)
+        Themes.dark = false
+        assertEquals(Themes.porchDay.people, PERSON_COLORS)
+        assertEquals(1f, Themes.porchDay.edge.alpha)
     }
 
     @Test fun nightVariantAppliesOnlyWhenThemeDefinesOne() {
