@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -67,6 +68,11 @@ import app.screenporch.tv.data.Standing
 import app.screenporch.tv.data.Tally
 import app.screenporch.tv.data.TvApp
 import app.screenporch.tv.data.Week
+import app.screenporch.tv.data.Rest
+import app.screenporch.tv.data.restAt
+import app.screenporch.tv.data.untilNextRest
+import app.screenporch.tv.ui.RestScreen
+import androidx.compose.animation.AnimatedVisibility
 import app.screenporch.tv.sky.LocalScene
 import app.screenporch.tv.sky.LocalSky
 import app.screenporch.tv.sky.NeonSky
@@ -175,6 +181,11 @@ class MainActivity : ComponentActivity() {
     private var debugHour by mutableFloatStateOf(-1f)
     private var lastInput by mutableLongStateOf(SystemClock.elapsedRealtime())
     private var resumed by mutableStateOf(false)
+    /** Five minutes without a press puts up the calm drawing; fifteen more turn the box off. */
+    private var rest by mutableStateOf(Rest.AWAKE)
+    /** The press that ended the calm drawing: its key-up is swallowed too. */
+    private var waking: Int? = null
+    private var debugIdleMs = 0L
 
     /** The box went to sleep: whoever was watching is done. */
     private val screenOff = object : BroadcastReceiver() {
@@ -222,6 +233,20 @@ class MainActivity : ComponentActivity() {
         val reduced = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
         setContent {
+            LaunchedEffect(lastInput, resumed) {
+                rest = Rest.AWAKE
+                if (!resumed || !family.setupDone) return@LaunchedEffect
+                while (true) {
+                    val idle = SystemClock.elapsedRealtime() - lastInput
+                    rest = restAt(idle)
+                    if (rest == Rest.OFF) {
+                        // Off the way the power button does it; with no guard, the box's own timer is next.
+                        Diag.event(if (HomeGuard.turnOff()) "rest.off" else "rest.off.unavailable")
+                        break
+                    }
+                    delay(untilNextRest(idle))
+                }
+            }
             PorchApp(
                 screen = screen,
                 go = { screen = it },
@@ -235,6 +260,7 @@ class MainActivity : ComponentActivity() {
                 resumeTick = resumeTick,
                 resumed = resumed,
                 lastInput = lastInput,
+                rest = rest,
                 debugHour = debugHour,
                 reducedMotion = reduced,
             )
@@ -361,6 +387,7 @@ class MainActivity : ComponentActivity() {
     private fun readIntent(intent: Intent?) {
         when (intent?.getStringExtra(HomeGuard.EXTRA_REASON)) {
             HomeGuard.REASON_TIME_UP -> session.active?.let { screen = Screen.TimeUp(it) }
+            HomeGuard.REASON_WAKE -> screen = entry() // the box just woke: start from "who's watching?"
             HomeGuard.REASON_SETTINGS -> {
                 val back = screen.takeIf { it !is Screen.SettingsPin } ?: entry()
                 screen = Screen.SettingsPin(intent.getStringExtra(HomeGuard.EXTRA_PKG) ?: "", intent.getStringExtra(HomeGuard.EXTRA_CLASS), back)
@@ -403,6 +430,8 @@ class MainActivity : ComponentActivity() {
             if (intent.hasExtra("sp_trial")) plan.debugTrial(intent.getFloatExtra("sp_trial", 0f))
             if (intent.getBooleanExtra("sp_trial_off", false)) plan.debugTrial(null)
             if (intent.hasExtra("sp_endin")) session.endIn(intent.getIntExtra("sp_endin", 60) * 1000L)
+            // Pretend nobody has pressed anything for this many seconds: `--ei sp_idle 295` shows the calm drawing in 5 s.
+            if (intent.hasExtra("sp_idle")) debugIdleMs = intent.getIntExtra("sp_idle", 0) * 1000L
             when (intent.getStringExtra("sp_week")) {
                 "demo" -> DemoWeeks.on = true
                 "real" -> DemoWeeks.on = false
@@ -411,9 +440,29 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); plan.refresh(); resumeTick++ }
-    override fun onResume() { super.onResume(); lastInput = SystemClock.elapsedRealtime(); resumed = true }
+    override fun onResume() {
+        super.onResume()
+        // Coming back counts as a press. (Debug builds can pretend otherwise: see `sp_idle`.)
+        lastInput = SystemClock.elapsedRealtime() - debugIdleMs
+        debugIdleMs = 0L
+        resumed = true
+    }
     override fun onPause() { resumed = false; super.onPause() }
     override fun onStop() { super.onStop(); note = null }
+
+    /** While the calm drawing is up, a press only brings the screen back: it doesn't open anything. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && rest != Rest.AWAKE) {
+            waking = event.keyCode
+            lastInput = SystemClock.elapsedRealtime()
+            return true
+        }
+        if (waking == event.keyCode) {
+            if (event.action == KeyEvent.ACTION_UP) waking = null
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     override fun onUserInteraction() {
         super.onUserInteraction()
@@ -446,6 +495,7 @@ private fun PorchApp(
     resumeTick: Int,
     resumed: Boolean,
     lastInput: Long,
+    rest: Rest,
     debugHour: Float,
     reducedMotion: Boolean,
 ) {
@@ -694,6 +744,10 @@ private fun PorchApp(
                         TimeUpScreen(windDown.value, onAddTime = { go(Screen.Start(p.id, extending = true)) }, onDone = { act.switchPerson() })
                     }
                 }
+            }
+            // Time's up is already the calm drawing: it stays as it is until the box turns off.
+            AnimatedVisibility(rest != Rest.AWAKE && screen !is Screen.TimeUp, enter = fadeIn(tween(1200)), exit = fadeOut(tween(160))) {
+                RestScreen()
             }
             if (family.setupDone && family.people.any { it.restricted } && !guardReady &&
                 (screen is Screen.Home || screen is Screen.FolderOpen || screen is Screen.Pick)) {

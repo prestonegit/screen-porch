@@ -1,7 +1,10 @@
 package app.screenporch.tv
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -14,7 +17,9 @@ import app.screenporch.tv.data.SessionStore
 import app.screenporch.tv.data.Verdict
 import app.screenporch.tv.data.headsUpMark
 import app.screenporch.tv.data.isForegroundChange
+import app.screenporch.tv.data.locksOnWake
 import app.screenporch.tv.data.verdict
+import androidx.core.content.ContextCompat
 
 /**
  * Keeps the house rules. It only listens for "which app's window is showing"; it can't read
@@ -25,8 +30,11 @@ import app.screenporch.tv.data.verdict
  * - When someone opens an app their profile doesn't include, or their session runs out, it brings
  *   Screen Porch back.
  *
- * It stays out of the way while the screen is off and of the stock launcher's other screens, in
- * particular the sleep/wake handler, so the box still sleeps and turns the TV off.
+ * - When the box goes to sleep, whoever was watching is done. When it wakes, Screen Porch asks
+ *   who's watching before the app that was playing comes back.
+ *
+ * It never acts while the box is asleep and never touches power: Android and the TV decide what
+ * "off" sends over HDMI, and Screen Porch keeps out of that.
  */
 class HomeGuard : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -56,12 +64,31 @@ class HomeGuard : AccessibilityService() {
         }
     }
 
+    /**
+     * Lives here rather than in the main screen, which Android may have closed by the time the box
+     * sleeps. Both only fire when the screen really goes off or on, not for the screensaver.
+     */
+    private val power = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> slept()
+                Intent.ACTION_SCREEN_ON -> woke()
+            }
+        }
+    }
+
     override fun onServiceConnected() {
         Diag.init(this)
         running = true
+        self = java.lang.ref.WeakReference(this)
         Diag.event("guard.connected")
         badge = HeadsUp(this)
         handler.post(tick)
+        ContextCompat.registerReceiver(
+            this, power,
+            IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         if (BuildConfig.DEBUG) androidx.core.content.ContextCompat.registerReceiver(
             this, debugEndIn, android.content.IntentFilter("app.screenporch.tv.DEBUG_ENDIN"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
         )
@@ -69,10 +96,30 @@ class HomeGuard : AccessibilityService() {
 
     override fun onDestroy() {
         running = false
+        self = null
+        runCatching { unregisterReceiver(power) }
         if (BuildConfig.DEBUG) runCatching { unregisterReceiver(debugEndIn) }
         handler.removeCallbacksAndMessages(null)
         badge?.hide()
         super.onDestroy()
+    }
+
+    /** Off: the session ends, and so does a caretaker's Settings pass. Nothing is opened. */
+    private fun slept() {
+        badge?.hide()
+        SettingsPass.end()
+        if (!Family.get(this).setupDone) return
+        SessionStore.get(this).end()
+        Diag.event("guard.slept")
+    }
+
+    /** On: ask who's watching right away, over Google's wake screen, so the old app never shows. */
+    private fun woke() {
+        if (!awake()) return
+        val family = Family.get(this)
+        if (!locksOnWake(family.setupDone, family.people.any { it.restricted })) return
+        Diag.event("guard.woke")
+        bring(REASON_WAKE)
     }
 
     /** A quiet "5 minutes left", then "1 minute left", over whatever's playing. */
@@ -167,6 +214,18 @@ class HomeGuard : AccessibilityService() {
     companion object {
         @Volatile var running: Boolean = false
             private set
+        @Volatile private var self: java.lang.ref.WeakReference<HomeGuard>? = null
+
+        /**
+         * Turns the box off through Android's own lock action, which is the power button's path: the
+         * box sleeps and tells the TV and soundbar to switch off as its HDMI settings say. False when
+         * the guard isn't running or the box is already asleep; then the box's own timer does it.
+         */
+        fun turnOff(): Boolean {
+            val guard = self?.get() ?: return false
+            if (!guard.awake()) return false
+            return guard.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+        }
         /** Enabled in Android and connected in this process; permission alone is not protection. */
         fun ready(ctx: android.content.Context): Boolean {
             val enabled = android.provider.Settings.Secure.getString(
@@ -179,6 +238,7 @@ class HomeGuard : AccessibilityService() {
         const val REASON_TIME_UP = "time_up"
         const val REASON_BLOCKED = "blocked"
         const val REASON_SETTINGS = "settings"
+        const val REASON_WAKE = "wake"
         const val EXTRA_PKG = "pkg"
         const val EXTRA_CLASS = "cls"
         /**

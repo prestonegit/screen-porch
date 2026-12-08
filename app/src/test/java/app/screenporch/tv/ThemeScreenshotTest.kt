@@ -76,6 +76,7 @@ import app.screenporch.tv.ui.SettingsScreen
 import app.screenporch.tv.ui.PersonSettingsScreen
 import app.screenporch.tv.ui.StartSession
 import app.screenporch.tv.ui.TimeUpScreen
+import app.screenporch.tv.ui.RestScreen
 import app.screenporch.tv.ui.caretakerPinTitle
 import app.screenporch.tv.data.Folder
 import androidx.compose.runtime.CompositionLocalProvider
@@ -388,6 +389,14 @@ class ThemeScreenshotTest(
             ThemedStage(withSky = false) { TimeUpScreen(show = 1f, onAddTime = {}, onDone = {}) }
         }
         snapshot("time_up_screen")
+    }
+
+    @Test
+    fun restScreen() {
+        composeRule.setContent {
+            ThemedStage { RestScreen() }
+        }
+        snapshot("rest")
     }
 
     @Test

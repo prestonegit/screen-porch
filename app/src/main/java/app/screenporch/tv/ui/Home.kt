@@ -34,6 +34,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,6 +56,7 @@ import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.TvApp
 import app.screenporch.tv.data.Week
 import app.screenporch.tv.data.folderOf
+import app.screenporch.tv.sky.LocalScene
 import app.screenporch.tv.sky.LocalSky
 import java.time.DayOfWeek
 import java.time.ZonedDateTime
@@ -179,6 +184,23 @@ fun TimeUpScreen(show: Float, onAddTime: () -> Unit, onDone: () -> Unit) {
         // The whole scene is one big button: OK ends the session.
         Box(Modifier.fillMaxSize().semantics { contentDescription = "Time for a break. Press OK to choose a profile." }.focusRequester(scene).clickable(interactionSource = src, indication = null, onClick = onDone))
     }
+}
+
+/**
+ * Nobody has pressed a button for five minutes: the sky gives way to the calm drawing for the time
+ * of day, with no words and no sound. Any button brings the screen back without opening anything;
+ * fifteen minutes on, the box turns off.
+ */
+@Composable
+fun RestScreen() {
+    val sky = LocalSky.current
+    val reducedMotion = LocalScene.current.reducedMotion
+    val show = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(Unit) { show.animateTo(1f, tween(16_000, easing = LinearEasing)) }
+    DrawnScene(
+        show.value, calmScene(sky.look.night, sky.look.duskSun),
+        Modifier.semantics { contentDescription = "Resting. Press any button to come back." },
+    )
 }
 
 /* ---------------------------------------------------------------- home */
