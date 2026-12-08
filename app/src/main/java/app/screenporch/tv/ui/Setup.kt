@@ -692,7 +692,10 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, askScreen
     }
     fun next() {
         val at = steps.indexOf(cur)
-        if (repairing || at == steps.lastIndex) {
+        // From Settings, carry on to anything later still undone (say, the weekly report after the guard).
+        val later = if (repairing) steps.drop(at + 1).firstOrNull { !complete(it) } else null
+        if (later != null) picked = later
+        else if (repairing || at == steps.lastIndex) {
             if (needsGuard && !guard) picked = 0 else onDone()
         } else picked = steps[at + 1]
     }
