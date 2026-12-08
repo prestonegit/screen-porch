@@ -265,9 +265,10 @@ object PorchRenderer : ThemeRenderer {
 
     override fun createHorizonWorld(): HorizonWorld {
         val town = genTown()
+        val lampGlow = town.lamps.map { Brush.radialGradient(listOf(Color(0x66FFC27A), Color.Transparent), it, 14f) }
         return object : HorizonWorld {
             override fun flipRandomWindow() {
-                town.panes[Random.nextInt(town.panes.size)].let { it.lit = !it.lit }
+                town.flippable.let { if (it.isNotEmpty()) it[Random.nextInt(it.size)].let { w -> w.lit = !w.lit } }
             }
 
             override fun DrawScope.drawHorizon(look: SkyLook, introProgress: Float) {
@@ -278,9 +279,9 @@ object PorchRenderer : ThemeRenderer {
             override fun DrawScope.drawHorizonLights(look: SkyLook, tickMs: Long) {
                 // Porch lamps: steady, warmer as it gets dark.
                 val lit = (.25f + .75f * look.night).coerceAtMost(1f) * (1f - look.lightsOut * .5f)
-                town.lamps.forEach {
-                    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFC27A).copy(alpha = .35f * lit), Color.Transparent), it, 34f), 34f, it)
-                    drawCircle(Color(0xFFFFE2B0).copy(alpha = lit), 4.5f, it)
+                town.lamps.forEachIndexed { i, it ->
+                    drawCircle(lampGlow[i], 14f, it, alpha = lit)
+                    drawCircle(Color(0xFFFFE2B0).copy(alpha = lit), 2f, it)
                 }
             }
         }
@@ -292,12 +293,18 @@ object PorchRenderer : ThemeRenderer {
     }
 
     override fun DrawScope.drawLowSuns(look: SkyLook) {
-        if (look.dawnSun > 0f) drawLowPorchSun(DW * .30f, look.dawnSun, look.sun)
+        if (look.dawnSun > 0f) drawLowPorchSun(DW * .5f, look.dawnSun, look.sun)
         if (look.duskSun > 0f) drawLowPorchSun(DW * .72f, look.duskSun, look.sun)
     }
 
     override fun DrawScope.drawCloud(x: Float, y: Float, w: Float, h: Float, color: Color) {
-        drawInkCloud(x, y - h * .3f, w * .55f, h * 1.1f, color)
+        // Lots of air, as in the calm scene: only two small clouds, in the open sky between the tiles and the hills,
+        // clear of the big tree and the hamlet.
+        when {
+            w < 500f -> Unit
+            x < 600f -> drawInkCloud(420f, 648f, 150f, color)
+            else -> drawInkCloud(1210f, 690f, 140f, color)
+        }
     }
 
     override fun DrawScope.drawTimeUpScene(show: Float, scene: CalmScene, palette: TimeUpPalette, seconds: Float) {
