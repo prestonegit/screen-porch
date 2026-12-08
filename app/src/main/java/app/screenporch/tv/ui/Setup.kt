@@ -240,7 +240,7 @@ fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, onDone: () -
 /* ---------------------------------------------------------------- PINs */
 
 @Composable
-fun PinStep(family: Family, index: Int, onNext: () -> Unit, onBack: () -> Unit) {
+fun PinStep(family: Family, index: Int, onNext: () -> Unit, onBack: () -> Unit, onCreated: (String) -> Unit = { onNext() }) {
     val p = family.people.getOrNull(index) ?: run { LaunchedEffect(Unit) { onNext() }; return }
     val c = Color(p.neon)
     var has by remember(p.id) { mutableStateOf(family.hasPin(p.id)) }
@@ -269,7 +269,7 @@ fun PinStep(family: Family, index: Int, onNext: () -> Unit, onBack: () -> Unit) 
                     title = "A PIN for ${p.name}?",
                     color = c,
                     mode = PinMode.Create { family.setPin(p.id, it) },
-                    onSuccess = onNext,
+                    onSuccess = { onCreated(p.id) },
                     onCancel = onBack,
                     titleSize = 72,
                 )
