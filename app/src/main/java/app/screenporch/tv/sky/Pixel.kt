@@ -27,102 +27,121 @@ internal class PixelWorld(
     val blocks: List<PixelBlock>,
     val windows: List<PixelWindow>,
     val torches: List<Offset>,
+    /** A nearer, lower row of hills in front of the far ones, for depth. */
+    val midHills: List<Rect> = emptyList(),
 )
 
+/*
+ * The village is placed by hand, not stamped in a repeating cycle: a few cottages and houses in small
+ * clusters among pines of three sizes, one castle tower on each side, and open ground in the middle
+ * (behind the screen-time panel). Every building is lit from the left: its front and the left of its
+ * roof catch the light, its right-hand columns and roof slope sit in shade.
+ */
 internal fun genPixelWorld(): PixelWorld {
     val rnd = Random(808)
     val hills = mutableListOf<Rect>()
+    val midHills = mutableListOf<Rect>()
     val blocks = mutableListOf<PixelBlock>()
     val windows = mutableListOf<PixelWindow>()
     val torches = mutableListOf<Offset>()
 
-    // Far stepped pixel hills (16-px wide columns snapped to the pixel grid)
+    // Far stepped pixel hills (2-pixel columns snapped to the grid), then a lower, nearer row.
     val colW = PX * 2f
     var hx = 0f
     while (hx < DW) {
-        val h = 840f + 42f * sin(hx / 260f) + 26f * sin(hx / 110f + 0.9f)
-        val top = snap(h)
-        hills += Rect(hx, top, hx + colW, DH)
+        hills += Rect(hx, snap(840f + 42f * sin(hx / 260f) + 26f * sin(hx / 110f + 0.9f)), hx + colW, DH)
+        midHills += Rect(hx, snap(930f + 30f * sin(hx / 190f + 2.1f) + 14f * sin(hx / 70f)), hx + colW, DH)
         hx += colW
     }
 
-    // Near blocky village: cottages, crenellated towers, and pixel pine trees
     val groundY = snap(1008f)
     val winColors = listOf(Color(0xFFFFEC27), Color(0xFFFFA300), Color(0xFFFFF1E8))
-    var x = PX * 2f
-    var idx = 0
-    while (x < DW - PX * 4f) {
-        when (idx % 4) {
-            0 -> { // stepped cottage
-                val w = PX * (10 + rnd.nextInt(4))
-                val h = PX * (7 + rnd.nextInt(3))
-                val top = groundY - h
-                blocks += PixelBlock(Rect(x, top, x + w, groundY), layer = 1, shade = 0f)
-                // stepped gable roof
-                var rx = x - PX
-                var rw = w + PX * 2f
-                var ry = top - PX
-                while (rw >= PX * 2f) {
-                    blocks += PixelBlock(Rect(rx, ry, rx + rw, ry + PX), layer = 1, shade = .22f)
-                    rx += PX; rw -= PX * 2f; ry -= PX
-                }
-                // square windows
-                val cols = ((w / PX).toInt() - 2) / 3
-                for (c in 0 until cols) {
-                    val wx = x + PX * (2 + c * 3)
-                    val wy = top + PX * 2
-                    windows += PixelWindow(Rect(wx, wy, wx + PX * 2f, wy + PX * 2f), rnd.nextFloat() < .75f, rnd.nextFloat() * 1.4f, winColors[rnd.nextInt(winColors.size)])
-                }
-                torches += Offset(x + PX, groundY - PX * 2f)
-                x += w + PX * 2f
-            }
-            1 -> { // pixel pine tree
-                val cx = x + PX * 3f
-                // trunk
-                blocks += PixelBlock(Rect(cx - PX, groundY - PX * 3f, cx + PX, groundY), layer = 2, shade = .35f)
-                // 3 stacked foliage tiers
-                blocks += PixelBlock(Rect(cx - PX * 3f, groundY - PX * 5f, cx + PX * 3f, groundY - PX * 3f), layer = 2, shade = 0f)
-                blocks += PixelBlock(Rect(cx - PX * 2f, groundY - PX * 7f, cx + PX * 2f, groundY - PX * 5f), layer = 2, shade = -.08f)
-                blocks += PixelBlock(Rect(cx - PX, groundY - PX * 9f, cx + PX, groundY - PX * 7f), layer = 2, shade = -.14f)
-                x += PX * 8f
-            }
-            2 -> { // crenellated 8-bit castle tower
-                val w = PX * 8f
-                val h = PX * (13 + rnd.nextInt(5))
-                val top = groundY - h
-                blocks += PixelBlock(Rect(x, top, x + w, groundY), layer = 1, shade = .12f)
-                // battlements (crenellations)
-                var bx = x
-                while (bx < x + w) {
-                    blocks += PixelBlock(Rect(bx, top - PX, bx + PX, top), layer = 1, shade = .26f)
-                    bx += PX * 2f
-                }
-                // stacked tower windows
-                var wy = top + PX * 2f
-                while (wy < groundY - PX * 3f) {
-                    val wx = x + w / 2f - PX
-                    windows += PixelWindow(Rect(wx, wy, wx + PX * 2f, wy + PX * 2f), rnd.nextFloat() < .7f, rnd.nextFloat() * 1.5f, winColors[rnd.nextInt(winColors.size)])
-                    wy += PX * 4f
-                }
-                torches += Offset(x + w - PX, groundY - PX * 2f)
-                x += w + PX * 3f
-            }
-            else -> { // small brick house
-                val w = PX * 9f
-                val h = PX * 6f
-                val top = groundY - h
-                blocks += PixelBlock(Rect(x, top, x + w, groundY), layer = 1, shade = .06f)
-                blocks += PixelBlock(Rect(x - PX, top - PX, x + w + PX, top), layer = 1, shade = .25f)
-                blocks += PixelBlock(Rect(x + PX, top - PX * 2f, x + w - PX, top - PX), layer = 1, shade = .25f)
-                windows += PixelWindow(Rect(x + PX * 2f, top + PX * 2f, x + PX * 4f, top + PX * 4f), rnd.nextFloat() < .8f, rnd.nextFloat() * 1.2f, winColors[0])
-                windows += PixelWindow(Rect(x + PX * 5f, top + PX * 2f, x + PX * 7f, top + PX * 4f), rnd.nextFloat() < .8f, rnd.nextFloat() * 1.2f, winColors[1])
-                x += w + PX * 2f
-            }
-        }
-        idx++
+    fun block(x0: Float, y0: Float, x1: Float, y1: Float, shade: Float, layer: Int = 1) {
+        blocks += PixelBlock(Rect(x0, y0, x1, y1), layer, shade)
+    }
+    fun window(x: Float, y: Float, w: Float = PX * 2f, h: Float = PX * 2f) {
+        windows += PixelWindow(Rect(x, y, x + w, y + h), rnd.nextFloat() < .82f, rnd.nextFloat() * 1.4f, winColors[rnd.nextInt(winColors.size)])
     }
 
-    return PixelWorld(hills, blocks, windows, torches)
+    /** A pine [size] tiers tall (1–3), lit on its left half. */
+    fun pine(cx: Float, size: Int) {
+        block(cx - PX, groundY - PX * 2f, cx + PX, groundY, .35f, layer = 2)
+        var y = groundY - PX * 2f
+        for (t in 0 until size + 1) {
+            val half = PX * (size + 1 - t)
+            block(cx - half, y - PX * 2f, cx, y, -.06f - t * .03f, layer = 2)
+            block(cx, y - PX * 2f, cx + half, y, .14f, layer = 2)
+            y -= PX * 2f
+        }
+    }
+
+    /** A cottage [w]×[h] pixels with a stepped gable roof, a chimney, a door and a window or two. */
+    fun cottage(x: Float, w: Int, h: Int, chimney: Boolean = true) {
+        val ww = PX * w; val top = groundY - PX * h
+        block(x, top, x + ww - PX * 2f, groundY, -.04f)
+        block(x + ww - PX * 2f, top, x + ww, groundY, .22f) // the shaded end
+        block(x + PX * 2f, groundY - PX * 3f, x + PX * 4f, groundY, .5f) // door
+        var rx = x - PX; var rw = ww + PX * 2f; var ry = top - PX
+        while (rw >= PX * 2f) {
+            block(rx, ry, rx + rw / 2f, ry + PX, .16f)
+            block(rx + rw / 2f, ry, rx + rw, ry + PX, .34f)
+            rx += PX; rw -= PX * 2f; ry -= PX
+        }
+        if (chimney) block(x + ww - PX * 4f, top - PX * 4f, x + ww - PX * 3f, top - PX * 1f, .42f)
+        var wx = x + PX * 5f
+        while (wx + PX * 2f <= x + ww - PX * 2f) { window(wx, top + PX * 2f); wx += PX * 3f }
+        window(x + ww / 2f - PX, top - PX * 3f, PX * 2f, PX) // attic window under the ridge
+        torches += Offset(x + PX * 1.5f, groundY - PX * 3.5f)
+    }
+
+    /** A crenellated tower, its right third in shade, windows stacked up the lit side. */
+    fun tower(x: Float, h: Int) {
+        val w = PX * 8f; val top = groundY - PX * h
+        block(x, top, x + PX * 5f, groundY, .08f)
+        block(x + PX * 5f, top, x + w, groundY, .28f)
+        var bx = x
+        while (bx < x + w) { block(bx, top - PX, bx + PX, top, if (bx < x + PX * 5f) .16f else .34f); bx += PX * 2f }
+        block(x + PX * 2f, groundY - PX * 4f, x + PX * 4f, groundY, .55f) // gate
+        var wy = top + PX * 2f
+        while (wy < groundY - PX * 6f) { window(x + PX * 2f, wy, PX * 2f, PX * 3f); wy += PX * 5f }
+        torches += Offset(x + w + PX * .5f, groundY - PX * 3f)
+    }
+
+    /** A low brick house with a hipped roof. */
+    fun house(x: Float, w: Int) {
+        val ww = PX * w; val top = groundY - PX * 6f
+        block(x, top, x + ww - PX * 2f, groundY, .04f)
+        block(x + ww - PX * 2f, top, x + ww, groundY, .24f)
+        block(x - PX, top - PX, x + ww / 2f, top, .2f)
+        block(x + ww / 2f, top - PX, x + ww + PX, top, .36f)
+        block(x + PX, top - PX * 2f, x + ww / 2f, top - PX, .2f)
+        block(x + ww / 2f, top - PX * 2f, x + ww - PX, top - PX, .36f)
+        window(x + PX * 2f, top + PX * 2f)
+        if (w >= 9) window(x + PX * 5f, top + PX * 2f)
+    }
+
+    // Left: a castle tower among pines, then a cottage with its neighbour.
+    pine(PX * 3f, 3)
+    tower(PX * 6f, 16)
+    pine(PX * 17f, 2)
+    cottage(PX * 21f, 12, 8)
+    pine(PX * 36f, 1)
+    house(PX * 39f, 9)
+    pine(PX * 51f, 3)
+    // The middle stays open: low pines only, behind the screen-time panel.
+    pine(PX * 62f, 1)
+    pine(PX * 80f, 2)
+    pine(PX * 97f, 1)
+    // Right: a cottage cluster, then the second tower.
+    pine(PX * 110f, 3)
+    house(PX * 114f, 8)
+    cottage(PX * 125f, 11, 7)
+    pine(PX * 139f, 2)
+    pine(PX * 143f, 1)
+    tower(PX * 147f, 18)
+    pine(PX * 158f, 3)
+
+    return PixelWorld(hills, blocks, windows, torches, midHills)
 }
 
 internal fun DrawScope.drawPixelWorld(w: PixelWorld, look: SkyLook, iv: Float) {
@@ -131,6 +150,13 @@ internal fun DrawScope.drawPixelWorld(w: PixelWorld, look: SkyLook, iv: Float) {
         drawRect(look.far, r.topLeft, r.size)
         // subtle lighter crest pixel
         drawRect(lerp(look.far, Color.White, .12f), r.topLeft, Size(r.width, PX))
+    }
+
+    // Nearer hills: between the far hills and the village, a darker crest row for depth.
+    val midHill = lerp(look.far, look.lawn, .5f)
+    w.midHills.forEach { r ->
+        drawRect(midHill, r.topLeft, r.size)
+        drawRect(lerp(midHill, Color.White, .1f), r.topLeft, Size(r.width, PX))
     }
 
     // Near village buildings & pixel trees

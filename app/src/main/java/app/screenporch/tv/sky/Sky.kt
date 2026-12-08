@@ -111,27 +111,27 @@ object Skies {
     val porchPalette = SkyPalette(
         night = SkyLook(
             stops = listOf(c(0xFF0D1426), c(0xFF131C33), c(0xFF1A2540), c(0xFF222E4A), c(0xFF2A3753), c(0xFF2A3753)),
-            far = c(0xFF1B2338), near = c(0xFF0B101C), windows = 1f, cloud = Color.Transparent,
+            far = c(0xFF1E2741), near = c(0xFF0B101C), windows = 1f, cloud = Color.Transparent,
             stars = .8f, moon = 1f, sol = 0f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-            ground = Color(0x5903050C), night = 1f, mid = c(0xFF131A2B), lawn = c(0xFF0F1A20), sun = c(0xFFF3C48F),
+            ground = Color(0x5903050C), night = 1f, mid = c(0xFF1A2438), lawn = c(0xFF151D2F), sun = c(0xFFF3C48F),
         ),
         morning = SkyLook(
             stops = listOf(c(0xFF5E7FA3), c(0xFF8CA3B6), c(0xFFC4B7B5), c(0xFFE8CBB2), c(0xFFF5DFC4), c(0xFFF5DFC4)),
-            far = c(0xFF8E9BAE), near = c(0xFF4A586E), windows = .45f, cloud = Color(0xCCF6E3D2),
+            far = c(0xFFB0BB9E), near = c(0xFF4A586E), windows = .45f, cloud = Color(0xCCF6E3D2),
             stars = .1f, moon = 0f, sol = 0f, dawnSun = .9f, duskSun = 0f, scrim = 0f,
-            ground = Color(0x4003050C), night = 0f, mid = c(0xFF6B7A92), lawn = c(0xFF5D7058), sun = c(0xFFF6D9A8),
+            ground = Color(0x4003050C), night = 0f, mid = c(0xFF819878), lawn = c(0xFF8EA383), sun = c(0xFFF6D9A8),
         ),
         day = SkyLook(
             stops = listOf(c(0xFF9CC4DE), c(0xFFB4D4E6), c(0xFFCFE2EC), c(0xFFE4EEF0), c(0xFFF2F1E8), c(0xFFF2F1E8)),
-            far = c(0xFFB4C4D2), near = c(0xFF6F86A3), windows = 0f, cloud = Color(0xE6F7F3EA),
+            far = c(0xFFC6E2C1), near = c(0xFF6F86A3), windows = 0f, cloud = Color(0xE6F7F3EA),
             stars = 0f, moon = 0f, sol = 1f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-            ground = Color(0x2603050C), night = 0f, mid = c(0xFF95A9BC), lawn = c(0xFF9DBE8D), sun = c(0xFFF8E7BC),
+            ground = Color(0x2603050C), night = 0f, mid = c(0xFF8FC496), lawn = c(0xFF9FD0A1), sun = c(0xFFF8E7BC),
         ),
         evening = SkyLook(
             stops = listOf(c(0xFF3A4468), c(0xFF6A6C8C), c(0xFFA98B94), c(0xFFD9A58A), c(0xFFEFC59A), c(0xFFEFC59A)),
-            far = c(0xFF6A6580), near = c(0xFF33324A), windows = .55f, cloud = Color(0xB3F0CDB4),
+            far = c(0xFFAE958F), near = c(0xFF33324A), windows = .55f, cloud = Color(0xB3F0CDB4),
             stars = .2f, moon = 0f, sol = 0f, dawnSun = 0f, duskSun = .95f, scrim = 0f,
-            ground = Color(0x4003050C), night = 0f, mid = c(0xFF4D4A66), lawn = c(0xFF3E4A44), sun = c(0xFFF3C48F),
+            ground = Color(0x4003050C), night = 0f, mid = c(0xFF6E7A5E), lawn = c(0xFF7E8A68), sun = c(0xFFF3C48F),
         ),
     )
 
