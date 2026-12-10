@@ -159,8 +159,8 @@ class Family private constructor(ctx: Context) {
         savePeople()
         pins.set(sam.id, "1234")
         chooseLayout("folders")
-        hidden = setOf("social", "news"); moved = emptyMap()
-        prefs.edit().putStringSet("hidden", hidden).remove("moved").apply()
+        hidden = setOf("social", "news"); moved = emptyMap(); pinFree = null
+        prefs.edit().putStringSet("hidden", hidden).remove("moved").remove("pin_free").apply()
         finishSetup()
     }
 

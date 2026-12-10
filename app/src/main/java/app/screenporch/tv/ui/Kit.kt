@@ -1,5 +1,8 @@
 package app.screenporch.tv.ui
 
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ColumnScope
 import android.view.KeyEvent as AndroidKey
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -90,6 +93,9 @@ object Size {
 /** The page frame: every screen's side margin, and where its title sits (below the step bar). */
 const val PAGE_X = Gap.PAGE
 const val PAGE_TOP = 140
+
+/** Corner of every panel (PIN, apps, a person's apps), before the theme's corner scale. */
+const val PANEL_CORNER = 28
 
 /** Height of a Settings line. */
 const val ROW_H = 96
@@ -377,3 +383,40 @@ fun appCount(n: Int) = if (n == 1) "1 app" else "$n apps"
 
 /** Words in a colour when the theme uses coloured text; plain ink otherwise. */
 val Color.forText: Color get() = if (Themes.current.coloredText) this else INK
+
+/**
+ * The panel for one focused question (a PIN, how long): who and why on the left, the answer on the
+ * right, centred on the screen on its own opaque panel so the scenery never sits behind the words.
+ */
+@Composable
+fun Sheet(words: @Composable ColumnScope.() -> Unit, answer: @Composable ColumnScope.() -> Unit) =
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.clip(themedCorners(PANEL_CORNER)).background(PANEL).padding(Gap.XXL.u),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Gap.PAGE.u),
+        ) {
+            Column(Modifier.width(SHEET_WORDS_W.u), content = words)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, content = answer)
+        }
+    }
+
+/** A Sheet's words: their picture, the question, what it's for, and a line for what just happened. */
+@Composable
+fun SheetWords(title: String, color: Color, note: String? = null, who: Person? = null, status: String? = null, statusInk: Color = INK) {
+    if (who != null) {
+        Avatar(who, 112.u)
+        Spacer(Modifier.height(Gap.L.u))
+    }
+    NeonText(title, color, displaySize(SHEET_TITLE).us, Modifier.wrapContentSize(unbounded = true, align = Alignment.CenterStart), daylit = LocalSky.current.look.daylit)
+    if (note != null) {
+        Spacer(Modifier.height(Gap.S.u))
+        Words(note, Size.BODY, QUIET, lines = 4)
+    }
+    // Always takes its line, so nothing jumps when it appears.
+    Spacer(Modifier.height(Gap.L.u))
+    Words(status ?: " ", Size.BODY, statusInk, lines = 2)
+}
+
+const val SHEET_WORDS_W = 620
+const val SHEET_TITLE = 56

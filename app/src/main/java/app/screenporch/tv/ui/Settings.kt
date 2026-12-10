@@ -2,6 +2,8 @@ package app.screenporch.tv.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +70,8 @@ fun SettingsScreen(
     BackHandler { onBack() }
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        Column(Modifier.fillMaxSize().padding(top = PAGE_TOP.u)) {
+        // Scrolls as focus moves down, and ends a page margin above the bottom, so no row sits on the TV's edge.
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = PAGE_TOP.u, bottom = Gap.PAGE.u)) {
             Headline("Settings", modifier = Modifier.padding(start = PAGE_X.u))
             Spacer(Modifier.height(Gap.L.u))
             // Everyone, then a way to add someone. Room either side for a focused card to lift.
@@ -195,7 +198,7 @@ fun PersonSettingsScreen(
                 if (onRemove != null) RemoveRow(p.name, onRemove)
             }
             // What they can open, beside the switches that decide it.
-            val panelShape = themedCorners(28)
+            val panelShape = themedCorners(PANEL_CORNER)
             Column(Modifier.weight(1f).fillMaxHeight().clip(panelShape).background(PANEL).padding(Gap.L.u)) {
                 if (p.allApps) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

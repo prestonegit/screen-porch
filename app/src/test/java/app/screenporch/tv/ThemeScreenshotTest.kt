@@ -292,7 +292,7 @@ class ThemeScreenshotTest(
         composeRule.setContent {
             ThemedStage(sunRight = true) {
                 Scrim()
-                Box(Modifier.fillMaxSize().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.fillMaxSize()) {
                     PinPad(
                         title = "Enter PIN",
                         color = Color(samplePerson.neon),
@@ -354,9 +354,9 @@ class ThemeScreenshotTest(
             val family = remember { demoFamily(ctx) }
             ThemedStage(sunRight = true) {
                 Scrim()
-                Box(Modifier.fillMaxSize().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.fillMaxSize()) {
                     CompositionLocalProvider(LocalForgotPin provides {}) {
-                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {})
+                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {}, note = "Opening Android Settings needs a caretaker's PIN.")
                     }
                 }
             }
@@ -372,11 +372,9 @@ class ThemeScreenshotTest(
             val family = remember { demoFamily(ctx).also { it.passed("pin") } }
             ThemedStage(sunRight = true) {
                 Scrim()
-                Box(Modifier.fillMaxSize().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
-                    CompositionLocalProvider(LocalForgotPin provides {}) {
-                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {}, titleSize = 72)
+                                    CompositionLocalProvider(LocalForgotPin provides {}) {
+                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {}, note = "Opening Android Settings needs a caretaker's PIN.")
                     }
-                }
             }
         }
         composeRule.waitForIdle()

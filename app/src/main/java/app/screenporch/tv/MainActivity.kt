@@ -711,26 +711,20 @@ private fun PorchApp(
                     is Screen.NewPin -> person(s.id)?.let { p ->
                         Box(Modifier.fillMaxSize()) {
                             Scrim()
-                            Box(Modifier.align(Alignment.TopCenter).padding(top = app.screenporch.tv.ui.PAGE_TOP.u)) {
-                                PinPad("New PIN for ${p.name}", Color(p.neon), PinMode.Create { act.newPin(p.id, it, s.back) }, {}, { go(s.back) })
-                            }
+                            PinPad("A new PIN", Color(p.neon), PinMode.Create { act.newPin(p.id, it, s.back) }, {}, { go(s.back) }, who = p, note = "Choose 4 numbers for ${p.name}.")
                         }
                     }
                     is Screen.ShowCode -> RecoveryCodeScreen(s.code) { go(s.next) }
                     is Screen.SettingsPin -> Box(Modifier.fillMaxSize()) {
                         Scrim()
-                        Column(Modifier.align(Alignment.TopCenter).padding(top = app.screenporch.tv.ui.PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
-                            CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
-                                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { act.openSettings(s) }, { go(s.back) })
-                            }
+                        CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
+                            PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { act.openSettings(s) }, { go(s.back) }, note = "Opening Android Settings needs a caretaker's PIN.")
                         }
                     }
                     Screen.SupportPin -> Box(Modifier.fillMaxSize()) {
                         Scrim()
-                        Column(Modifier.align(Alignment.TopCenter).padding(top = app.screenporch.tv.ui.PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
-                            CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, Screen.SupportPin)) }) {
-                                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { go(Screen.Support) }, { go(Screen.Settings) })
-                            }
+                        CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, Screen.SupportPin)) }) {
+                            PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { go(Screen.Support) }, { go(Screen.Settings) }, note = "Help and support shows details about this TV, so it needs a caretaker's PIN.")
                         }
                     }
                     Screen.Support -> SupportScreen(onFixLimits = { go(Screen.Finish(back = Screen.Settings)) }, onBack = { go(Screen.Settings) })

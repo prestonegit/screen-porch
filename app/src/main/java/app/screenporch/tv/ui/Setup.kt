@@ -312,7 +312,7 @@ fun PersonSetupStep(
                 WizardHeader(p, "What can ${p.name} open?")
                 Column(
                     Modifier.fillMaxSize().padding(start = PAGE_X.u, end = PAGE_X.u, top = 290.u, bottom = 176.u)
-                        .clip(themedCorners(28)).background(PANEL).padding(Gap.L.u),
+                        .clip(themedCorners(PANEL_CORNER)).background(PANEL).padding(Gap.L.u),
                 ) {
                     Words(if (p.apps.isEmpty()) "Choose the apps ${p.name} can open. Everything else stays hidden." else "${p.name} can open ${appCount(p.apps.size)}", Size.BODY, INK)
                     Spacer(Modifier.height(Gap.M.u))
@@ -348,20 +348,20 @@ fun PersonSetupStep(
 
             PersonPage.CARETAKER_PIN -> {
                 val grownUp = family.people.first { it.allApps }
-                Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
-                    PinPad(
-                        title = "${grownUp.name.possessive} PIN",
-                        note = "A caretaker's PIN starts ${p.name.possessive} watching. Choose one for ${grownUp.name}.",
-                        color = Color(grownUp.neon),
-                        mode = PinMode.Create { family.setPin(grownUp.id, it) },
-                        onSuccess = { forward(p) },
-                        onCancel = { backward() },
-                    )
-                    Spacer(Modifier.height(Gap.M.u))
-                    Pill("Let ${p.name} start on their own", color = QUIET, strong = false) {
-                        family.upsert(p.copy(needsGrownUp = false)); onPage(PersonPage.PIN)
-                    }
-                }
+                PinPad(
+                    title = "${grownUp.name.possessive} PIN",
+                    note = "A caretaker's PIN starts ${p.name.possessive} watching. Choose one for ${grownUp.name}.",
+                    who = grownUp,
+                    color = Color(grownUp.neon),
+                    mode = PinMode.Create { family.setPin(grownUp.id, it) },
+                    onSuccess = { forward(p) },
+                    onCancel = { backward() },
+                    below = {
+                        Pill("Let ${p.name} start on their own", color = QUIET, strong = false) {
+                            family.upsert(p.copy(needsGrownUp = false)); onPage(PersonPage.PIN)
+                        }
+                    },
+                )
             }
 
             PersonPage.LENGTH -> WizardPage(
@@ -435,28 +435,26 @@ private fun ChoiceCard(color: Color, title: String, what: String, chosen: Boolea
 private fun OwnPin(family: Family, p: Person, why: String, doneLabel: String, onDone: () -> Unit, onBack: () -> Unit) {
     val c = Color(p.neon)
     var has by remember(p.id) { mutableStateOf(family.hasPin(p.id)) }
-    Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (has) {
-            val keep = remember { FocusRequester() }
-            RequestInitialFocus(keep)
-            Headline("${p.name} has a PIN", c)
-            Spacer(Modifier.height(Gap.XL.u))
-            Row(horizontalArrangement = Arrangement.spacedBy(Gap.L.u)) {
+    if (has) {
+        val keep = remember { FocusRequester() }
+        RequestInitialFocus(keep)
+        Sheet(words = { SheetWords("${p.name} has a PIN", c, note = why, who = p) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(Gap.M.u), horizontalAlignment = Alignment.CenterHorizontally) {
                 Pill(if (doneLabel == "Continue") "Keep it" else "Keep it, $doneLabel", fr = keep, onClick = onDone)
                 Pill("Remove it", color = QUIET, strong = false) { family.clearPin(p.id); has = false }
             }
-        } else {
-            PinPad(
-                title = "A PIN for ${p.name}?",
-                note = why,
-                color = c,
-                mode = PinMode.Create { family.setPin(p.id, it) },
-                onSuccess = onDone,
-                onCancel = onBack,
-            )
-            Spacer(Modifier.height(Gap.M.u))
-            Pill("Skip, no PIN", color = QUIET, strong = false, onClick = onDone)
         }
+    } else {
+        PinPad(
+            title = "A PIN for ${p.name}?",
+            note = why,
+            who = p,
+            color = c,
+            mode = PinMode.Create { family.setPin(p.id, it) },
+            onSuccess = onDone,
+            onCancel = onBack,
+            below = { Pill("Skip, no PIN", color = QUIET, strong = false, onClick = onDone) },
+        )
     }
 }
 
@@ -548,7 +546,7 @@ fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: 
                         }
                     }
                 }
-                val appsPanelShape = themedCorners(28)
+                val appsPanelShape = themedCorners(PANEL_CORNER)
                 Column(Modifier.weight(1f).height(576.u).clip(appsPanelShape).background(PANEL).padding(Gap.L.u)) {
                     Words(if (current.key in family.hidden) "${current.label} is turned off" else "In ${current.label}", Size.BODY, INK)
                     Spacer(Modifier.height(Gap.M.u))
