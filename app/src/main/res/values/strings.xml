@@ -2,4 +2,7 @@
 <resources>
     <string name="home_guard_label">Screen Porch</string>
     <string name="home_guard_desc">Screen Porch only notices which app is open. It uses that to open Screen Porch when Home is pressed, close apps that aren\'t on someone\'s list or when their time is up, and show time-left reminders. It can\'t read the screen or anything you type, and nothing leaves this TV.</string>
+    <!-- Recovery code: a caretaker sees this before the code is made and shown. %1$s is recovery_show, set in bold. -->
+    <string name="recovery_look_away">Ask anyone who shouldn\'t see your recovery code to look away or leave the room. When you\'re ready, select %1$s.</string>
+    <string name="recovery_show">Show recovery code</string>
 </resources>

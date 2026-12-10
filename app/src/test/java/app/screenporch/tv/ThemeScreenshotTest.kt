@@ -76,6 +76,7 @@ import app.screenporch.tv.ui.LayoutStep
 import app.screenporch.tv.ui.LocalSetupSteps
 import app.screenporch.tv.ui.SettingsScreen
 import app.screenporch.tv.ui.PersonSettingsScreen
+import app.screenporch.tv.ui.RecoveryCodeScreen
 import app.screenporch.tv.ui.StartSession
 import app.screenporch.tv.ui.TimeUpScreen
 import app.screenporch.tv.ui.RestScreen
@@ -395,6 +396,24 @@ class ThemeScreenshotTest(
             ThemedStage(sunRight = true) { StartSession(family.people.last(), family, extending = false, onStart = {}, onCancel = {}) }
         }
         snapshot("start_session")
+    }
+
+    /** The recovery code starts hidden behind a "look away" prompt. */
+    @Test
+    fun recoveryCodePrompt() {
+        composeRule.setContent {
+            ThemedStage(sunRight = true) { RecoveryCodeScreen(code = null, onShow = {}, onLeave = {}) }
+        }
+        snapshot("recovery_prompt")
+    }
+
+    /** After "Show recovery code": the code and "I've saved it". */
+    @Test
+    fun recoveryCodeShown() {
+        composeRule.setContent {
+            ThemedStage(sunRight = true) { RecoveryCodeScreen(code = "12345678", onShow = {}, onLeave = {}) }
+        }
+        snapshot("recovery_shown")
     }
 
     @Test

@@ -40,7 +40,7 @@ data class Person(
 }
 
 /** Everything the family set up. Kept on this TV only, in app-private storage. */
-class Family private constructor(ctx: Context) {
+class Family private constructor(ctx: Context) : app.screenporch.tv.RecoveryHousehold {
     private val prefs = ctx.getSharedPreferences("family", Context.MODE_PRIVATE)
     private val pins = PinStore(ctx)
 
@@ -101,15 +101,15 @@ class Family private constructor(ctx: Context) {
     fun hasPin(id: String) = pins.isSet(id)
 
     /**
-     * The household's recovery code: shown once, when a caretaker first has a PIN, and the only way
-     * to reset a forgotten one. Kept hashed like a PIN.
+     * The household's recovery code: the only way to reset a forgotten caretaker PIN. Kept hashed
+     * like a PIN, and shown only when a caretaker asks for it (see [app.screenporch.tv.RecoveryFlow]).
      */
     val hasRecovery get() = pins.isSet(PinStore.RECOVERY)
     fun checkRecovery(code: String) = pins.check(PinStore.RECOVERY, code)
     /** Makes a new code (the old one stops working) and returns it, to show the caretaker once. */
-    fun newRecovery(): String = PinStore.newRecoveryCode().also { pins.set(PinStore.RECOVERY, it) }
+    override fun newRecovery(): String = PinStore.newRecoveryCode().also { pins.set(PinStore.RECOVERY, it) }
     /** A caretaker has a PIN but no recovery code has been shown yet (new PIN, or set before codes existed). */
-    val needsRecovery get() = grownUpPinExists && !hasRecovery
+    override val needsRecovery get() = grownUpPinExists && !hasRecovery
 
     fun lockedUntil(lock: String) = pins.lockedUntil(lock)
     fun fail(lock: String, maxTries: Int, lockMs: Long) = pins.fail(lock, maxTries, lockMs)
@@ -120,6 +120,7 @@ class Family private constructor(ctx: Context) {
 
     /** Caretakers: every-app people with a PIN. They start or extend someone else's session and open Settings. */
     fun isCaretaker(p: Person) = p.allApps && pins.isSet(p.id)
+    override fun isCaretaker(id: String) = person(id)?.let { isCaretaker(it) } == true
     val caretakers get() = people.filter { isCaretaker(it) }
     val grownUpPinExists get() = people.any { it.allApps && pins.isSet(it.id) }
     fun checkGrownUpPin(pin: String) = people.any { it.allApps && pins.isSet(it.id) && pins.check(it.id, pin) }

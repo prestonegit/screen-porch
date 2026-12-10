@@ -115,6 +115,19 @@ fun Words(
     bold: Boolean = false,
     center: Boolean = false,
     lines: Int = 1,
+) = Words(androidx.compose.ui.text.AnnotatedString(text), size, color, modifier, neonFace, bold, center, lines)
+
+/** [Words] with styled spans, e.g. a button's name in bold. */
+@Composable
+fun Words(
+    text: androidx.compose.ui.text.AnnotatedString,
+    size: Int,
+    color: Color = INK,
+    modifier: Modifier = Modifier,
+    neonFace: Boolean = false,
+    bold: Boolean = false,
+    center: Boolean = false,
+    lines: Int = 1,
 ) = BasicText(
     text, modifier,
     style = TextStyle(

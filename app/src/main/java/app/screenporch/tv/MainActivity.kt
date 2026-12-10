@@ -160,8 +160,13 @@ sealed interface Screen {
     /** Forgot PIN: the recovery code, then a new PIN for [id] (a caretaker), then back to [back]. */
     data class Recover(val id: String?, val back: Screen) : Screen
     data class NewPin(val id: String, val back: Screen) : Screen
-    /** The household's recovery code, shown once, then on to [next]. */
-    data class ShowCode(val code: String, val next: Screen) : Screen
+    /**
+     * The household's recovery code for caretaker [by], then on to [next]. It starts hidden ([code] null)
+     * behind a "look away" prompt; the code is made only when they choose to see it (see [RecoveryFlow]).
+     */
+    data class ShowCode(val by: String, val next: Screen, val code: String? = null) : Screen {
+        override fun toString() = "ShowCode(by=$by, next=$next, shown=${code != null})"
+    }
     /** Someone opened Android Settings while a kid is watching (or nobody's picked): a caretaker PIN lets them in. */
     data class SettingsPin(val pkg: String, val cls: String?, val back: Screen) : Screen
     /** Caretaker PIN guard before Support info. */
@@ -179,6 +184,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var session: SessionStore
     private lateinit var plan: Plan
     private lateinit var tally: Tally
+    private lateinit var recovery: RecoveryFlow
     private var screen by mutableStateOf<Screen>(Screen.Pick)
     private var note by mutableStateOf<String?>(null)
     private var resumeTick by mutableIntStateOf(0)
@@ -237,6 +243,7 @@ class MainActivity : ComponentActivity() {
         session = SessionStore.get(this)
         plan = Plan.get(this)
         tally = Tally.get(this)
+        recovery = RecoveryFlow(family)
         screen = entry()
         readIntent(intent)
         ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -294,9 +301,12 @@ class MainActivity : ComponentActivity() {
     private fun keep(next: Screen, keepId: String?) =
         Screen.Keep(next, keepId ?: firstGrownUp()?.id ?: family.people.firstOrNull()?.id)
 
-    /** A caretaker PIN exists but its recovery code was never shown: show it now, before [next]. */
+    /**
+     * A caretaker just set or proved their PIN (in setup or Settings) and the household has no recovery
+     * code yet: offer it, hidden until they ask, before [next]. A kid's profile is never offered one.
+     */
     private fun withCode(next: Screen): Screen =
-        if (family.needsRecovery) Screen.ShowCode(family.newRecovery(), next) else next
+        family.caretakers.firstOrNull()?.let { recovery.afterSignIn(it.id, next) } ?: next
 
     /** Whose settings stay if the household goes down to the free home screen: a caretaker with a PIN, else any every-app person. */
     private fun firstGrownUp() = family.people.firstOrNull { it.allApps && family.hasPin(it.id) } ?: family.people.firstOrNull { it.allApps }
@@ -311,12 +321,12 @@ class MainActivity : ComponentActivity() {
         fun unlocked(id: String) {
             session.start(id, null)
             val caretaker = family.person(id)?.allApps == true
-            screen = withCode(gate(Screen.Home(id), id.takeIf { caretaker }, calm = caretaker))
+            screen = recovery.afterSignIn(id, gate(Screen.Home(id), id.takeIf { caretaker }, calm = caretaker))
         }
         fun started(id: String, minutes: Int, extending: Boolean) {
             if (extending && session.active == id) session.extend(minutes)
             else { session.start(id, minutes); if (minutes > 0) tally.sessionStarted(id) }
-            screen = withCode(gate(Screen.Home(id), null, calm = false))
+            screen = recovery.afterSignIn(id, gate(Screen.Home(id), null, calm = false))
         }
         /** A caretaker opening Settings is on their own time: in the week to choose, a good moment to ask. */
         fun settings(p: Person) {
@@ -345,13 +355,15 @@ class MainActivity : ComponentActivity() {
             }
         }
         fun withCode(next: Screen) = this@MainActivity.withCode(next)
+        fun revealCode(s: Screen.ShowCode) { screen = recovery.reveal(s) }
+        fun leaveCode(s: Screen.ShowCode) { screen = recovery.leave(s) }
         /** Whose PIN the recovery code resets: the caretaker who forgot it, else the first caretaker. */
         fun recoverFor(id: String?) = id?.takeIf { family.person(it)?.allApps == true } ?: firstGrownUp()?.id
-        /** A new caretaker PIN after the recovery code: that code is used up, so a fresh one is shown. */
+        /** A new caretaker PIN after the recovery code: that code is used up, so a fresh one is offered. */
         fun newPin(id: String, pin: String, back: Screen) {
             family.setPin(id, pin)
             Diag.event("pin.recover")
-            screen = Screen.ShowCode(family.newRecovery(), back)
+            screen = recovery.afterRecovered(id, back)
         }
         /** Down to the free home screen. */
         fun goFree(id: String) {
@@ -463,7 +475,11 @@ class MainActivity : ComponentActivity() {
         resumed = true
     }
     override fun onPause() { resumed = false; super.onPause() }
-    override fun onStop() { super.onStop(); note = null }
+    override fun onStop() {
+        super.onStop()
+        note = null
+        (screen as? Screen.ShowCode)?.let { screen = recovery.hide(it) }
+    }
 
     /** While the calm drawing is up, a press only brings the screen back: it doesn't open anything. */
     // Activity.dispatchKeyEvent is public API; lint trips on ComponentActivity's @RestrictTo override of it.
@@ -714,7 +730,7 @@ private fun PorchApp(
                             PinPad("A new PIN", Color(p.neon), PinMode.Create { act.newPin(p.id, it, s.back) }, {}, { go(s.back) }, who = p)
                         }
                     }
-                    is Screen.ShowCode -> RecoveryCodeScreen(s.code) { go(s.next) }
+                    is Screen.ShowCode -> RecoveryCodeScreen(s.code, onShow = { act.revealCode(s) }, onLeave = { act.leaveCode(s) })
                     is Screen.SettingsPin -> Box(Modifier.fillMaxSize()) {
                         Scrim()
                         CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
