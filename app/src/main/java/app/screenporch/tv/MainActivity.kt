@@ -451,6 +451,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() { super.onStop(); note = null }
 
     /** While the calm drawing is up, a press only brings the screen back: it doesn't open anything. */
+    // Activity.dispatchKeyEvent is public API; lint trips on ComponentActivity's @RestrictTo override of it.
+    @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && rest != Rest.AWAKE) {
             waking = event.keyCode
