@@ -111,9 +111,9 @@ object Skies {
     val porchPalette = SkyPalette(
         night = SkyLook(
             stops = listOf(c(0xFF0D1426), c(0xFF131C33), c(0xFF1A2540), c(0xFF222E4A), c(0xFF2A3753), c(0xFF2A3753)),
-            far = c(0xFF1E2741), near = c(0xFF0B101C), windows = 1f, cloud = Color.Transparent,
+            far = c(0xFF2A3360), near = c(0xFF10152C), windows = 1f, cloud = Color.Transparent,
             stars = .8f, moon = 1f, sol = 0f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-            ground = Color(0x5903050C), night = 1f, mid = c(0xFF1A2438), lawn = c(0xFF151D2F), sun = c(0xFFF3C48F),
+            ground = Color(0x5903050C), night = 1f, mid = c(0xFF212A50), lawn = c(0xFF181E3C), sun = c(0xFFF3C48F),
         ),
         morning = SkyLook(
             stops = listOf(c(0xFF5E7FA3), c(0xFF8CA3B6), c(0xFFC4B7B5), c(0xFFE8CBB2), c(0xFFF5DFC4), c(0xFFF5DFC4)),
@@ -123,15 +123,15 @@ object Skies {
         ),
         day = SkyLook(
             stops = listOf(c(0xFF9CC4DE), c(0xFFB4D4E6), c(0xFFCFE2EC), c(0xFFE4EEF0), c(0xFFF2F1E8), c(0xFFF2F1E8)),
-            far = c(0xFFC6E2C1), near = c(0xFF6F86A3), windows = 0f, cloud = Color(0xE6F7F3EA),
+            far = c(0xFFA9C4BC), near = c(0xFF4F7556), windows = 0f, cloud = Color(0xE6FFFFFF),
             stars = 0f, moon = 0f, sol = 1f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-            ground = Color(0x2603050C), night = 0f, mid = c(0xFF8FC496), lawn = c(0xFF9FD0A1), sun = c(0xFFF8E7BC),
+            ground = Color(0x2603050C), night = 0f, mid = c(0xFF7FA486), lawn = c(0xFF6E9A6E), sun = c(0xFFF8E7BC),
         ),
         evening = SkyLook(
             stops = listOf(c(0xFF3A4468), c(0xFF6A6C8C), c(0xFFA98B94), c(0xFFD9A58A), c(0xFFEFC59A), c(0xFFEFC59A)),
-            far = c(0xFFAE958F), near = c(0xFF33324A), windows = .55f, cloud = Color(0xB3F0CDB4),
+            far = c(0xFF8D7EA3), near = c(0xFF3B3A55), windows = .55f, cloud = Color(0xB3FFC8A8),
             stars = .2f, moon = 0f, sol = 0f, dawnSun = 0f, duskSun = .95f, scrim = 0f,
-            ground = Color(0x4003050C), night = 0f, mid = c(0xFF6E7A5E), lawn = c(0xFF7E8A68), sun = c(0xFFF3C48F),
+            ground = Color(0x4003050C), night = 0f, mid = c(0xFF6A6287), lawn = c(0xFF4A4766), sun = c(0xFFF3C48F),
         ),
     )
 

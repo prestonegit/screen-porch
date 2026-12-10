@@ -55,6 +55,7 @@ import app.screenporch.tv.sky.drawInkSun
 import app.screenporch.tv.sky.drawLowPorchSun
 import app.screenporch.tv.sky.drawPorchRail
 import app.screenporch.tv.sky.drawTown
+import app.screenporch.tv.sky.drawSkyGrain
 import app.screenporch.tv.sky.genTown
 import app.screenporch.tv.ui.INK
 import app.screenporch.tv.ui.PANEL
@@ -293,17 +294,18 @@ object PorchRenderer : ThemeRenderer {
     }
 
     override fun DrawScope.drawLowSuns(look: SkyLook) {
+        // Drawn last in the sky layer, so the brush grain lies over the sky, sun and moon alike.
+        drawSkyGrain()
         if (look.dawnSun > 0f) drawLowPorchSun(DW * .5f, look.dawnSun, look.sun)
         if (look.duskSun > 0f) drawLowPorchSun(DW * .72f, look.duskSun, look.sun)
     }
 
     override fun DrawScope.drawCloud(x: Float, y: Float, w: Float, h: Float, color: Color) {
-        // Lots of air, as in the calm scene: only two small clouds, in the open sky between the tiles and the hills,
-        // clear of the big tree and the hamlet.
+        // Lots of air: just two long, thin streaks low in the sky, catching the light.
         when {
             w < 500f -> Unit
-            x < 600f -> drawInkCloud(420f, 648f, 150f, color)
-            else -> drawInkCloud(1210f, 690f, 140f, color)
+            x < 600f -> drawInkCloud(240f, 650f, 440f, color)
+            else -> drawInkCloud(1230f, 690f, 480f, color)
         }
     }
 
