@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,10 +50,18 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.Person
 import app.screenporch.tv.sky.LocalScene
 import app.screenporch.tv.sky.LocalSky
 import kotlinx.coroutines.delay
@@ -91,8 +101,27 @@ private val PAD = listOf(
  * Down from the last row leaves the pad, so buttons placed below it can be reached.
  */
 @Composable
-fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, onCancel: () -> Unit, titleSize: Int = Size.TITLE, takeFocus: Boolean = true, length: Int = PIN_LEN) {
+fun PinPad(
+    title: String,
+    color: Color,
+    mode: PinMode,
+    onSuccess: () -> Unit,
+    onCancel: () -> Unit,
+    takeFocus: Boolean = true,
+    length: Int = PIN_LEN,
+    /** What the PIN is for, under the title. */
+    note: String? = null,
+    /** Whose PIN it is: their picture heads the words. */
+    who: Person? = null,
+    /** Another way on (Skip, Let them start on their own), under the pad: down from the last row reaches it. */
+    below: (@Composable () -> Unit)? = null,
+) {
     val family = Family.get(LocalContext.current)
+    // PIN-free hours: every PIN check passes by itself (not the recovery code, which only resets a PIN).
+    if (mode is PinMode.Enter && mode.lock != "recovery" && family.pinsResting()) {
+        LaunchedEffect(Unit) { onSuccess() }
+        return
+    }
     val lock = (mode as? PinMode.Enter)?.lock
     val forgot = if (mode is PinMode.Enter) LocalForgotPin.current else null
     val scope = rememberCoroutineScope()
@@ -102,7 +131,6 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
     var row by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var mismatch by remember { mutableStateOf(false) }
-    // Wrong guesses on this screen. "Forgot PIN?" stays out of sight until they add up to a lockout.
     var misses by remember { mutableIntStateOf(0) }
     var lockedUntil by remember { mutableLongStateOf(lock?.let { family.lockedUntil(it) } ?: 0L) }
     var nowMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
@@ -180,21 +208,24 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
 
     val sky = LocalSky.current
     val delBaked = rememberBaked(Themes.current.icons.backspace, 56.u, color, sky.look.daylit)
-    val shown = when {
-        stage == Stage.Confirm -> "Once more"
+    // The title stays put; what just happened goes on the status line under the words.
+    val status = when {
+        locked -> "Too many tries. Try again in ${((lockedUntil - nowMs) / 1000) + 1} seconds."
+        stage == Stage.Confirm -> "Once more, to be sure."
         mismatch -> "Those didn't match. Try again."
-        else -> title
+        else -> null
     }
     val w = wrong.value
     val shakeX = if (w > 0f) sin(w * PI.toFloat() * 6f) * (1f - w) * 26f else 0f
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        NeonText(shown, color, titleSize.us, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
-        Spacer(Modifier.height(24.u))
-        Row(Modifier.graphicsLayer { translationX = shakeX * density }, horizontalArrangement = Arrangement.spacedBy(46.u)) {
+    // One panel for every PIN: who and why on the left, the pad on the right.
+    Sheet(
+        words = { SheetWords(title, color, note, who, status, if (mismatch && stage != Stage.Confirm) PINK else INK, keepStatusLine = true) },
+    ) {
+            Row(Modifier.graphicsLayer { translationX = shakeX * density }, horizontalArrangement = Arrangement.spacedBy(if (length > PIN_LEN) Gap.M.u else Gap.XL.u)) {
             repeat(length) { i -> Dot(on = i < entered.length, color = color) }
         }
-        Spacer(Modifier.height(26.u))
+        Spacer(Modifier.height(Gap.XL.u))
         Column(
             Modifier
                 .focusRequester(padFr)
@@ -222,7 +253,7 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                     }
                 }
                 .focusable(),
-            verticalArrangement = Arrangement.spacedBy(4.u),
+            verticalArrangement = Arrangement.spacedBy(Gap.S.u),
         ) {
             PAD.forEachIndexed { i, keys ->
                 val on = i == row && !locked
@@ -237,7 +268,7 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                 ) {
                     keys.forEach { k ->
                         val digitSize = displaySize(72).us
-                        Box(Modifier.width(130.u).heightIn(min = 80.u), contentAlignment = Alignment.Center) {
+                        Box(Modifier.width(KEY_W.u).heightIn(min = KEY_H.u), contentAlignment = Alignment.Center) {
                             when {
                                 k == DEL -> Box(Modifier.size(52.u).neon(delBaked) { if (on) 1f else .8f })
                                 on -> NeonText(k, color, digitSize, Modifier.wrapContentSize(unbounded = true), daylit = sky.look.daylit)
@@ -248,17 +279,22 @@ fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, on
                 }
             }
         }
-        if (locked) {
-            Spacer(Modifier.height(18.u))
-            Words("Too many tries. Try again in ${((lockedUntil - nowMs) / 1000) + 1} seconds.", Size.BODY, QUIET)
-        }
-        // Only after a lockout: someone who knows the PIN never sees it, and it doesn't invite guessing.
-        if (forgot != null && (misses >= MAX_TRIES || lockedUntil > 0L)) {
+        // Kids press anything on screen, so the way out stays hidden until the PIN has really gone wrong,
+        // and even then it's a quiet line of text (down from the last row reaches it).
+        if (forgot != null && showsForgotPin(misses, locked)) {
             Spacer(Modifier.height(Gap.M.u))
-            Pill("Forgot PIN?", color = QUIET, strong = false, onClick = forgot)
+            ForgotLink(color, forgot)
+        }
+        if (below != null) {
+            Spacer(Modifier.height(Gap.L.u))
+            below()
         }
     }
 }
+
+/** A key on the pad, in design px. */
+private const val KEY_W = 130
+private const val KEY_H = 80
 
 @Composable
 private fun Dot(on: Boolean, color: Color) {
@@ -270,5 +306,27 @@ private fun Dot(on: Boolean, color: Color) {
             .drawBehind {
                 with(renderer) { drawPinDot(f, color) }
             }
+    )
+}
+
+/** Wrong tries in one sitting before "Forgot PIN?" shows. A lockout (5 in a row) shows it too, even after leaving and coming back. */
+internal const val FORGOT_AFTER = 3
+internal fun showsForgotPin(misses: Int, locked: Boolean) = locked || misses >= FORGOT_AFTER
+
+/** "Forgot PIN?" as a small, quiet line of text that lights up in [color] when focused. */
+@Composable
+private fun ForgotLink(color: Color, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    Txt(
+        "Forgot PIN?",
+        TextStyle(
+            fontFamily = Themes.current.body, fontSize = Size.CAPTION.us,
+            color = if (focused) color else QUIET.copy(alpha = .7f),
+            textDecoration = if (focused) TextDecoration.Underline else null,
+        ),
+        Modifier.semantics { role = Role.Button }
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
+            .padding(horizontal = Gap.S.u, vertical = Gap.XS.u),
     )
 }

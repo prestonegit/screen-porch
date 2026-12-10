@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import app.screenporch.tv.data.AppRepo
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.possessive
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.TvApp
@@ -113,9 +114,7 @@ fun PickPerson(family: Family, now: ZonedDateTime, freeNote: String? = null, onP
 fun UnlockPerson(p: Person, family: Family, onOk: () -> Unit, onCancel: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        Box(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), contentAlignment = Alignment.TopCenter) {
-            PinPad("Enter ${p.name}'s PIN", Color(p.neon), PinMode.Enter { family.checkPin(p.id, it) }, onOk, onCancel)
-        }
+        PinPad("Enter your PIN", Color(p.neon), PinMode.Enter { family.checkPin(p.id, it) }, onOk, onCancel, who = p)
     }
 }
 
@@ -130,27 +129,21 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
     val c = Color(p.neon)
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!askPin) {
-                // Who it's for, then how long. The PIN step that follows says whose PIN, so no headline repeats it.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.M.u)) {
-                    // On the porch a round avatar beside the title read as a second moon, so the name alone says who it's for.
-                    if (Themes.current.askHeaderAvatar) Avatar(p, 96.u)
-                    Headline(if (extending) "More time for ${p.name}?" else p.name, Themes.current.grownUp)
-                }
-                Spacer(Modifier.height(Gap.XL.u))
-                RequestInitialFocus(pick, askPin)
-                Words(if (extending) "How much more?" else "How long?", Size.LEAD, QUIET)
-                Spacer(Modifier.height(Gap.S.u))
+        if (!askPin) {
+            RequestInitialFocus(pick, askPin)
+            Sheet(words = {
+                SheetWords(
+                    if (extending) "More time for ${p.name}?" else "How long for ${p.name}?",
+                    Themes.current.grownUp,
+                    note = if (!family.grownUpPinExists) "Give a caretaker a PIN in Settings to lock this." else null,
+                    who = p,
+                )
+            }) {
                 LengthPicker(minutes, c, onChange = { minutes = it }, fr = pick, allowNoLimit = !extending || minutes == 0,
                     onDone = { if (family.grownUpPinExists) askPin = true else onStart(minutes) })
-                if (!family.grownUpPinExists) {
-                    Spacer(Modifier.height(Gap.M.u))
-                    Words("Give a caretaker a PIN in Settings to lock this.", Size.CAPTION, QUIET)
-                }
-            } else {
-                PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false })
             }
+        } else {
+            PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false }, who = p)
         }
     }
 }
@@ -158,7 +151,7 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
 /** "Enter Sam's PIN", "Enter Sam's or Ana's PIN", or "Enter a caretaker's PIN" when there are more (or none). */
 fun caretakerPinTitle(family: Family): String {
     val names = family.caretakers.map { it.name }
-    val who = when (names.size) { 1 -> "${names[0]}'s"; 2 -> "${names[0]}'s or ${names[1]}'s"; else -> "a caretaker's" }
+    val who = when (names.size) { 1 -> "${names[0].possessive}"; 2 -> "${names[0].possessive} or ${names[1].possessive}"; else -> "a caretaker's" }
     return "Enter $who PIN"
 }
 

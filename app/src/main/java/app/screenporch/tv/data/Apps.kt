@@ -95,6 +95,20 @@ class AppRepo(private val ctx: Context) {
 
     fun openSettings(action: String) = start(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
+    /**
+     * The Accessibility list, asking it to scroll to and highlight Screen Porch. Phones' Settings
+     * honour that; TV Settings may not, so setup also says where to look. (Opening our own page
+     * directly is a system-only action.)
+     */
+    fun openAccessibility(): Boolean {
+        val me = android.content.ComponentName(ctx, app.screenporch.tv.HomeGuard::class.java).flattenToString()
+        val list = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            .putExtra(":settings:fragment_args_key", me)
+            .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", me) })
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return start(list)
+    }
+
     private fun start(intent: Intent): Boolean = try {
         ctx.startActivity(intent); true
     } catch (e: ActivityNotFoundException) {

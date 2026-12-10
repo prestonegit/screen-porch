@@ -13,7 +13,10 @@ import android.view.accessibility.AccessibilityEvent
 import app.screenporch.tv.data.AppRepo
 import app.screenporch.tv.data.Diag
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.ScreenTime
 import app.screenporch.tv.data.SessionStore
+import app.screenporch.tv.data.SettingsTrip
+import app.screenporch.tv.data.isDefaultHome
 import app.screenporch.tv.data.Verdict
 import app.screenporch.tv.data.headsUpMark
 import app.screenporch.tv.data.isForegroundChange
@@ -48,6 +51,14 @@ class HomeGuard : AccessibilityService() {
             check()
             headsUp()
             handler.postDelayed(this, 10_000)
+        }
+    }
+
+    /** While setup's trip to Android Settings lasts: a switch flipped there fires no window change, so look every second. */
+    private val tripWatch = object : Runnable {
+        override fun run() {
+            if (SettingsTrip.current() == null || backFromSettings()) return
+            handler.postDelayed(this, 1_000)
         }
     }
 
@@ -92,6 +103,22 @@ class HomeGuard : AccessibilityService() {
         if (BuildConfig.DEBUG) androidx.core.content.ContextCompat.registerReceiver(
             this, debugEndIn, android.content.IntentFilter("app.screenporch.tv.DEBUG_ENDIN"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
         )
+        // Switched on from setup: back to setup, no Home button needed. Reconnected mid-trip: keep watching.
+        if (!backFromSettings() && SettingsTrip.current() != null) handler.postDelayed(tripWatch, 1_000)
+    }
+
+    /** Setup sent someone to Android Settings and the thing it was for is now on: bring them back. */
+    private fun backFromSettings(): Boolean {
+        if (!SettingsTrip.arrived({ tripDone(it) })) return false
+        Diag.event("guard.trip.back")
+        bring(null)
+        return true
+    }
+
+    private fun tripDone(t: SettingsTrip.For) = when (t) {
+        SettingsTrip.For.ACCESSIBILITY -> true // we're running
+        SettingsTrip.For.USAGE -> ScreenTime(this).allowed()
+        SettingsTrip.For.HOME -> isDefaultHome(this)
     }
 
     override fun onDestroy() {
@@ -144,6 +171,10 @@ class HomeGuard : AccessibilityService() {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (!awake()) return
+        if (pkg != packageName && SettingsTrip.current() != null) {
+            if (backFromSettings()) return
+            handler.removeCallbacks(tripWatch); handler.postDelayed(tripWatch, 1_000)
+        }
         if (pkg in STOCK_HOMES) {
             if (event.className?.toString() in HOME_ACTIVITIES) bring(null)
             return
@@ -167,7 +198,7 @@ class HomeGuard : AccessibilityService() {
         if (pkg in GUARDED_SYSTEM && v != Verdict.ALLOW) {
             // Settings isn't on anyone's list, but caretakers need it (Wi-Fi drops, and so on): ask for a caretaker PIN.
             // With no caretaker PIN in the household there's nothing to ask for, so it stays open.
-            if (asksForSettingsPin(pkg, v, SettingsPass.valid(), family.grownUpPinExists)) bringSettings(pkg, currentClass)
+            if (asksForSettingsPin(pkg, v, SettingsPass.valid(), family.grownUpPinExists && !family.pinsResting())) bringSettings(pkg, currentClass)
             return
         }
         when (v) {

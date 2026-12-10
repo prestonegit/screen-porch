@@ -36,6 +36,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.screenporch.tv.data.AppRepo
 import app.screenporch.tv.data.Family
 import app.screenporch.tv.data.Person
+import app.screenporch.tv.data.PersonPage
+import app.screenporch.tv.ui.PersonSetupStep
 import app.screenporch.tv.data.TvApp
 import app.screenporch.tv.data.Week
 import app.screenporch.tv.sky.LocalSky
@@ -74,6 +76,7 @@ import app.screenporch.tv.ui.LayoutStep
 import app.screenporch.tv.ui.LocalSetupSteps
 import app.screenporch.tv.ui.SettingsScreen
 import app.screenporch.tv.ui.PersonSettingsScreen
+import app.screenporch.tv.ui.RecoveryCodeScreen
 import app.screenporch.tv.ui.StartSession
 import app.screenporch.tv.ui.TimeUpScreen
 import app.screenporch.tv.ui.RestScreen
@@ -290,7 +293,7 @@ class ThemeScreenshotTest(
         composeRule.setContent {
             ThemedStage(sunRight = true) {
                 Scrim()
-                Box(Modifier.fillMaxSize().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.fillMaxSize()) {
                     PinPad(
                         title = "Enter PIN",
                         color = Color(samplePerson.neon),
@@ -352,7 +355,7 @@ class ThemeScreenshotTest(
             val family = remember { demoFamily(ctx) }
             ThemedStage(sunRight = true) {
                 Scrim()
-                Box(Modifier.fillMaxSize().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.fillMaxSize()) {
                     CompositionLocalProvider(LocalForgotPin provides {}) {
                         PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {})
                     }
@@ -360,6 +363,29 @@ class ThemeScreenshotTest(
             }
         }
         snapshot("pin_caretaker")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun caretakerPinAfterWrongTries() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx).also { it.passed("pin") } }
+            ThemedStage(sunRight = true) {
+                Scrim()
+                                    CompositionLocalProvider(LocalForgotPin provides {}) {
+                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {})
+                    }
+            }
+        }
+        composeRule.waitForIdle()
+        repeat(3) {
+            composeRule.onRoot().performKeyInput { repeat(4) { pressKey(Key.Nine) } }
+            composeRule.mainClock.advanceTimeBy(1_000)
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Forgot PIN?").assertExists()
+        snapshot("pin_forgot")
     }
 
     @Test
@@ -370,6 +396,24 @@ class ThemeScreenshotTest(
             ThemedStage(sunRight = true) { StartSession(family.people.last(), family, extending = false, onStart = {}, onCancel = {}) }
         }
         snapshot("start_session")
+    }
+
+    /** The recovery code starts hidden behind a "look away" prompt. */
+    @Test
+    fun recoveryCodePrompt() {
+        composeRule.setContent {
+            ThemedStage(sunRight = true) { RecoveryCodeScreen(code = null, onShow = {}, onLeave = {}) }
+        }
+        snapshot("recovery_prompt")
+    }
+
+    /** After "Show recovery code": the code and "I've saved it". */
+    @Test
+    fun recoveryCodeShown() {
+        composeRule.setContent {
+            ThemedStage(sunRight = true) { RecoveryCodeScreen(code = "12345678", onShow = {}, onLeave = {}) }
+        }
+        snapshot("recovery_shown")
     }
 
     @Test
@@ -430,6 +474,28 @@ class ThemeScreenshotTest(
         snapshot("home_free")
     }
 
+    /** One page of a kid's setup, on the demo family's first kid. */
+    private fun wizardPage(page: PersonPage, name: String, plain: Boolean = false, noPins: Boolean = false) {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx).also { f -> if (noPins) f.people.forEach { f.clearPin(it.id) } } }
+            val kid = family.people.indexOfFirst { it.restricted }
+            ThemedStage(sunRight = true, plain = plain) {
+                CompositionLocalProvider(LocalSetupSteps provides listOf(1, 2, 3, 4, 6)) {
+                    PersonSetupStep(family, kid, page, sampleApps, onPage = {}, onNext = {}, onBack = {})
+                }
+            }
+        }
+        snapshot(name)
+    }
+
+    @Test fun wizardKind() = wizardPage(PersonPage.KIND, "wizard_kind")
+    @Test fun wizardApps() = wizardPage(PersonPage.APPS, "wizard_apps", plain = true)
+    @Test fun wizardStart() = wizardPage(PersonPage.START, "wizard_start")
+    @Test fun wizardLength() = wizardPage(PersonPage.LENGTH, "wizard_length")
+    @Test fun wizardPin() = wizardPage(PersonPage.PIN, "wizard_pin", noPins = true)
+    @Test fun wizardCaretakerPin() = wizardPage(PersonPage.CARETAKER_PIN, "wizard_caretaker_pin", noPins = true)
+
     @Test
     fun welcomeChoice() {
         composeRule.setContent {
@@ -471,6 +537,16 @@ class ThemeScreenshotTest(
             }
         }
         snapshot("settings_free_month")
+    }
+
+    @Test
+    fun pinFreeHours() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx).also { it.savePinFree(app.screenporch.tv.data.PinFree(21 * 60, 6 * 60)) } }
+            ThemedStage(sunRight = true, plain = true) { app.screenporch.tv.ui.PinFreeScreen(family, onBack = {}) }
+        }
+        snapshot("pin_free_hours")
     }
 
     @Test

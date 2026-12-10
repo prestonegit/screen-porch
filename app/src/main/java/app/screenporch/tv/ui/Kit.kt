@@ -1,5 +1,8 @@
 package app.screenporch.tv.ui
 
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ColumnScope
 import android.view.KeyEvent as AndroidKey
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,6 +94,9 @@ object Size {
 const val PAGE_X = Gap.PAGE
 const val PAGE_TOP = 140
 
+/** Corner of every panel (PIN, apps, a person's apps), before the theme's corner scale. */
+const val PANEL_CORNER = 28
+
 /** Height of a Settings line. */
 const val ROW_H = 96
 
@@ -102,6 +108,19 @@ const val ROW_H = 96
 @Composable
 fun Words(
     text: String,
+    size: Int,
+    color: Color = INK,
+    modifier: Modifier = Modifier,
+    neonFace: Boolean = false,
+    bold: Boolean = false,
+    center: Boolean = false,
+    lines: Int = 1,
+) = Words(androidx.compose.ui.text.AnnotatedString(text), size, color, modifier, neonFace, bold, center, lines)
+
+/** [Words] with styled spans, e.g. a button's name in bold. */
+@Composable
+fun Words(
+    text: androidx.compose.ui.text.AnnotatedString,
     size: Int,
     color: Color = INK,
     modifier: Modifier = Modifier,
@@ -252,26 +271,31 @@ fun SettingRow(
 /** A Settings line for a length: OK starts changing it, up and down step by 15 minutes, OK or Back keeps it. */
 @Composable
 fun LengthRow(label: String, minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: Modifier = Modifier, allowNoLimit: Boolean = true) {
-    var editing by remember { mutableStateOf(false) }
     val min = if (allowNoLimit) 0 else 15
-    fun step(d: Int) = (minutes + d * 15).coerceIn(min, 480)
+    StepRow(label, lengthText(minutes), color, "Up for longer, down for shorter", modifier) { d -> onChange((minutes + d * 15).coerceIn(min, 480)) }
+}
+
+/** A Settings line with a value to change: OK starts changing it, up and down step it ([onStep] gets +1 or -1), OK or Back keeps it. */
+@Composable
+fun StepRow(label: String, value: String, color: Color, howTo: String, modifier: Modifier = Modifier, onStep: (Int) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
     SettingRow(
-        label, lengthText(minutes),
+        label, value,
         modifier
             .onFocusChanged { if (!it.isFocused) editing = false }
             .onPreviewKeyEvent { ev ->
                 if (!editing || ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (ev.nativeKeyEvent.keyCode) {
-                    AndroidKey.KEYCODE_DPAD_UP -> { onChange(step(1)); true }
-                    AndroidKey.KEYCODE_DPAD_DOWN -> { onChange(step(-1)); true }
+                    AndroidKey.KEYCODE_DPAD_UP -> { onStep(1); true }
+                    AndroidKey.KEYCODE_DPAD_DOWN -> { onStep(-1); true }
                     AndroidKey.KEYCODE_BACK -> { editing = false; true }
                     AndroidKey.KEYCODE_DPAD_LEFT, AndroidKey.KEYCODE_DPAD_RIGHT -> true
                     else -> false
                 }
             }
-            .semantics { stateDescription = if (editing) "Changing. Up for longer, down for shorter." else lengthText(minutes) },
+            .semantics { stateDescription = if (editing) "Changing. $howTo." else value },
         color = color,
-        hint = if (editing) "Up for longer, down for shorter, OK to keep" else null,
+        hint = if (editing) "$howTo, OK to keep" else null,
         valueInk = if (editing) INK else QUIET,
         onClick = { editing = !editing },
     )
@@ -372,3 +396,42 @@ fun appCount(n: Int) = if (n == 1) "1 app" else "$n apps"
 
 /** Words in a colour when the theme uses coloured text; plain ink otherwise. */
 val Color.forText: Color get() = if (Themes.current.coloredText) this else INK
+
+/**
+ * The panel for one focused question (a PIN, how long): who and why on the left, the answer on the
+ * right, centred on the screen on its own opaque panel so the scenery never sits behind the words.
+ */
+@Composable
+fun Sheet(words: @Composable ColumnScope.() -> Unit, answer: @Composable ColumnScope.() -> Unit) =
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.clip(themedCorners(PANEL_CORNER)).background(PANEL).padding(Gap.XXL.u),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Gap.PAGE.u),
+        ) {
+            Column(Modifier.width(SHEET_WORDS_W.u), content = words)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, content = answer)
+        }
+    }
+
+/** A Sheet's words: their picture, the question, what it's for, and a line for what just happened. */
+@Composable
+fun SheetWords(title: String, color: Color, note: String? = null, who: Person? = null, status: String? = null, statusInk: Color = INK, keepStatusLine: Boolean = false) {
+    if (who != null) {
+        Avatar(who, 112.u)
+        Spacer(Modifier.height(Gap.L.u))
+    }
+    NeonText(title, color, displaySize(SHEET_TITLE).us, Modifier.wrapContentSize(unbounded = true, align = Alignment.CenterStart), daylit = LocalSky.current.look.daylit)
+    if (note != null) {
+        Spacer(Modifier.height(Gap.S.u))
+        Words(note, Size.BODY, QUIET, lines = 4)
+    }
+    // On a PIN the line is always there, so nothing jumps when "didn't match" appears.
+    if (status != null || keepStatusLine) {
+        Spacer(Modifier.height(Gap.L.u))
+        Words(status ?: " ", Size.BODY, statusInk, lines = 2)
+    }
+}
+
+const val SHEET_WORDS_W = 620
+const val SHEET_TITLE = 56

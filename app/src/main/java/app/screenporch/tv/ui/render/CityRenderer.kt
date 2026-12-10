@@ -298,6 +298,7 @@ object CityRenderer : ThemeRenderer {
 
     override val showMiddayRays: Boolean = true
     override val showFireflies: Boolean = false
+    override val showPlane: Boolean = true
 
     override fun createHorizonWorld(): HorizonWorld {
         val city = genCity()
@@ -308,7 +309,11 @@ object CityRenderer : ThemeRenderer {
 
             override fun DrawScope.drawHorizon(look: SkyLook, introProgress: Float) {
                 drawPath(city.far, look.far)
-                drawPath(city.near, look.near)
+                drawPath(city.mid, lerp(look.far, look.near, .45f))
+                // Blocks at a corner: the front catches the sky's light, the side stays in shade.
+                drawPath(city.near, lerp(look.near, look.far, .2f))
+                drawPath(city.shade, look.near)
+                drawPath(city.rim, cityRim(look), style = RIM)
                 city.wins.forEachIndexed { i, w ->
                     if (!w.lit) return@forEachIndexed
                     // Lights out: each window has its own bedtime, so they go dark one by one in no order.
@@ -369,9 +374,28 @@ object CityRenderer : ThemeRenderer {
 
 /* ---------------------------------------------------------------- city skyline & sky helpers */
 
+private val RIM = androidx.compose.ui.graphics.drawscope.Stroke(2.5f)
+
+/** Light along the blocks' sunny edges: warm by day and at dusk, a soft neon violet at night. */
+private fun cityRim(look: SkyLook) =
+    lerp(lerp(look.far, Color(0xFFFFE2C2), .55f), Color(0xFF9C84FF), look.night).copy(alpha = .55f - .15f * look.night)
+
 internal class CityWin(val r: Rect, val color: Color, var lit: Boolean, val delay: Float)
 
-internal class CitySkyline(val far: Path, val near: Path, val wins: List<CityWin>, val beacons: List<Offset>)
+/**
+ * The home skyline in three depths: a hazy far band, a few slender mid towers rising out of it, and the near
+ * blocks. Near blocks are seen at a corner: [near] is the whole block, [shade] its side face away from the sun,
+ * and [rim] the light catching its sunny edge and roofline.
+ */
+internal class CitySkyline(
+    val far: Path,
+    val near: Path,
+    val wins: List<CityWin>,
+    val beacons: List<Offset>,
+    val mid: Path = Path(),
+    val shade: Path = Path(),
+    val rim: Path = Path(),
+)
 
 /** The seeded home skyline; the night calm scene paints the same rooftops and windows. */
 internal fun genCity(): CitySkyline {
@@ -389,28 +413,70 @@ internal fun genCity(): CitySkyline {
         far.addRect(Rect(x, wl - h, x + w, wl))
         x += w - 6
     }
+    // Mid towers: a handful of slim towers, each with its own crown, between the far band and the near roofs.
+    val mid = Path()
+    data class Tower(val cx: Float, val h: Float, val w: Float, val crown: Int)
+    listOf(Tower(250f, 330f, 70f, 1), Tower(690f, 380f, 84f, 0), Tower(1010f, 290f, 96f, 3), Tower(1290f, 360f, 64f, 2), Tower(1660f, 320f, 90f, 1))
+        .forEach { (cx, h, w, crown) ->
+            val top = wl - h
+            mid.addRect(Rect(cx - w / 2, top, cx + w / 2, wl))
+            when (crown) {
+                0 -> { // stepped crown and a spire
+                    mid.addRect(Rect(cx - w * .32f, top - 22, cx + w * .32f, top + 1))
+                    mid.addRect(Rect(cx - w * .14f, top - 40, cx + w * .14f, top - 21))
+                    mid.addRect(Rect(cx - 2, top - 66, cx + 2, top - 39))
+                }
+                1 -> { // flat roof, a plant room and a mast
+                    mid.addRect(Rect(cx - w * .3f, top - 14, cx + w * .1f, top + 1))
+                    mid.addRect(Rect(cx + w * .22f, top - 46, cx + w * .22f + 3, top + 1))
+                }
+                2 -> { // a sloped glass top
+                    mid.moveTo(cx - w / 2, top + 1); mid.lineTo(cx - w / 2, top - 34); mid.lineTo(cx + w / 2, top - 4); mid.lineTo(cx + w / 2, top + 1); mid.close()
+                }
+                else -> { // two broad setbacks
+                    mid.addRect(Rect(cx - w * .38f, top - 18, cx + w * .38f, top + 1))
+                    mid.addRect(Rect(cx - w * .2f, top - 32, cx + w * .2f, top - 17))
+                }
+            }
+        }
     val near = Path()
+    val shade = Path()
+    val rim = Path()
     near.addRect(Rect(-20f, wl - 120f, 1940f, wl)) // street level: no sky shows through at the bottom
     val wins = mutableListOf<CityWin>()
     val beacons = mutableListOf<Offset>()
     val suns = floatArrayOf(DW * .30f, DW * .72f) // keep antennas off the rising and setting sun
+    /** One block seen at its corner: a lit front, a side in shade, light along its sunny edge and roof. */
+    fun block(x0: Float, top: Float, x1: Float, side: Float, from: Float = wl - 120) {
+        near.addRect(Rect(x0, top, x1, wl))
+        shade.addRect(Rect(x1 - side, top + 3, x1, wl))
+        rim.moveTo(x0 + 1.5f, from); rim.lineTo(x0 + 1.5f, top + 1.5f); rim.lineTo(x1 - side, top + 1.5f)
+    }
     x = -10f
     var idx = 0
     while (x < 1940f) {
-        var w = 60 + r().pow(1.5f) * 140
+        // Fewer, broader blocks than a row of boxes: widths from a narrow walk-up to a wide slab.
+        var w = 84 + r().pow(1.3f) * 150
         if (x + w > 1880f) w = 1950f - x // last building runs off the edge
         val e = abs(x + w / 2 - 960) / 960
         var h = 140 + r() * (70 + 100 * e)
-        if (idx % 7 == 3) h += 90 // a landmark tower now and then
+        if (idx % 6 == 3) h += 100 // a landmark tower now and then
         val top = wl - h
+        val side = (w * .24f).coerceIn(14f, 40f)
         val k = r()
-        near.addRect(Rect(x, top, x + w, wl))
-        val ax = x + w * .6f
-        if (k < .15f && w > 90) { // water tower, centred, on legs with a crossbar
+        block(x, top, x + w, side)
+        val ax = x + (w - side) * .6f
+        if (h > 300 && w > 100) { // landmark: two setbacks and a crown
+            block(x + w * .14f, top - 34, x + w * .86f, side * .8f, top)
+            block(x + w * .28f, top - 60, x + w * .72f, side * .6f, top - 34)
+            near.addRect(Rect(x + w * .5f - 3, top - 100, x + w * .5f + 1, top - 59))
+            if (ax in 200f..1700f && suns.none { abs(it - ax) < 140 }) beacons += Offset(x + w * .5f - 1, top - 102)
+        } else if (k < .15f && w > 90) { // water tower, centred, on legs with a crossbar
             val tw = 34f
-            val tx = x + w * .5f - tw / 2
+            val tx = x + (w - side) * .5f - tw / 2
             near.addRect(Rect(tx, top - 38, tx + tw, top - 12))
             near.moveTo(tx - 3, top - 38); near.lineTo(tx + tw / 2, top - 52); near.lineTo(tx + tw + 3, top - 38); near.close()
+            shade.addRect(Rect(tx + tw * .62f, top - 37, tx + tw, top - 12))
             near.addRect(Rect(tx + 3, top - 12, tx + 7, top))
             near.addRect(Rect(tx + tw - 7, top - 12, tx + tw - 3, top))
             near.addRect(Rect(tx + 3, top - 7, tx + tw - 3, top - 5))
@@ -419,19 +485,23 @@ internal fun genCity(): CitySkyline {
             near.addRect(Rect(ax - 3, top - 6, ax + 7, top))
             near.addRect(Rect(ax, top - ah, ax + 4, top))
             beacons += Offset(ax + 2f, top - ah - 2)
-        } else if (k < .5f && w > 70) { // stepped top
-            near.addRect(Rect(x + w * .2f, top - 24, x + w * .8f, top + 1))
+        } else if (k < .55f && w > 70) { // one setback
+            block(x + w * .18f, top - 26, x + w * .82f, side * .7f, top)
+        } else { // a parapet lip and a stair housing
+            near.addRect(Rect(x - 3, top - 5, x + w + 1, top + 1))
+            block(x + (w - side) * .62f, top - 16, x + (w - side) * .62f + 20, 7f, top)
         }
-        // Windows: columns centred in the building, stopping above the street shadow.
-        val cols = ((w - 16) / 16).toInt().coerceAtLeast(1)
-        val gx = (w - (cols - 1) * 16 - 8) / 2
-        val p = .15f + r() * .4f
+        // Windows on the lit front only: columns centred, stopping above the street shadow; whole floors light up.
+        val face = w - side
+        val cols = ((face - 16) / 16).toInt().coerceAtLeast(1)
+        val gx = (face - (cols - 1) * 16 - 8) / 2
+        val p = .18f + r() * .4f
         var wy = top + 16
         while (wy < wl - 90) {
-            val floorLit = r() < .12f
+            val floorLit = r() < .16f
             for (c in 0 until cols) {
                 val wx = x + gx + c * 16
-                if (floorLit && r() < .8f || !floorLit && r() < p) {
+                if (floorLit && r() < .85f || !floorLit && r() < p) {
                     val col = if (r() < .8f) Color(0xFFFFC66E) else if (r() < .5f) Color(0xFF86DCFF) else Color(0xFFFF8AD6)
                     val delay = .7f + abs(wx - 960) / 960 * 1.1f + r() * .25f
                     wins += CityWin(Rect(wx, wy, wx + 8, wy + 11), col, r() < .7f, delay)
@@ -439,11 +509,11 @@ internal fun genCity(): CitySkyline {
             }
             wy += 20
         }
-        // Buildings touch; now and then an alley wide enough to read as one.
-        x += if (r() < .2f) w + 26 else w - 2
+        // Blocks touch; now and then an alley wide enough to read as one, so a side face shows in full.
+        x += if (r() < .25f) w + 30 else w - 2
         idx++
     }
-    return CitySkyline(far, near, wins, beacons)
+    return CitySkyline(far, near, wins, beacons, mid, shade, rim)
 }
 
 private fun DrawScope.drawMoon(a: Float) {

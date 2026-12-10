@@ -2,6 +2,8 @@ package app.screenporch.tv.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,8 +39,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.possessive
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
+import app.screenporch.tv.data.PinFree
 import app.screenporch.tv.data.TvApp
 
 /**
@@ -57,6 +61,7 @@ fun SettingsScreen(
     onTv: () -> Unit,
     onSupport: () -> Unit,
     onHouseholdKey: (() -> Unit)?,
+    onPinFree: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -65,7 +70,8 @@ fun SettingsScreen(
     BackHandler { onBack() }
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        Column(Modifier.fillMaxSize().padding(top = PAGE_TOP.u)) {
+        // Scrolls as focus moves down, and ends a page margin above the bottom, so no row sits on the TV's edge.
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = PAGE_TOP.u, bottom = Gap.PAGE.u)) {
             Headline("Settings", modifier = Modifier.padding(start = PAGE_X.u))
             Spacer(Modifier.height(Gap.L.u))
             // Everyone, then a way to add someone. Room either side for a focused card to lift.
@@ -99,6 +105,7 @@ fun SettingsScreen(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
                     SettingRow("TV permissions", if (tvReady) "All set" else "Needs attention", valueInk = if (tvReady) QUIET else PINK, onClick = onTv)
+                    if (family.people.any { family.hasPin(it.id) }) SettingRow("PIN-free hours", pinFreeText(family.pinFree, ctx), onClick = onPinFree)
                     SettingRow("Help and support", onClick = onSupport)
                     if (onHouseholdKey != null) SettingRow("Household Key", keyStatus, onClick = onHouseholdKey)
                 }
@@ -191,7 +198,7 @@ fun PersonSettingsScreen(
                 if (onRemove != null) RemoveRow(p.name, onRemove)
             }
             // What they can open, beside the switches that decide it.
-            val panelShape = themedCorners(28)
+            val panelShape = themedCorners(PANEL_CORNER)
             Column(Modifier.weight(1f).fillMaxHeight().clip(panelShape).background(PANEL).padding(Gap.L.u)) {
                 if (p.allApps) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -247,9 +254,9 @@ fun PersonPinScreen(family: Family, p: Person, onSet: () -> Unit, onBack: () -> 
                 val keep = remember { FocusRequester() }
                 RequestInitialFocus(keep)
                 BackHandler { onBack() }
-                Headline("${p.name}'s PIN", c)
+                Headline("${p.name.possessive} PIN", c)
                 Spacer(Modifier.height(Gap.M.u))
-                Words(if (p.allApps) "It opens ${p.name}'s profile and starts other people's time." else "It keeps others out of ${p.name}'s profile.", Size.BODY, QUIET)
+                Words(if (p.allApps) "It opens ${p.name.possessive} profile and starts other people's time." else "It keeps others out of ${p.name.possessive} profile.", Size.BODY, QUIET)
                 Spacer(Modifier.height(Gap.XL.u))
                 Row(horizontalArrangement = Arrangement.spacedBy(Gap.L.u)) {
                     Pill("Change PIN", fr = keep, onClick = { changing = true })
@@ -263,6 +270,51 @@ fun PersonPinScreen(family: Family, p: Person, onSet: () -> Unit, onBack: () -> 
                     onSuccess = onSet,
                     onCancel = { if (changing) changing = false else onBack() },
                 )
+            }
+        }
+    }
+}
+
+/** "Off", or "9:00 pm to 6:00 am". */
+internal fun pinFreeText(w: PinFree?, ctx: android.content.Context): String {
+    if (w == null || !w.on) return "Off"
+    val h24 = android.text.format.DateFormat.is24HourFormat(ctx)
+    return "${PinFree.clock(w.from, h24)} to ${PinFree.clock(w.to, h24)}"
+}
+
+/**
+ * PIN-free hours: after the kids' bedtime only grown-ups are up, so nothing asks for a PIN.
+ * One switch, then the two times (OK, then up and down, half an hour at a time).
+ */
+@Composable
+fun PinFreeScreen(family: Family, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val h24 = remember { android.text.format.DateFormat.is24HourFormat(ctx) }
+    val first = remember { FocusRequester() }
+    RequestInitialFocus(first)
+    BackHandler { onBack() }
+    val w = family.pinFree ?: PinFree.STARTING
+    val c = Themes.current.grownUp
+    Box(Modifier.fillMaxSize()) {
+        Scrim()
+        Column(Modifier.fillMaxSize().padding(start = PAGE_X.u, end = PAGE_X.u, top = PAGE_TOP.u)) {
+            Headline("PIN-free hours")
+            Spacer(Modifier.height(Gap.S.u))
+            Words(
+                "Nothing asks for a PIN during these hours, Android Settings included.",
+                Size.BODY, QUIET, Modifier.width(1200.u),
+            )
+            Spacer(Modifier.height(Gap.XL.u))
+            Column(Modifier.width(820.u), verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+                SettingRow("PIN-free hours", color = c, fr = first, trailing = { Switch(w.on, c) }, onClick = { family.savePinFree(w.copy(on = !w.on)) })
+                if (w.on) {
+                    StepRow("Starts", PinFree.clock(w.from, h24), c, "Up for later, down for earlier") { d -> family.savePinFree(w.copy(from = PinFree.nudge(w.from, d))) }
+                    StepRow("Ends", PinFree.clock(w.to, h24), c, "Up for later, down for earlier") { d -> family.savePinFree(w.copy(to = PinFree.nudge(w.to, d))) }
+                    if (w.from == w.to) {
+                        Spacer(Modifier.height(Gap.S.u))
+                        Words("Choose two different times.", Size.BODY, PINK, Modifier.padding(start = Gap.L.u))
+                    }
+                }
             }
         }
     }

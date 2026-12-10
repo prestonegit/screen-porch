@@ -1,5 +1,11 @@
 package app.screenporch.tv.sky
 
+import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Shader
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -7,366 +13,362 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import kotlin.math.PI
-import kotlin.math.sin
+import kotlin.math.cos
 import kotlin.random.Random
 
 /*
- * The view from the porch, drawn like the time's-up scene: flat muted fills with a thin ink line.
- * Three layers (a far ridge with trees, a row of small houses, the near street), then the porch
- * rail. Every house is one of four kinds, and no two neighbours are the same kind.
+ * The view from the porch, painted in gouache: a few large, calm shapes and no outlines. Depth comes
+ * from haze and light instead of ink. Far off, a soft band of woods along the hill; on the hill, a house
+ * between a big tree and a small one on the left, and a house, a tree and a red barn on the right; a
+ * lane running away through the near field; the porch rail along the bottom. Every shape is a soft
+ * wash lit from one side, and a faint brush grain over the whole picture makes it read as paint.
+ * At night the windows glow and go out one by one.
  */
 
-internal const val LAWN = 1010f
-private const val MID_BASE = 955f
 internal val PORCH_INK = Color(0xFF2B2542)
 
-/** One drawn piece: filled, and outlined in ink when [ink]. [tone] darkens (+) or lightens (-) the layer colour. */
-internal class Piece(val path: Path, val layer: Int, val tone: Float, val ink: Boolean, val tree: Boolean = false) {
-    /** A house's door and windows ride on its last piece, so they're drawn with the house and a neighbour in front hides them. */
-    var doors: List<Pair<Rect, Float>> = emptyList()
-    var panes: List<Pane> = emptyList()
-}
-
-internal class Pane(val r: Rect, val layer: Int, var lit: Boolean, val delay: Float, val trim: Boolean) {
+/** A window. [steady] ones never flip. */
+internal class Pane(val r: Rect, var lit: Boolean, val delay: Float, val steady: Boolean = false) {
     /** Fixes this window's bedtime when the lights go out one by one. */
     val seed = (r.left * 31 + r.top * 7).toInt()
+    val glowR = r.height * 1.6f
+    val glow = Brush.radialGradient(listOf(Color(0x66FFC77E), Color(0x00FFC77E)), r.center, glowR)
 }
 
-internal class Town(val ridge: Path, val pieces: List<Piece>, val panes: List<Pane>, val doors: List<Pair<Rect, Float>>, val lamps: List<Offset>)
+internal enum class Kind { HOUSE, BARN }
 
-private class Rnd(seed: Int) {
-    private val r = Random(seed)
-    fun f() = r.nextFloat()
-    fun f(a: Float, b: Float) = a + (b - a) * r.nextFloat()
-    fun chance(p: Float) = r.nextFloat() < p
+/** A building: [x] is the centre of its front, [base] where it meets the hill, [k] its scale. */
+internal class Building(val kind: Kind, val x: Float, val base: Float, val k: Float, val wall: Color, val panes: List<Pane>)
+
+/** A tree: one soft crown on a short trunk. */
+internal class Tree(val x: Float, val base: Float, val k: Float)
+
+internal class Town(val buildings: List<Building>, val trees: List<Tree>, val lamps: List<Offset>) {
+    val panes = buildings.flatMap { it.panes }
+    /** Windows that can go on and off. */
+    val flippable = panes.filter { !it.steady }
 }
 
-private fun rect(x0: Float, y0: Float, x1: Float, y1: Float) = Path().apply { addRect(Rect(x0, y0, x1, y1)) }
-private fun poly(vararg pts: Float) = Path().apply {
-    moveTo(pts[0], pts[1])
-    var i = 2
-    while (i < pts.size) { lineTo(pts[i], pts[i + 1]); i += 2 }
-    close()
+/** Colours for one draw, from the sky look: far things take on the far hill's light, and sink into it at night. */
+internal class Pal(val look: SkyLook) {
+    val night = look.night
+    private val dim = maxOf(night * .82f, look.windows * .22f)
+    fun haze(c: Color, k: Float = .12f) = lerp(c, look.far, k + (1f - k) * dim)
+    fun shade(c: Color, k: Float = .25f) = lerp(c, Color(0xFF2A2340), k)
+    /** The far woods: between the hill and the trees, never darker than the trees. */
+    val woods = lerp(look.far, look.mid, .45f)
+    val tree = lerp(lerp(look.mid, Color(0xFF1F2A2A), .35f), lerp(look.far, Color.Black, .25f), night * .6f)
+    val treeLit = lerp(lerp(look.mid, Color(0xFFF2F0C8), .35f), lerp(look.far, Color.White, .08f), night)
+    val roof = haze(Color(0xFF6C5A5E))
+    /** The light falling on the lit side of things: warm sun by day, cool moon at night. */
+    val light = lerp(Color(0xFFFFF2D0), Color(0xFFCFD8FF), night)
 }
+
+/** A smooth hill through control points (cosine eased, so every crest and dip is broad and calm). */
+private class Hill(vararg xy: Float) {
+    private val pts = xy.toList().chunked(2) { Offset(it[0], it[1]) }
+    fun y(x: Float): Float {
+        val i = pts.indexOfLast { it.x <= x }.coerceIn(0, pts.size - 2)
+        val a = pts[i]; val b = pts[i + 1]
+        val t = ((x - a.x) / (b.x - a.x)).coerceIn(0f, 1f)
+        return a.y + (b.y - a.y) * (1f - cos(PI.toFloat() * t)) / 2f
+    }
+    fun edge(dy: (Float) -> Float = { 0f }) = Path().apply {
+        moveTo(-40f, y(-40f) + dy(-40f)); var x = -40f; while (x < 1960f) { x += 12f; lineTo(x, y(x) + dy(x)) }
+    }
+    fun fill(bottom: Float = DH, dy: (Float) -> Float = { 0f }) = edge(dy).apply { lineTo(1960f, bottom); lineTo(-40f, bottom); close() }
+}
+
+private val FAR = Hill(-40f, 812f, 360f, 796f, 860f, 818f, 1380f, 808f, 1720f, 790f, 1960f, 800f)
+private val NEAR = Hill(-40f, 900f, 300f, 884f, 760f, 912f, 1200f, 898f, 1600f, 914f, 1960f, 890f)
+
+private val FAR_FILL = FAR.fill(945f)
+private val WOODS = FAR.fill(945f) { x -> -16f - 9f * kotlin.math.sin(x / 170f) - 5f * kotlin.math.sin(x / 61f + 1.3f) }
+private val NEAR_FILL = NEAR.fill()
+private val LANE = Path().apply {
+    // A lane from under the rail, curving away to the far hill.
+    moveTo(860f, DH); cubicTo(900f, 1010f, 990f, 960f, 1040f, NEAR.y(1040f) + 1f)
+    lineTo(1072f, NEAR.y(1072f) + 1f); cubicTo(1040f, 975f, 1000f, 1030f, 1020f, DH); close()
+}
+
+// Day hues; the sky look hazes and darkens them.
+private val WALLS = listOf(Color(0xFFE8DCCB), Color(0xFFE3D3C0), Color(0xFFD9C9B6))
+private val BARN_RED = Color(0xFFA8483C)
+private val TRIM = Color(0xFFF3EAD8)
 
 internal fun genTown(): Town {
-    val rnd = Rnd(31)
-    val pieces = mutableListOf<Piece>()
-    val panes = mutableListOf<Pane>()
-    val doors = mutableListOf<Pair<Rect, Float>>()
-    val lamps = mutableListOf<Offset>()
-
-    // Far: a rolling ridge with small rounded trees on it.
-    val ridge = Path().apply {
-        moveTo(-20f, DH)
-        var x = -20f
-        while (x <= 1940f) {
-            val y = 880f + 14f * sin(x / 310f) + 9f * sin(x / 127f + 1.3f)
-            lineTo(x, y); x += 20f
-        }
-        lineTo(1940f, DH); close()
-        var t = 30f
-        while (t < 1900f) {
-            val y = 880f + 14f * sin(t / 310f) + 9f * sin(t / 127f + 1.3f)
-            val r = rnd.f(22f, 34f)
-            addOval(Rect(Offset(t, y - r * .6f), r))
-            t += rnd.f(110f, 220f)
-        }
+    var n = 0
+    fun pane(x: Float, y: Float, w: Float, h: Float, steady: Boolean = false): Pane {
+        n++
+        return Pane(Rect(x, y, x + w, y + h), n % 3 != 2, .5f + (n % 7) * .22f, steady)
     }
-
-    fun house(kind: Int, x: Float, base: Float, k: Float, layer: Int, tone: Float, ink: Boolean): Float {
-        // Returns the house's width. All sizes are at full scale, times k.
-        val panes0 = panes.size; val doors0 = doors.size
-        val w: Float; val wall: Float; val pitch: Float; val oh: Float; val side: Boolean
-        when (kind) {
-            0 -> { w = rnd.f(190f, 230f); wall = rnd.f(110f, 125f); pitch = rnd.f(.78f, .9f); oh = 16f; side = false } // gable cottage
-            1 -> { w = rnd.f(280f, 330f); wall = 95f; pitch = rnd.f(.42f, .48f); oh = 22f; side = true }           // wide ranch
-            2 -> { w = rnd.f(170f, 200f); wall = 175f; pitch = .67f; oh = 16f; side = false }                      // two storeys
-            else -> { w = 220f; wall = 110f; pitch = 1f; oh = 16f; side = true }                                   // cottage with a dormer
-        }
-        val W = w * k; val H = wall * k; val O = oh * k
-        val top = base - H
-        val half = W / 2
-        val rise = (if (side) .55f else 1f) * half * pitch
-        val cx = x + W / 2
-        val roofTone = tone + .14f
-
-        // Chimney first, so the roof overlaps its foot and it can never float.
-        if (rnd.chance(.5f)) {
-            val cw = rnd.f(22f, 26f) * k
-            val at = if (side) x + W * rnd.f(.22f, .3f) else cx + (if (rnd.chance(.5f)) 1 else -1) * half * rnd.f(.38f, .5f)
-            val roofY = if (side) top - rise else top - rise * (1f - kotlin.math.abs(at - cx) / half)
-            val up = rnd.f(34f, 46f) * k
-            pieces += Piece(rect(at - cw / 2, roofY - up, at + cw / 2, roofY + 14f * k), layer, tone + .06f, ink)
-            pieces += Piece(rect(at - cw / 2 - 4f * k, roofY - up - 5f * k, at + cw / 2 + 4f * k, roofY - up), layer, roofTone, ink)
-        }
-        if (kind == 1) { // attached garage with a flat roof
-            val gw = 110f * k; val gh = 80f * k
-            val gx = x + W - 2f // always on the right, inside this house's own width
-            pieces += Piece(rect(gx, base - gh, gx + gw, base), layer, tone + .04f, ink)
-            pieces += Piece(rect(gx - 6f * k, base - gh - 6f * k, gx + gw + 6f * k, base - gh), layer, roofTone, ink)
-            if (layer == 2) doors += Rect(gx + 16f * k, base - 58f * k, gx + gw - 16f * k, base) to .22f
-        }
-        pieces += Piece(rect(x, top, x + W, base), layer, tone, ink)
-        val roof = if (side) {
-            val inset = rise * .9f
-            poly(x - O, top + 4f * k, x + inset, top - rise, x + W - inset, top - rise, x + W + O, top + 4f * k)
-        } else poly(x - O, top + 4f * k, cx, top - rise, x + W + O, top + 4f * k)
-        pieces += Piece(roof, layer, roofTone, ink)
-        if (kind == 3) { // dormer with its own small roof
-            val dw = 44f * k; val dh = 40f * k
-            val dx = cx - dw / 2; val dy = top - rise * .55f
-            pieces += Piece(rect(dx, dy - dh / 2, dx + dw, dy + dh / 2), layer, tone, ink)
-            pieces += Piece(poly(dx - 5f * k, dy - dh / 2 + 2f * k, cx, dy - dh / 2 - 14f * k, dx + dw + 5f * k, dy - dh / 2 + 2f * k), layer, roofTone, ink)
-            panes += Pane(Rect(cx - 11f * k, dy - 12f * k, cx + 11f * k, dy + 14f * k), layer, rnd.chance(.5f), rnd.f(.7f, 2f), layer == 2)
-        }
-
-        // Door, its porch lamp, and windows spaced evenly around it.
-        val doorX = if (kind == 1) x + W * .32f else cx
-        val dw = 34f * k; val dh = 66f * k
-        if (layer == 2) {
-            doors += Rect(doorX - dw / 2, base - dh, doorX + dw / 2, base) to .25f
-            lamps += Offset(doorX + dw / 2 + 12f * k, base - dh + 10f * k)
-            if (kind == 2) { // a small porch roof over the door on two posts
-                val py = base - dh - 12f * k
-                pieces += Piece(rect(doorX - 45f * k, py - 8f * k, doorX + 45f * k, py), layer, roofTone, ink)
-                pieces += Piece(rect(doorX - 40f * k, py, doorX - 36f * k, base), layer, tone + .1f, false)
-                pieces += Piece(rect(doorX + 36f * k, py, doorX + 40f * k, base), layer, tone + .1f, false)
-            }
-        }
-        val ww = 30f * k; val wh = 42f * k
-        val pitchX = 66f * k
-        val floors = if (kind == 2) listOf(.62f, .22f) else listOf(.38f)
-        floors.forEachIndexed { fi, at ->
-            val wy = top + H * (if (fi == 0 && kind == 2) .52f else at) - wh / 2
-            val slots = when {
-                kind == 1 -> listOf(-1f) // the ranch's other windows sit to the right, below
-                fi == 0 -> listOf(-1f, 1f)
-                else -> listOf(-1f, 0f, 1f)
-            }
-            for (s in slots) {
-                val wx = doorX + s * pitchX * (if (kind == 1) 1.3f else 1f) - ww / 2
-                if (wx < x + 10f * k || wx + ww > x + W - 10f * k) continue
-                if (kind == 2 && fi == 0 && s == 0f) continue
-                panes += Pane(Rect(wx, wy, wx + ww, wy + wh), layer, rnd.chance(.6f), .7f + kotlin.math.abs(wx - 960) / 960 * 1.1f + rnd.f() * .25f, layer == 2)
-            }
-        }
-        if (kind == 1) { // the ranch's far windows
-            for (s in listOf(.62f, .82f)) {
-                val wx = x + W * s - ww / 2
-                panes += Pane(Rect(wx, top + H * .3f, wx + ww, top + H * .3f + wh), layer, rnd.chance(.6f), rnd.f(.7f, 2f), layer == 2)
-            }
-        }
-        pieces.last().doors = doors.subList(doors0, doors.size).toList()
-        pieces.last().panes = panes.subList(panes0, panes.size).toList()
-        return W + if (kind == 1) 110f * k else 0f
+    fun house(x: Float, k: Float, wall: Color): Building {
+        val base = FAR.y(x) + 8f
+        val bw = 120f * k; val bh = 78f * k
+        val wy = base - bh * .62f
+        val panes = listOf(pane(x - bw * .34f, wy, 18f * k, 16f * k), pane(x + bw * .18f, wy, 18f * k, 16f * k))
+        return Building(Kind.HOUSE, x, base, k, wall, panes)
     }
-
-    fun tree(kind: Int, tx: Float, layer: Int) {
-        val tone = rnd.f(-.03f, .03f)
-        when (kind) {
-            0 -> { // round canopy of overlapping blobs, trunk in front
-                val w = rnd.f(110f, 150f); val h = rnd.f(150f, 210f)
-                val canopy = Path()
-                val cy = LAWN - h + w * .45f
-                repeat(6) { i ->
-                    val a = i / 6f * 2 * PI.toFloat()
-                    val r = w * rnd.f(.26f, .34f)
-                    canopy.addOval(Rect(Offset(tx + kotlin.math.cos(a) * w * .22f, cy + sin(a) * w * .16f), r))
-                }
-                canopy.addOval(Rect(Offset(tx, cy), w * .32f))
-                pieces += Piece(Path().apply { op(canopy, canopy, androidx.compose.ui.graphics.PathOperation.Union) }, layer, tone, true, tree = true)
-                pieces += Piece(poly(tx - 7f, LAWN, tx - 4f, cy + w * .2f, tx + 4f, cy + w * .2f, tx + 7f, LAWN), layer, tone + .2f, true)
-            }
-            1 -> { // tall poplar
-                val h = rnd.f(230f, 260f)
-                val p = Path().apply {
-                    moveTo(tx, LAWN - h)
-                    quadraticTo(tx + 34f, LAWN - h * .55f, tx + 4f, LAWN - 34f)
-                    lineTo(tx - 4f, LAWN - 34f)
-                    quadraticTo(tx - 34f, LAWN - h * .55f, tx, LAWN - h)
-                    close()
-                }
-                pieces += Piece(p, layer, tone, true, tree = true)
-                pieces += Piece(rect(tx - 5f, LAWN - 40f, tx + 5f, LAWN), layer, tone + .2f, true)
-            }
-            else -> { // pine: stacked triangles
-                val h = rnd.f(200f, 240f)
-                val p = Path()
-                for (i in 0 until 4) {
-                    val ty = LAWN - h + i * h * .2f
-                    val hw = 26f + i * 14f
-                    p.addPath(poly(tx, ty, tx + hw, ty + h * .32f, tx - hw, ty + h * .32f))
-                }
-                pieces += Piece(Path().apply { op(p, p, androidx.compose.ui.graphics.PathOperation.Union) }, layer, tone, true, tree = true)
-                pieces += Piece(rect(tx - 6f, LAWN - h * .2f, tx + 6f, LAWN), layer, tone + .2f, true)
-            }
-        }
+    fun barn(x: Float, k: Float): Building {
+        val base = FAR.y(x) + 8f
+        // The hayloft window under the gambrel peak.
+        return Building(Kind.BARN, x, base, k, BARN_RED, listOf(pane(x - 13f * k, base - 96f * k - 30f * k, 26f * k, 22f * k)))
     }
-
-    // Mid row: small houses, no ink, set back.
-    var x = -60f
-    var last = -1
-    while (x < 1960f) {
-        var kind = (rnd.f() * 4).toInt().coerceAtMost(3)
-        if (kind == last) kind = (kind + 1) % 4
-        last = kind
-        x += house(kind, x, MID_BASE + rnd.f(-6f, 6f), .62f, 1, rnd.f(-.04f, .04f), false) + rnd.f(40f, 140f)
-    }
-
-    // Near street: houses with trees between some of them. Trees are drawn behind their neighbours.
-    val near = mutableListOf<() -> Unit>()
-    x = -40f
-    last = -1
-    var treeKind = 0
-    while (x < 1960f) {
-        if (rnd.chance(.45f)) {
-            val tx = x + rnd.f(30f, 60f)
-            val k = treeKind
-            near.add(0) { tree(k, tx, 2) } // behind
-            treeKind = (treeKind + 1 + (rnd.f() * 2).toInt()) % 3
-            x += rnd.f(80f, 120f)
-        } else x += rnd.f(26f, 50f)
-        var kind = (rnd.f() * 4).toInt().coerceAtMost(3)
-        if (kind == last) kind = (kind + 1) % 4
-        last = kind
-        val hx = x
-        val setback = rnd.f(-12f, 0f)
-        val tone = rnd.f(-.04f, .04f)
-        val start = pieces.size
-        x += house(kind, hx, LAWN + setback, 1f, 2, tone, true)
-        // keep the house's pieces in front of the trees queued so far
-        val built = pieces.subList(start, pieces.size).toList()
-        repeat(built.size) { pieces.removeAt(pieces.size - 1) }
-        near.add { pieces.addAll(built) }
-    }
-    near.forEach { it() }
-    return Town(ridge, pieces, panes, doors, lamps)
+    val buildings = listOf(
+        // Left: one house between a big tree and a small one.
+        house(330f, .9f, WALLS[0]),
+        // Right: a house, a tree, then the barn.
+        house(1380f, .8f, WALLS[1]),
+        barn(1690f, .92f),
+    )
+    val trees = listOf(
+        Tree(150f, FAR.y(150f) + 10f, 1.35f),
+        Tree(500f, FAR.y(500f) + 10f, .8f),
+        Tree(1525f, FAR.y(1525f) + 10f, 1.1f),
+    )
+    return Town(buildings, trees, emptyList())
 }
 
-private fun shade(c: Color, t: Float) = if (t >= 0) lerp(c, Color(0xFF0B0E18), t.coerceAtMost(1f)) else lerp(c, Color.White, (-t).coerceAtMost(1f))
+/* ---------------------------------------------------------------- soft paint */
 
-/** Draw the porch view. [iv] is the intro clock (windows come on one by one), [lightsOut] the share of windows switched off. */
+private fun blurPaint(r: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply { maskFilter = BlurMaskFilter(r, BlurMaskFilter.Blur.NORMAL) }
+private val WOODS_PAINT = blurPaint(7f)
+private val CROWN_PAINT = blurPaint(2.5f)
+private val SOFT_PAINT = blurPaint(18f)
+
+/** A path filled with soft, blurred edges, as gouache spreads. */
+private fun DrawScope.soft(path: Path, color: Color, paint: Paint) {
+    paint.color = color.toArgb()
+    drawIntoCanvas { it.nativeCanvas.drawPath(path.asAndroidPath(), paint) }
+}
+
+/**
+ * A faint grain of short, mostly level brushstrokes, tiled over the picture so the flat washes read as paint.
+ * Built once; light strokes and dark ones in equal measure, so it never shifts a colour, only breaks it up.
+ */
+private val GRAIN: android.graphics.Bitmap by lazy {
+    val s = 256
+    val bmp = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    val r = Random(7)
+    repeat(700) {
+        val x = r.nextFloat() * s; val y = r.nextFloat() * s
+        val len = 4f + r.nextFloat() * 10f
+        val a = (r.nextFloat() - .5f) * .3f
+        p.strokeWidth = 1.2f + r.nextFloat() * 2f
+        p.color = if (r.nextBoolean()) android.graphics.Color.argb(12, 255, 255, 255) else android.graphics.Color.argb(10, 0, 0, 0)
+        val dx = cos(a) * len / 2; val dy = kotlin.math.sin(a) * len / 2
+        // Drawn three times over the wrap so the tile has no seams.
+        for (ox in listOf(-s, 0, s)) for (oy in listOf(-s, 0, s)) c.drawLine(x - dx + ox, y - dy + oy, x + dx + ox, y + dy + oy, p)
+    }
+    bmp
+}
+private val GRAIN_PAINT by lazy { Paint().apply { shader = BitmapShader(GRAIN, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) } }
+private val GRAIN_ON_PAINT by lazy {
+    Paint().apply {
+        shader = BitmapShader(GRAIN, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+    }
+}
+
+/** The brush grain over [area]. [onlyOnPaint] lays it only where something is already painted in this layer. */
+internal fun DrawScope.drawGrain(area: Rect, onlyOnPaint: Boolean = false) {
+    drawIntoCanvas { it.nativeCanvas.drawRect(area.left, area.top, area.right, area.bottom, if (onlyOnPaint) GRAIN_ON_PAINT else GRAIN_PAINT) }
+}
+
+/* ---------------------------------------------------------------- the scene */
+
+/** Draw the porch view. [iv] is the intro clock (windows come on one by one). */
 internal fun DrawScope.drawTown(town: Town, look: SkyLook, iv: Float) {
-    val inkColor = lerp(PORCH_INK.copy(alpha = .85f), Color(0xFFF3E6CF).copy(alpha = .22f), look.night)
-    val line = Stroke(3f - .8f * look.night, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    drawPath(town.ridge, look.far)
-    val glass = lerp(Color(0xFF5E7A93), look.near, .45f * look.night + .2f)
-    val trim = lerp(Color(0xFFEDE3D0), look.near, .55f + .3f * look.night)
-    town.pieces.forEach { p ->
-        val base = when (p.layer) { 0 -> look.far; 1 -> look.mid; else -> if (p.tree) lerp(look.near, look.lawn, .35f) else look.near }
-        drawPath(p.path, shade(base, p.tone))
-        if (p.ink) drawPath(p.path, inkColor, style = line)
-        p.doors.forEach { (r, t) ->
-            drawRect(shade(look.near, t), r.topLeft, r.size)
-            drawRect(inkColor, r.topLeft, r.size, style = line)
+    val pal = Pal(look)
+    // Far woods: one soft band, no single trees to pick out.
+    soft(WOODS, pal.woods, WOODS_PAINT)
+    // The far hill, a little deeper in colour toward its foot.
+    drawPath(FAR_FILL, Brush.verticalGradient(listOf(look.far, lerp(look.far, look.mid, .35f)), 780f, 945f))
+    // A breath of haze where the hill meets the sky.
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, pal.light.copy(alpha = .10f * (1f - pal.night)), Color.Transparent), 760f, 840f), Offset(0f, 760f), Size(DW, 80f))
+
+    town.trees.forEach { drawTree(it, pal) }
+    town.buildings.forEach { b ->
+        when (b.kind) {
+            Kind.HOUSE -> drawHouse(b, pal)
+            Kind.BARN -> drawBarn(b, pal)
         }
-        drawPanes(p.panes, look, iv, glass, trim)
+        drawPanes(b.panes, pal, iv)
     }
-    drawLawn(look)
+
+    // The near field and the lane.
+    drawPath(NEAR_FILL, Brush.verticalGradient(listOf(look.lawn, lerp(look.lawn, look.near, .35f)), 880f, DH))
+    drawPath(LANE, lerp(look.lawn, pal.light, .22f * (1f - pal.night) + .06f))
+    drawGrain(Rect(0f, 560f, DW, DH), onlyOnPaint = true)
 }
 
-/** A house's windows: glass, the warm light if someone's home, then frame, cross bars and sill. */
-private fun DrawScope.drawPanes(list: List<Pane>, look: SkyLook, iv: Float, glass: Color, trim: Color) {
+private fun DrawScope.drawTree(t: Tree, pal: Pal) {
+    val k = t.k
+    drawRect(lerp(pal.tree, Color.Black, .3f), Offset(t.x - 5f * k, t.base - 58f * k), Size(10f * k, 58f * k))
+    val crown = Path().apply {
+        listOf(Triple(-24f, -94f, 44f), Triple(22f, -98f, 46f), Triple(0f, -126f, 42f), Triple(-6f, -104f, 48f)).forEach { (dx, dy, r) ->
+            addOval(Rect(Offset(t.x + dx * k, t.base + dy * k), r * k))
+        }
+    }
+    soft(crown, pal.tree, CROWN_PAINT)
+    // Light on the upper side facing the sun, fading out well inside the edge.
+    val hc = Offset(t.x - 26f * k, t.base - 140f * k)
+    clipPath(crown) {
+        drawCircle(Brush.radialGradient(listOf(pal.treeLit.copy(alpha = .55f), Color.Transparent), hc, 86f * k), 86f * k, hc)
+    }
+}
+
+private fun DrawScope.drawHouse(b: Building, pal: Pal) {
+    val k = b.k; val x = b.x; val base = b.base
+    val bw = 120f * k; val bh = 78f * k; val side = 34f * k; val rh = 58f * k
+    val wall = pal.haze(b.wall)
+    // A soft shadow where it meets the hill.
+    soft(Path().apply { addOval(Rect(x - bw * .55f, base - 5f, x + bw * .5f + side * 1.6f, base + 7f)) }, Color.Black.copy(alpha = .16f), SOFT_PAINT)
+    // The side wall, in shade, receding to the right.
+    drawPath(Path().apply {
+        moveTo(x + bw / 2, base); lineTo(x + bw / 2 + side, base - 6f * k); lineTo(x + bw / 2 + side, base - bh - 6f * k); lineTo(x + bw / 2, base - bh); close()
+    }, pal.shade(wall, .3f))
+    // The front, lit from the left.
+    drawRect(Brush.horizontalGradient(listOf(lerp(wall, pal.light, .14f), pal.shade(wall, .1f)), x - bw / 2, x + bw / 2), Offset(x - bw / 2, base - bh), Size(bw, bh))
+    // Gable over the front, and the roof running back over the side.
+    drawPath(Path().apply { moveTo(x - bw / 2 - 8f * k, base - bh); lineTo(x, base - bh - rh); lineTo(x + bw / 2 + 8f * k, base - bh); close() }, pal.roof)
+    drawPath(Path().apply {
+        moveTo(x, base - bh - rh); lineTo(x + side, base - bh - rh - 6f * k); lineTo(x + bw / 2 + side + 8f * k, base - bh - 6f * k); lineTo(x + bw / 2 + 8f * k, base - bh); close()
+    }, pal.shade(pal.roof, .25f))
+    drawRect(Color.Black.copy(alpha = .14f), Offset(x - bw / 2, base - bh), Size(bw, 7f * k))
+    // The door, in the middle.
+    drawRect(pal.shade(wall, .55f), Offset(x - 9f * k, base - 30f * k), Size(18f * k, 30f * k))
+}
+
+private fun DrawScope.drawBarn(b: Building, pal: Pal) {
+    val k = b.k; val cx = b.x; val gy = b.base
+    val bw = 170f * k; val bh = 96f * k; val side = 46f * k
+    val red = pal.haze(b.wall, .08f)
+    soft(Path().apply { addOval(Rect(cx - bw * .55f, gy - 5f, cx + bw * .5f + side * 1.4f, gy + 8f)) }, Color.Black.copy(alpha = .16f), SOFT_PAINT)
+    // Side wall in shade.
+    drawPath(Path().apply {
+        moveTo(cx + bw / 2, gy); lineTo(cx + bw / 2 + side, gy - 8f * k); lineTo(cx + bw / 2 + side, gy - bh - 8f * k); lineTo(cx + bw / 2, gy - bh); close()
+    }, pal.shade(red, .3f))
+    // The gambrel front: walls, then the two-pitch gable, all in one red.
+    val front = Path().apply {
+        moveTo(cx - bw / 2, gy); lineTo(cx - bw / 2, gy - bh); lineTo(cx - bw / 2 + 18f * k, gy - bh - 44f * k); lineTo(cx, gy - bh - 70f * k)
+        lineTo(cx + bw / 2 - 18f * k, gy - bh - 44f * k); lineTo(cx + bw / 2, gy - bh); lineTo(cx + bw / 2, gy); close()
+    }
+    drawPath(front, Brush.horizontalGradient(listOf(lerp(red, pal.light, .12f), pal.shade(red, .1f)), cx - bw / 2, cx + bw / 2))
+    // The roof: a dark cap along the gambrel edge, and its back slope over the side wall.
+    drawPath(Path().apply {
+        moveTo(cx, gy - bh - 70f * k); lineTo(cx + side, gy - bh - 78f * k); lineTo(cx + bw / 2 - 18f * k + side, gy - bh - 52f * k); lineTo(cx + bw / 2 - 18f * k, gy - bh - 44f * k); close()
+    }, pal.shade(pal.roof, .15f))
+    drawPath(Path().apply {
+        moveTo(cx - bw / 2 - 6f * k, gy - bh + 4f * k); lineTo(cx - bw / 2 + 18f * k, gy - bh - 44f * k); lineTo(cx, gy - bh - 70f * k)
+        lineTo(cx + bw / 2 - 18f * k, gy - bh - 44f * k); lineTo(cx + bw / 2 + 6f * k, gy - bh + 4f * k)
+    }, pal.roof, style = Stroke(12f * k, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    // Big doors with a pale cross brace.
+    val trim = pal.haze(lerp(TRIM, red, .15f), .1f)
+    val dw = 70f * k; val dh = 72f * k
+    val doorTL = Offset(cx - dw / 2, gy - dh)
+    drawRect(pal.shade(red, .18f), doorTL, Size(dw, dh))
+    val brace = Stroke(4f * k)
+    drawRect(trim, doorTL, Size(dw, dh), style = brace)
+    drawLine(trim, doorTL, Offset(cx + dw / 2, gy), 4f * k)
+    drawLine(trim, Offset(cx + dw / 2, gy - dh), Offset(cx - dw / 2, gy), 4f * k)
+    drawLine(trim, Offset(cx, gy - dh), Offset(cx, gy), 4f * k)
+    b.panes.forEach { drawRect(trim, it.r.topLeft, it.r.size, style = Stroke(3f * k)) }
+}
+
+private val LIT_GLASS = Color(0xFFF6C985)
+
+/** Windows: dark glass by day, a warm glow at night that goes out one window at a time. */
+private fun DrawScope.drawPanes(list: List<Pane>, pal: Pal, iv: Float) {
+    val look = pal.look
+    val glass = lerp(Color(0xFF4E5A6A), look.far, .25f + .5f * pal.night)
     list.forEach { w ->
-        val i = w.seed
         val r = w.r
         drawRect(glass, r.topLeft, r.size)
         if (w.lit) {
-            val bedtime = ((i * 2654435761L) % 1000L) / 1000f
+            val bedtime = ((w.seed * 2654435761L) % 1000L) / 1000f
             val out = ((look.lightsOut - bedtime) / .03f).coerceIn(0f, 1f)
             val a = ((iv - w.delay) / .3f).coerceIn(0f, 1f) * look.windows * (1f - out)
             if (a > 0f) {
-                if (w.layer == 2) drawCircle(Color(0xFFF4C27A).copy(alpha = .18f * a), 26f, r.center)
-                drawRect(Color(0xFFF4C27A).copy(alpha = a), r.topLeft, r.size)
-                drawRect(Color(0xFFFFE3A8).copy(alpha = a), Offset(r.left + r.width * .25f, r.top + r.height * .2f), Size(r.width * .5f, r.height * .45f))
+                drawCircle(w.glow, w.glowR, r.center, alpha = a)
+                drawRect(LIT_GLASS, r.topLeft, r.size, alpha = a)
             }
         }
-        if (w.trim) {
-            drawRect(trim, r.topLeft, r.size, style = Stroke(3f))
-            drawLine(trim, Offset(r.center.x, r.top), Offset(r.center.x, r.bottom), 1.5f)
-            drawLine(trim, Offset(r.left, r.center.y), Offset(r.right, r.center.y), 1.5f)
-            drawRect(trim, Offset(r.left - 3f, r.bottom), Size(r.width + 6f, 4f))
-        }
     }
 }
 
-private fun DrawScope.drawLawn(look: SkyLook) {
-    // Lawn: a gentle curve with a lighter lip.
-    val lawn = Path().apply {
-        moveTo(-20f, LAWN)
-        var x = -20f
-        while (x <= 1940f) { lineTo(x, LAWN + 5f * sin(x / 260f)); x += 20f }
-        lineTo(1940f, DH); lineTo(-20f, DH); close()
-    }
-    drawPath(lawn, look.lawn)
-    drawPath(Path().apply {
-        moveTo(-20f, LAWN)
-        var x = -20f
-        while (x <= 1940f) { lineTo(x, LAWN + 5f * sin(x / 260f)); x += 20f }
-    }, lerp(look.lawn, Color.White, .15f), style = Stroke(3f))
-}
+/* ---------------------------------------------------------------- the porch rail */
 
-/** The porch rail: low, so it frames the bottom edge without crowding what sits above it. */
+/** Tall posts at the screen ends and either side of the screen-time panel (which spans at most x 426–1496). */
+private val RAIL_POSTS = listOf(46f, 386f, 1536f, 1874f)
+
+/** The porch rail in dark painted wood: a cap rail on slim spindles, posts framing the view, a lit top edge. */
 internal fun DrawScope.drawPorchRail(look: SkyLook) {
-    val wood = lerp(look.near, PORCH_INK, .45f)
-    val floor = lerp(look.near, Color(0xFF4A3A30), .5f)
-    val top = 1034f
-    drawRect(floor, Offset(0f, 1066f), Size(DW, DH - 1066f))
-    drawRect(wood, Offset(0f, top), Size(DW, 6f))
-    drawRect(wood, Offset(0f, top + 24f), Size(DW, 5f))
-    var x = 13f
-    var i = 0
+    val wood = lerp(Color(0xFF5A4434), Color(0xFF1A1426), look.night)
+    val lit = lerp(Color(0xFFA07A58), Color(0xFF3A2B3F), look.night)
+    val dark = lerp(wood, Color.Black, .35f)
+    val top = 1046f
+    val cap = 14f
+    var x = 96f
     while (x < DW) {
-        if (i % 8 == 0) drawRect(wood, Offset(x - 7f, top - 8f), Size(14f, 1066f - top + 8f))
-        else drawRect(wood, Offset(x - 3f, top + 6f), Size(6f, 1066f - top - 6f))
-        x += 26f; i++
+        if (RAIL_POSTS.none { kotlin.math.abs(it - x) < 30f }) {
+            drawRect(dark, Offset(x - 8f, top + cap), Size(16f, DH - top))
+            drawRect(lit.copy(alpha = .35f), Offset(x - 8f, top + cap), Size(4f, DH - top))
+        }
+        x += 92f
+    }
+    drawRect(wood, Offset(-10f, top), Size(DW + 20f, cap))
+    drawRect(lit, Offset(-10f, top), Size(DW + 20f, 3f))
+    RAIL_POSTS.forEach { px ->
+        val y0 = top - 28f
+        drawRect(wood, Offset(px - 14f, y0), Size(28f, DH - y0))
+        drawRect(lit.copy(alpha = .6f), Offset(px - 14f, y0), Size(5f, DH - y0))
+        drawRect(lit, Offset(px - 16f, y0 - 6f), Size(32f, 6f))
     }
 }
 
-/** The porch sun by day: a pale disc with an ink line and short strokes, like the time's-up drawing. */
+/* ---------------------------------------------------------------- sun, moon and clouds */
+
+private val SKY_GRAIN = Rect(0f, 0f, DW, DH)
+
+/** The brush grain over the whole sky, so it matches the painted land. */
+internal fun DrawScope.drawSkyGrain() = drawGrain(SKY_GRAIN)
+
+/** The sun by day: a soft pale disc in a wide glow. No outline, no rays. */
 internal fun DrawScope.drawInkSun(c: Offset, a: Float, color: Color) {
-    drawCircle(Brush.radialGradient(listOf(color.copy(alpha = .2f * a), Color.Transparent), c, 190f), 190f, c)
-    drawCircle(color.copy(alpha = a), 64f, c)
-    drawCircle(PORCH_INK.copy(alpha = .8f * a), 64f, c, style = Stroke(3f))
-    for (i in 0 until 8) {
-        val ang = i / 8f * 2 * PI.toFloat()
-        val d = Offset(kotlin.math.cos(ang), sin(ang))
-        drawLine(PORCH_INK.copy(alpha = .8f * a), c + d * 80f, c + d * 100f, 3f, cap = StrokeCap.Round)
-    }
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFF8DC).copy(alpha = .45f * a), Color.Transparent), c, 300f), 300f, c)
+    soft(Path().apply { addOval(Rect(c, 62f)) }, color.copy(alpha = a), CROWN_PAINT)
 }
 
-/** Morning and evening: a plain disc low in the sky, half behind the far ridge. */
+/** Morning and evening: a big low disc half behind the far hill, in a warm glow. */
 internal fun DrawScope.drawLowPorchSun(cx: Float, a: Float, color: Color) {
-    val c = Offset(cx, 870f)
-    drawCircle(Brush.radialGradient(listOf(color.copy(alpha = .3f * a), Color.Transparent), c, 260f), 260f, c)
-    drawCircle(color.copy(alpha = a), 92f, c)
+    val c = Offset(cx, 800f)
+    drawCircle(Brush.radialGradient(listOf(color.copy(alpha = .5f * a), Color.Transparent), c, 420f), 420f, c)
+    soft(Path().apply { addOval(Rect(c, 80f)) }, color.copy(alpha = a), CROWN_PAINT)
 }
 
-/** A crescent moon in cream with a soft ink line. */
+/** A cream crescent moon in a faint glow. */
 internal fun DrawScope.drawInkMoon(c: Offset, a: Float) {
     val moon = Path().apply { addOval(Rect(c, 52f)) }
     val bite = Path().apply { addOval(Rect(Offset(c.x + 22f, c.y - 16f), 50f)) }
     val crescent = Path().apply { op(moon, bite, androidx.compose.ui.graphics.PathOperation.Difference) }
-    drawCircle(Brush.radialGradient(listOf(Color(0x33F3EAD3).copy(alpha = .2f * a), Color.Transparent), c, 140f), 140f, c)
-    drawPath(crescent, Color(0xFFF3EAD3).copy(alpha = a))
-    drawPath(crescent, PORCH_INK.copy(alpha = .5f * a), style = Stroke(2.5f))
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFE4E8FF).copy(alpha = .14f * a), Color.Transparent), c, 200f), 200f, c)
+    soft(crescent, Color(0xFFE9E6F2).copy(alpha = a), CROWN_PAINT)
 }
 
-/** A flat cloud with an ink line, like the time's-up cloud. */
-internal fun DrawScope.drawInkCloud(x: Float, y: Float, w: Float, h: Float, color: Color) {
-    val p = Path().apply {
-        addOval(Rect(Offset(x + w * .25f, y + h * .55f), h * .45f))
-        addOval(Rect(Offset(x + w * .45f, y + h * .35f), h * .6f))
-        addOval(Rect(Offset(x + w * .68f, y + h * .5f), h * .5f))
-        addRect(Rect(x + w * .25f, y + h * .55f, x + w * .68f, y + h))
-    }
-    val outline = Path().apply { op(p, p, androidx.compose.ui.graphics.PathOperation.Union) }
-    drawPath(outline, color)
-    drawPath(outline, PORCH_INK.copy(alpha = .45f * color.alpha), style = Stroke(2.5f))
+/** A long thin streak of cloud, [w] wide with its left end at ([x], [y]), soft at every edge. */
+internal fun DrawScope.drawInkCloud(x: Float, y: Float, w: Float, color: Color) {
+    soft(Path().apply { addOval(Rect(x, y, x + w, y + 16f)) }, color.copy(alpha = color.alpha * .75f), WOODS_PAINT)
+    soft(Path().apply { addOval(Rect(x + w * .25f, y + 18f, x + w * .8f, y + 28f)) }, color.copy(alpha = color.alpha * .45f), WOODS_PAINT)
 }

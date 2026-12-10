@@ -55,6 +55,7 @@ import app.screenporch.tv.sky.drawInkSun
 import app.screenporch.tv.sky.drawLowPorchSun
 import app.screenporch.tv.sky.drawPorchRail
 import app.screenporch.tv.sky.drawTown
+import app.screenporch.tv.sky.drawSkyGrain
 import app.screenporch.tv.sky.genTown
 import app.screenporch.tv.ui.INK
 import app.screenporch.tv.ui.PANEL
@@ -92,14 +93,14 @@ object PorchRenderer : ThemeRenderer {
         val src = remember { MutableInteractionSource() }
         val focused by src.collectIsFocusedAsState()
         val s by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = .8f, stiffness = 380f), label = "paper")
-        val edge = if (fill != null) SPOT_INK else INK
+        val edge = if (fill != null) SPOT_INK else Themes.current.edge
         Box(
             modifier
                 .graphicsLayer { scaleX = s; scaleY = s }
                 .focusGlow(focused, PINK, shape, 26.u, alpha = .60f, dropColor = Themes.current.shadow, dropOffset = if (focused) 10.u else Dp(0f))
                 .clip(shape)
                 .background(fill ?: PANEL)
-                .border(if (focused) 5.u else INK_LINE.u, if (focused || selected) PINK else edge.copy(alpha = if (dashed) .45f else 1f), shape)
+                .border(if (focused) 5.u else INK_LINE.u, if (focused || selected) PINK else edge.copy(alpha = edge.alpha * if (dashed) .45f else 1f), shape)
                 .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
                 .clickable(interactionSource = src, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center,
@@ -153,7 +154,7 @@ object PorchRenderer : ThemeRenderer {
         // A pastel spot with the drawing in ink, outlined like the time's-up scene.
         val baked = rememberBaked(glyph, size * .56f, color, sky.look.daylit, onSpot = true)
         Box(
-            Modifier.size(size).clip(CircleShape).background(color).border(3.u, INK, CircleShape),
+            Modifier.size(size).clip(CircleShape).background(color).border(3.u, Themes.current.edge, CircleShape),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(size * .56f).neon(baked) { 1f }) }
     }
@@ -261,12 +262,14 @@ object PorchRenderer : ThemeRenderer {
 
     override val showMiddayRays: Boolean = false
     override val showFireflies: Boolean = true
+    override val showPlane: Boolean = false
 
     override fun createHorizonWorld(): HorizonWorld {
         val town = genTown()
+        val lampGlow = town.lamps.map { Brush.radialGradient(listOf(Color(0x66FFC27A), Color.Transparent), it, 14f) }
         return object : HorizonWorld {
             override fun flipRandomWindow() {
-                town.panes[Random.nextInt(town.panes.size)].let { it.lit = !it.lit }
+                town.flippable.let { if (it.isNotEmpty()) it[Random.nextInt(it.size)].let { w -> w.lit = !w.lit } }
             }
 
             override fun DrawScope.drawHorizon(look: SkyLook, introProgress: Float) {
@@ -277,9 +280,9 @@ object PorchRenderer : ThemeRenderer {
             override fun DrawScope.drawHorizonLights(look: SkyLook, tickMs: Long) {
                 // Porch lamps: steady, warmer as it gets dark.
                 val lit = (.25f + .75f * look.night).coerceAtMost(1f) * (1f - look.lightsOut * .5f)
-                town.lamps.forEach {
-                    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFC27A).copy(alpha = .35f * lit), Color.Transparent), it, 34f), 34f, it)
-                    drawCircle(Color(0xFFFFE2B0).copy(alpha = lit), 4.5f, it)
+                town.lamps.forEachIndexed { i, it ->
+                    drawCircle(lampGlow[i], 14f, it, alpha = lit)
+                    drawCircle(Color(0xFFFFE2B0).copy(alpha = lit), 2f, it)
                 }
             }
         }
@@ -291,12 +294,19 @@ object PorchRenderer : ThemeRenderer {
     }
 
     override fun DrawScope.drawLowSuns(look: SkyLook) {
-        if (look.dawnSun > 0f) drawLowPorchSun(DW * .30f, look.dawnSun, look.sun)
+        // Drawn last in the sky layer, so the brush grain lies over the sky, sun and moon alike.
+        drawSkyGrain()
+        if (look.dawnSun > 0f) drawLowPorchSun(DW * .5f, look.dawnSun, look.sun)
         if (look.duskSun > 0f) drawLowPorchSun(DW * .72f, look.duskSun, look.sun)
     }
 
     override fun DrawScope.drawCloud(x: Float, y: Float, w: Float, h: Float, color: Color) {
-        drawInkCloud(x, y - h * .3f, w * .55f, h * 1.1f, color)
+        // Lots of air: just two long, thin streaks low in the sky, catching the light.
+        when {
+            w < 500f -> Unit
+            x < 600f -> drawInkCloud(240f, 650f, 440f, color)
+            else -> drawInkCloud(1230f, 690f, 480f, color)
+        }
     }
 
     override fun DrawScope.drawTimeUpScene(show: Float, scene: CalmScene, palette: TimeUpPalette, seconds: Float) {

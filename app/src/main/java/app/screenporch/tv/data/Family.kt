@@ -13,6 +13,10 @@ import java.util.UUID
 object PersonPaints { var current by mutableStateOf(listOf(0xFFA9D5A9, 0xFFF2B8C9, 0xFFF7D99B, 0xFFB7C9E2, 0xFFD9C4E8)) }
 val PERSON_COLORS: List<Long> get() = PersonPaints.current
 const val AVATAR_COUNT = 8
+val DEFAULT_NAMES = listOf("Big Kids", "Little Kids")
+
+/** "Sam's", but "Big Kids'": a name ending in s takes just the apostrophe. */
+val String.possessive: String get() = if (endsWith("s") || endsWith("S")) "$this'" else "$this's"
 
 /**
  * Someone who uses the TV. [allApps] people can open anything; everyone else only [apps].
@@ -36,7 +40,7 @@ data class Person(
 }
 
 /** Everything the family set up. Kept on this TV only, in app-private storage. */
-class Family private constructor(ctx: Context) {
+class Family private constructor(ctx: Context) : app.screenporch.tv.RecoveryHousehold {
     private val prefs = ctx.getSharedPreferences("family", Context.MODE_PRIVATE)
     private val pins = PinStore(ctx)
 
@@ -57,12 +61,14 @@ class Family private constructor(ctx: Context) {
 
     fun newPerson(): Person {
         val n = people.size
+        // The usual first two: the caretaker with every app, then the little ones who need them to start.
         return Person(
             id = UUID.randomUUID().toString(),
-            name = "Person ${n + 1}",
+            name = DEFAULT_NAMES.getOrNull(n)?.takeIf { d -> people.none { it.name == d } } ?: "Person ${n + 1}",
             avatar = n % AVATAR_COUNT,
             color = n % PERSON_COLORS.size,
             allApps = n == 0,
+            needsGrownUp = n != 0,
         )
     }
 
@@ -95,15 +101,15 @@ class Family private constructor(ctx: Context) {
     fun hasPin(id: String) = pins.isSet(id)
 
     /**
-     * The household's recovery code: shown once, when a caretaker first has a PIN, and the only way
-     * to reset a forgotten one. Kept hashed like a PIN.
+     * The household's recovery code: the only way to reset a forgotten caretaker PIN. Kept hashed
+     * like a PIN, and shown only when a caretaker asks for it (see [app.screenporch.tv.RecoveryFlow]).
      */
     val hasRecovery get() = pins.isSet(PinStore.RECOVERY)
     fun checkRecovery(code: String) = pins.check(PinStore.RECOVERY, code)
     /** Makes a new code (the old one stops working) and returns it, to show the caretaker once. */
-    fun newRecovery(): String = PinStore.newRecoveryCode().also { pins.set(PinStore.RECOVERY, it) }
+    override fun newRecovery(): String = PinStore.newRecoveryCode().also { pins.set(PinStore.RECOVERY, it) }
     /** A caretaker has a PIN but no recovery code has been shown yet (new PIN, or set before codes existed). */
-    val needsRecovery get() = grownUpPinExists && !hasRecovery
+    override val needsRecovery get() = grownUpPinExists && !hasRecovery
 
     fun lockedUntil(lock: String) = pins.lockedUntil(lock)
     fun fail(lock: String, maxTries: Int, lockMs: Long) = pins.fail(lock, maxTries, lockMs)
@@ -114,9 +120,16 @@ class Family private constructor(ctx: Context) {
 
     /** Caretakers: every-app people with a PIN. They start or extend someone else's session and open Settings. */
     fun isCaretaker(p: Person) = p.allApps && pins.isSet(p.id)
+    override fun isCaretaker(id: String) = person(id)?.let { isCaretaker(it) } == true
     val caretakers get() = people.filter { isCaretaker(it) }
     val grownUpPinExists get() = people.any { it.allApps && pins.isSet(it.id) }
     fun checkGrownUpPin(pin: String) = people.any { it.allApps && pins.isSet(it.id) && pins.check(it.id, pin) }
+
+    /** PIN-free hours, or null if nobody has set them up. */
+    var pinFree by mutableStateOf(PinFree.decode(prefs.getString("pin_free", null))); private set
+    fun savePinFree(w: PinFree) { pinFree = w; prefs.edit().putString("pin_free", w.encode()).apply() }
+    /** Inside PIN-free hours: nothing asks for a PIN (the recovery code still works as ever). */
+    fun pinsResting(minute: Int = PinFree.nowMinute()) = pinFree?.covers(minute) == true
 
     fun chooseLayout(l: String) { layout = l; prefs.edit().putString("layout", l).apply() }
 
@@ -147,8 +160,8 @@ class Family private constructor(ctx: Context) {
         savePeople()
         pins.set(sam.id, "1234")
         chooseLayout("folders")
-        hidden = setOf("social", "news"); moved = emptyMap()
-        prefs.edit().putStringSet("hidden", hidden).remove("moved").apply()
+        hidden = setOf("social", "news"); moved = emptyMap(); pinFree = null
+        prefs.edit().putStringSet("hidden", hidden).remove("moved").remove("pin_free").apply()
         finishSetup()
     }
 
@@ -161,7 +174,13 @@ class Family private constructor(ctx: Context) {
         finishSetup()
     }
 
-    fun finishSetup() { setupDone = true; prefs.edit().putBoolean("setup_done", true).apply() }
+    fun finishSetup() { setupDone = true; prefs.edit().putBoolean("setup_done", true).remove("setup_spot").apply() }
+
+    /** Where first-run setup had got to (null once it's done, or before it starts). */
+    val setupSpot: SetupSpot? get() = if (setupDone) null else SetupSpot.decode(prefs.getString("setup_spot", null))
+    fun saveSetupSpot(spot: SetupSpot) {
+        if (!setupDone) prefs.edit().putString("setup_spot", spot.encode()).apply()
+    }
 
     private fun loadPeople(): List<Person> {
         val raw = prefs.getString("people", null) ?: return emptyList()
