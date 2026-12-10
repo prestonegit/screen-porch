@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -77,32 +78,43 @@ fun Scrim() {
 /* ---------------------------------------------------------------- welcome */
 
 @Composable
-fun WelcomeScreen(onStart: () -> Unit) {
+/**
+ * The first screen: a household (profiles, PINs, app limits and screen time; [householdNote] says how
+ * it's free) or just a home screen (every app, free for good), which skips everything about people.
+ */
+fun WelcomeScreen(householdNote: String?, onHousehold: () -> Unit, onHomeOnly: () -> Unit) {
     val go = remember { FocusRequester() }
     RequestInitialFocus(go)
     BackHandler { }
     val sky = LocalSky.current
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 150.u), horizontalAlignment = Alignment.CenterHorizontally) {
-            NeonText("Screen Porch", PINK, 150.us, daylit = sky.look.daylit)
-            Spacer(Modifier.height(70.u))
-            Words("A calmer home screen for everyone who watches this TV.", 40, INK)
-            Spacer(Modifier.height(80.u))
-            Pill("Get started", fr = go, onClick = onStart)
-        }
-        Column(
-            Modifier.align(Alignment.BottomEnd).padding(64.u).clip(RoundedCornerShape(28.u)).background(PANEL)
-                .border(2.u, INK.copy(alpha = .15f), RoundedCornerShape(28.u)).padding(28.u),
-            verticalArrangement = Arrangement.spacedBy(8.u),
-        ) {
-            Words("Privacy", 28, INK, bold = true)
-            Words("No ads. No account.", 24, QUIET)
-            Words("Your family's details stay on this TV.", 24, QUIET)
-            Words("Support reports leave out names and PINs.", 24, QUIET)
+        Column(Modifier.align(Alignment.TopCenter).padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
+            NeonText("Screen Porch", PINK, displaySize(150).us, daylit = sky.look.daylit)
+            Spacer(Modifier.height(Gap.L.u))
+            Words("A calmer home screen for everyone who watches this TV.", Size.LARGE, INK)
+            Spacer(Modifier.height(Gap.S.u))
+            // Privacy in one plain line under the promise, not a card fighting the town for the corner
+            // (and above the choices, so it never lands on the rooftops).
+            Words("No ads, no account. Your family's details stay on this TV.", Size.BODY, QUIET)
+            Spacer(Modifier.height(Gap.XL.u))
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.XXL.u)) {
+                WelcomeChoice(PINK, "Set up a household", "Profiles, PINs, app limits and screen time", householdNote, go, onHousehold)
+                WelcomeChoice(QUIET, "Just a home screen", "Every app, in folders or a grid", "Free, always", null, onHomeOnly)
+            }
         }
     }
 }
+
+@Composable
+private fun WelcomeChoice(color: Color, title: String, what: String, note: String?, fr: FocusRequester?, onClick: () -> Unit) =
+    FocusBox(color, Modifier.size(620.u, 280.u), fr = fr, onClick = onClick) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+            Words(title, displaySize(46), INK, neonFace = true)
+            Words(what, Size.BODY, QUIET, center = true, lines = 2)
+            if (note != null) Words(note, Size.BODY, INK, bold = true)
+        }
+    }
 
 /* ---------------------------------------------------------------- people */
 
@@ -112,59 +124,55 @@ fun PeopleStep(
     onEdit: (Person) -> Unit,
     onAdd: () -> Unit,
     onNext: () -> Unit,
-    onTvSettings: (() -> Unit)? = null,
-    onSupport: (() -> Unit)? = null,
-    onBack: (() -> Unit)? = null,
+    freeNote: String? = null,
 ) {
     LaunchedEffect(Unit) { if (family.people.isEmpty()) family.upsert(family.newPerson()) }
     val first = remember { FocusRequester() }
     RequestInitialFocus(first, family.people.isNotEmpty())
-    BackHandler { onBack?.invoke() }
+    BackHandler { }
     Box(Modifier.fillMaxSize()) {
         Scrim()
         StepBar(1, "People")
-        Column(Modifier.fillMaxWidth().padding(top = 150.u), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
             Headline("Who uses this TV?")
-            Spacer(Modifier.height(12.u))
-            Words("Add everyone who watches. Next you'll choose what each person can open.", 32, QUIET)
-            Spacer(Modifier.height(60.u))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(36.u), contentPadding = PaddingValues(horizontal = 96.u)) {
+            Spacer(Modifier.height(Gap.S.u))
+            Words("Add everyone who watches. Next you'll choose what each person can open.", Size.BODY, QUIET)
+            Spacer(Modifier.height(Gap.XL.u))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap.L.u), contentPadding = PaddingValues(horizontal = PAGE_X.u, vertical = Gap.M.u)) {
                 items(family.people, key = { it.id }) { p ->
                     val isFirst = family.people.firstOrNull()?.id == p.id
-                    FocusBox(Color(p.neon), Modifier.size(300.u, 360.u), fr = if (isFirst) first else null, onClick = { onEdit(p) }) { f ->
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.u)) {
-                            Avatar(p, 150.u, if (f) 1f else .7f)
-                            Words(p.name, 36, INK, neonFace = true)
-                            Words(if (p.allApps) "Every app" else "Chosen apps", 24, QUIET)
+                    FocusBox(Color(p.neon), Modifier.size(280.u, 320.u), fr = if (isFirst) first else null, onClick = { onEdit(p) }) { f ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+                            Avatar(p, 140.u, if (f) 1f else .7f)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Words(p.name, Size.LARGE, INK, neonFace = true)
+                                Words(if (p.allApps) "Every app" else "Chosen apps", Size.CAPTION, QUIET)
+                            }
                         }
                     }
                 }
                 item {
-                    FocusBox(PINK, Modifier.size(300.u, 360.u), dashed = true, onClick = onAdd) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.u)) {
-                            Words("+", 96, PINK, neonFace = true)
-                            Words("Add person", 34, INK, neonFace = true)
+                    FocusBox(PINK, Modifier.size(280.u, 320.u), dashed = true, onClick = onAdd) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+                            Words("+", 88, PINK, neonFace = true)
+                            Words("Add person", Size.BODY, INK)
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(60.u))
-            Row(horizontalArrangement = Arrangement.spacedBy(28.u)) {
-                if (onBack != null) Pill("Done", color = QUIET, strong = false, onClick = onBack)
-                if (onTvSettings != null) {
-                    val ctx = LocalContext.current
-                    Pill("Look: ${Themes.current.label}", color = QUIET, strong = false, onClick = { Themes.next(ctx) })
-                    Pill("TV settings", color = QUIET, strong = false, onClick = onTvSettings)
-                }
-                if (onSupport != null) Pill("Support", color = QUIET, strong = false, onClick = onSupport)
-                Pill("Continue", onClick = onNext)
+            Spacer(Modifier.height(Gap.L.u))
+            Pill("Continue", onClick = onNext)
+            // Where the free month stands, said before anyone has to choose.
+            if (freeNote != null) {
+                Spacer(Modifier.height(Gap.L.u))
+                FreeMonthNote(freeNote)
             }
         }
     }
 }
 
 @Composable
-fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, onDone: () -> Unit) {
+fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, inSetup: Boolean = true, onDone: () -> Unit) {
     var name by remember { mutableStateOf(draft.name) }
     var avatar by remember { mutableIntStateOf(draft.avatar) }
     var color by remember { mutableIntStateOf(draft.color) }
@@ -182,10 +190,11 @@ fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, onDone: () -
 
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        StepBar(1, "People")
-        Column(Modifier.padding(start = 96.u, top = 130.u).width(1080.u), verticalArrangement = Arrangement.spacedBy(30.u)) {
+        if (inSetup) StepBar(1, "People")
+        Column(Modifier.padding(start = PAGE_X.u, top = PAGE_TOP.u).width(1080.u), verticalArrangement = Arrangement.spacedBy(Gap.M.u)) {
             Headline(if (isNew) "Add a person" else "Edit ${draft.name}")
-            Words("NAME", 24, QUIET)
+            Spacer(Modifier.height(Gap.S.u))
+            Words(label("Name"), Size.CAPTION, QUIET)
             if (typing) {
                 BasicTextField(
                     value = name,
@@ -204,16 +213,18 @@ fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, onDone: () -
                     Words(name.ifBlank { draft.name }, 48, INK, Modifier.fillMaxWidth().padding(horizontal = 28.u, vertical = 18.u), neonFace = true)
                 }
             }
-            Words("AVATAR", 24, QUIET)
-            Row(horizontalArrangement = Arrangement.spacedBy(20.u)) {
+            Spacer(Modifier.height(Gap.S.u))
+            Words(label("Picture"), Size.CAPTION, QUIET)
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.M.u)) {
                 Themes.current.icons.avatars.indices.forEach { i ->
                     FocusBox(c, Modifier.semantics { contentDescription = "Avatar ${i + 1}" }.size(112.u), selected = i == avatar, shape = RoundedCornerShape(999.u), onClick = { avatar = i }) {
                         Avatar(preview.copy(avatar = i), 100.u, if (i == avatar) 1f else .55f)
                     }
                 }
             }
-            Words("COLOR", 24, QUIET)
-            Row(horizontalArrangement = Arrangement.spacedBy(24.u)) {
+            Spacer(Modifier.height(Gap.S.u))
+            Words(label("Colour"), Size.CAPTION, QUIET)
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.M.u)) {
                 PERSON_COLORS.indices.forEach { i ->
                     val pc = Color(PERSON_COLORS[i])
                     FocusBox(pc, Modifier.semantics { contentDescription = "Color ${i + 1}" }.size(72.u), selected = i == color, shape = RoundedCornerShape(999.u), onClick = { color = i }) {
@@ -222,15 +233,16 @@ fun EditPersonScreen(family: Family, draft: Person, isNew: Boolean, onDone: () -
                 }
             }
         }
-        Column(Modifier.align(Alignment.TopEnd).padding(top = 260.u, end = 140.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.u)) {
+        Column(Modifier.align(Alignment.TopEnd).padding(top = 290.u, end = 160.u), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.M.u)) {
             Avatar(preview, 220.u)
-            NeonText(preview.name, c, 56.us, daylit = LocalSky.current.look.daylit)
-            Spacer(Modifier.height(40.u))
+            NeonText(preview.name, c, displaySize(56).us, daylit = LocalSky.current.look.daylit)
+            Spacer(Modifier.height(Gap.M.u))
             Pill(if (isNew) "Add ${preview.name}" else "Save", color = PINK) {
                 family.upsert(preview)
                 onDone()
             }
-            if (!isNew && family.people.size > 1) {
+            // In Settings, removing someone lives on their own page.
+            if (inSetup && !isNew && family.people.size > 1) {
                 Pill("Remove ${draft.name}", color = QUIET, strong = false) { family.remove(draft.id); onDone() }
             }
         }
@@ -247,14 +259,14 @@ fun PinStep(family: Family, index: Int, onNext: () -> Unit, onBack: () -> Unit) 
     Box(Modifier.fillMaxSize()) {
         Scrim()
         StepBar(2, "PINs")
-        Column(Modifier.fillMaxWidth().padding(top = 130.u), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
             if (has) {
                 val keep = remember { FocusRequester() }
                 RequestInitialFocus(keep)
                 BackHandler { onBack() }
                 Headline("${p.name} has a PIN", c)
-                Spacer(Modifier.height(60.u))
-                Row(horizontalArrangement = Arrangement.spacedBy(30.u)) {
+                Spacer(Modifier.height(Gap.XL.u))
+                Row(horizontalArrangement = Arrangement.spacedBy(Gap.L.u)) {
                     Pill("Keep it", fr = keep, onClick = onNext)
                     Pill("Remove it", color = QUIET, strong = false) { family.clearPin(p.id); has = false }
                 }
@@ -262,18 +274,17 @@ fun PinStep(family: Family, index: Int, onNext: () -> Unit, onBack: () -> Unit) 
                 Words(
                     if (p.allApps) "Optional. A PIN keeps others out of ${p.name}'s profile and lets ${p.name} start or extend someone else's session."
                     else "Optional. A PIN keeps others out of ${p.name}'s profile.",
-                    28, QUIET,
+                    Size.BODY, QUIET,
                 )
-                Spacer(Modifier.height(24.u))
+                Spacer(Modifier.height(Gap.M.u))
                 PinPad(
                     title = "A PIN for ${p.name}?",
                     color = c,
                     mode = PinMode.Create { family.setPin(p.id, it) },
                     onSuccess = onNext,
                     onCancel = onBack,
-                    titleSize = 72,
                 )
-                Spacer(Modifier.height(20.u))
+                Spacer(Modifier.height(Gap.M.u))
                 Pill("Skip, no PIN", color = QUIET, strong = false, onClick = onNext)
             }
         }
@@ -290,34 +301,38 @@ fun LayoutStep(family: Family, onBack: (() -> Unit)? = null, onNext: (String) ->
     Box(Modifier.fillMaxSize()) {
         Scrim()
         StepBar(3, "Layout")
-        Column(Modifier.fillMaxWidth().padding(top = 150.u), horizontalAlignment = Alignment.CenterHorizontally) {
-            Headline("How should your apps sit?")
-            Spacer(Modifier.height(12.u))
-            Words("You can switch any time in Settings.", 30, QUIET)
-            Spacer(Modifier.height(70.u))
-            Row(horizontalArrangement = Arrangement.spacedBy(80.u)) {
+        Column(Modifier.fillMaxWidth().padding(top = PAGE_TOP.u), horizontalAlignment = Alignment.CenterHorizontally) {
+            Headline("Folders or one grid?")
+            Spacer(Modifier.height(Gap.S.u))
+            Words("You can switch any time in Settings.", Size.BODY, QUIET)
+            Spacer(Modifier.height(Gap.XXL.u))
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.XXL.u)) {
                 FocusBox(PINK, Modifier.size(640.u, 440.u), fr = first, selected = family.layout == "folders", onClick = { family.chooseLayout("folders"); onNext("folders") }) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.u)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(24.u)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.L.u)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Gap.M.u)) {
                             listOf(Folder.WATCH, Folder.GAMES, Folder.LISTEN).forEach { f ->
                                 Box(Modifier.size(120.u).neon(rememberBaked(Themes.current.icons.folder(f), 120.u, Color(f.neon), LocalSky.current.look.daylit)) { 1f })
                             }
                         }
-                        Words("Folders", 48, INK, neonFace = true)
-                        Words("Watch, Games, Listen and more", 26, QUIET)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Words("Folders", Size.HEADING, INK, neonFace = true)
+                            Words("${Folder.WATCH.label}, ${Folder.GAMES.label}, ${Folder.LISTEN.label} and more", Size.CAPTION, QUIET)
+                        }
                     }
                 }
                 FocusBox(QUIET, Modifier.size(640.u, 440.u), selected = family.layout == "grid", onClick = { family.chooseLayout("grid"); onNext("grid") }) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.u)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.u)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.L.u)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
                             repeat(2) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(14.u)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(Gap.S.u)) {
                                     repeat(5) { Box(Modifier.size(72.u, 44.u).clip(RoundedCornerShape(10.u)).background(QUIET.copy(alpha = .3f))) }
                                 }
                             }
                         }
-                        Words("Grid", 48, INK, neonFace = true)
-                        Words("Every app in one simple grid", 26, QUIET)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Words("One grid", Size.HEADING, INK, neonFace = true)
+                            Words("Every app together", Size.CAPTION, QUIET)
+                        }
                     }
                 }
             }
@@ -328,56 +343,82 @@ fun LayoutStep(family: Family, onBack: (() -> Unit)? = null, onNext: (String) ->
 /* ---------------------------------------------------------------- folders */
 
 @Composable
-fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: () -> Unit, onBack: (() -> Unit)? = null) {
+fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: (() -> Unit)?, onBack: (() -> Unit)? = null, inSetup: Boolean = true) {
     var current by remember { mutableStateOf(Folder.WATCH) }
+    // The app being moved: OK on an app asks where it goes, one press to any folder.
+    var moving by remember { mutableStateOf<TvApp?>(null) }
     val first = remember { FocusRequester() }
-    RequestInitialFocus(first)
-    BackHandler { onBack?.invoke() }
+    RequestInitialFocus(first, moving == null)
+    BackHandler { if (moving != null) moving = null else onBack?.invoke() }
     val byFolder = apps.orEmpty().groupBy { folderOf(it, family.moved) }
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        StepBar(4, "Folders")
-        Column(Modifier.padding(start = 96.u, top = 130.u, end = 96.u)) {
-            Headline("Your apps, grouped")
-            Spacer(Modifier.height(8.u))
-            Words("We've grouped your apps to get you started. Hide any folder you don't need, and press OK on an app to move it to the next folder.", 28, QUIET, lines = 2)
-            Spacer(Modifier.height(36.u))
-            Row(horizontalArrangement = Arrangement.spacedBy(48.u)) {
-                Column(Modifier.width(560.u), verticalArrangement = Arrangement.spacedBy(14.u)) {
+        if (inSetup) StepBar(4, "Folders")
+        Column(Modifier.padding(start = PAGE_X.u, top = PAGE_TOP.u, end = PAGE_X.u)) {
+            Headline(if (inSetup) "Your apps, grouped" else "Folders")
+            Spacer(Modifier.height(Gap.S.u))
+            Words("Turn off folders you don't need. Press OK on an app to move it.", Size.BODY, QUIET)
+            Spacer(Modifier.height(Gap.L.u))
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.XL.u)) {
+                Column(Modifier.width(560.u), verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
                     Folder.entries.forEachIndexed { i, f ->
                         val shown = f.key !in family.hidden
                         FocusBox(
                             Color(f.neon),
-                            Modifier.fillMaxWidth().height(92.u).onFocusChanged { if (it.isFocused) current = f },
+                            Modifier.fillMaxWidth().height(80.u).onFocusChanged { if (it.isFocused) current = f },
                             fr = if (i == 0) first else null,
                             selected = current == f,
                             shape = RoundedCornerShape(22.u),
                             onClick = { family.toggleHidden(f.key) },
                         ) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 28.u), verticalAlignment = Alignment.CenterVertically) {
-                                Words(f.label, 38, if (shown) Color(f.neon).forText else if (Themes.current.coloredText) INK.copy(alpha = .45f) else QUIET, Modifier.weight(1f), neonFace = true)
-                                Words("${appCount(byFolder[f]?.size ?: 0)}${if (shown) "" else " · hidden"}", 24, QUIET, Modifier.padding(end = 20.u))
+                            Row(Modifier.fillMaxWidth().padding(horizontal = Gap.L.u), verticalAlignment = Alignment.CenterVertically) {
+                                Words(f.label, Size.LEAD, if (shown) Color(f.neon).forText else if (Themes.current.coloredText) INK.copy(alpha = .45f) else QUIET, Modifier.weight(1f), neonFace = true)
+                                Words(appCount(byFolder[f]?.size ?: 0), Size.CAPTION, QUIET, Modifier.padding(end = Gap.M.u))
                                 Switch(shown, Color(f.neon))
                             }
                         }
                     }
                 }
                 val appsPanelShape = themedCorners(28)
-                Column(Modifier.weight(1f).height(640.u).clip(appsPanelShape).background(PANEL).padding(28.u)) {
-                    Words(label("In ${current.label}"), 24, Color(current.neon).forText)
-                    Spacer(Modifier.height(18.u))
-                    LazyVerticalGrid(GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(18.u), verticalArrangement = Arrangement.spacedBy(18.u)) {
+                Column(Modifier.weight(1f).height(576.u).clip(appsPanelShape).background(PANEL).padding(Gap.L.u)) {
+                    Words(if (current.key in family.hidden) "${current.label} is turned off" else "In ${current.label}", Size.BODY, INK)
+                    Spacer(Modifier.height(Gap.M.u))
+                    LazyVerticalGrid(GridCells.Fixed(4), contentPadding = PaddingValues(Gap.XS.u), horizontalArrangement = Arrangement.spacedBy(Gap.M.u), verticalArrangement = Arrangement.spacedBy(Gap.M.u)) {
                         items(byFolder[current].orEmpty(), key = { it.pkg }) { app ->
-                            val next = Folder.entries[(current.ordinal + 1) % Folder.entries.size]
-                            AppChip(app, Color(current.neon), hint = "OK: move to ${next.label}") { family.move(app.pkg, next.key) }
+                            AppChip(app, Color(current.neon), hint = "OK to move") { moving = app }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(30.u))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Pill("No folders, use a grid", color = QUIET, strong = false, onClick = onGrid)
-                Pill("Looks good", onClick = onNext)
+            Spacer(Modifier.height(Gap.L.u))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (onGrid != null) Arrangement.SpaceBetween else Arrangement.End) {
+                if (onGrid != null) Pill("No folders, use one grid", color = QUIET, strong = false, onClick = onGrid)
+                Pill(if (inSetup) "Looks good" else "Done", onClick = onNext)
+            }
+        }
+        moving?.let { app ->
+            MoveApp(app, from = folderOf(app, family.moved), onMove = { f -> family.move(app.pkg, f.key); current = f; moving = null })
+        }
+    }
+}
+
+/** "Move Netflix to…": every other folder, one press away. Back keeps it where it is. */
+@Composable
+private fun MoveApp(app: TvApp, from: Folder, onMove: (Folder) -> Unit) {
+    val first = remember { FocusRequester() }
+    RequestInitialFocus(first)
+    val shape = themedCorners(32)
+    Box(Modifier.fillMaxSize().background(Themes.current.scrim), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.clip(shape).background(PANEL).border(2.u, INK.copy(alpha = .15f), shape).padding(Gap.XL.u),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Gap.L.u),
+        ) {
+            Words("Move ${app.label} to", Size.HEADING, INK, neonFace = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.M.u)) {
+                Folder.entries.filter { it != from }.forEachIndexed { i, f ->
+                    Pill(f.label, color = Color(f.neon), strong = false, fr = if (i == 0) first else null) { onMove(f) }
+                }
             }
         }
     }
@@ -387,14 +428,18 @@ fun FoldersStep(family: Family, apps: List<TvApp>?, onNext: () -> Unit, onGrid: 
 @Composable
 fun AppChip(app: TvApp, color: Color, hint: String? = null, on: Boolean? = null, onClick: () -> Unit) {
     FocusBox(color, Modifier.fillMaxWidth().height(150.u), selected = on == true, shape = RoundedCornerShape(18.u), onClick = onClick) { f ->
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.u)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.XS.u)) {
             Box(Modifier.size(140.u, 64.u), contentAlignment = Alignment.Center) { AppArt(app, 56.u) }
-            Words(app.label, 22, if (on == false) INK.copy(alpha = .5f) else INK, Modifier.padding(horizontal = 8.u))
-            when {
-                on == true -> Words("✓ Chosen", 26, color.forText, bold = true)
-                hint != null && f -> Words(hint, 18, color.forText)
-            }
+            Words(
+                when {
+                    hint != null && f -> hint
+                    else -> app.label
+                },
+                Size.CAPTION, if (on == false) INK.copy(alpha = .5f) else if (hint != null && f) color.forText else INK, Modifier.padding(horizontal = Gap.XS.u),
+            )
         }
+        // Chosen: a tick in the corner, so every chip keeps the same shape.
+        if (on == true) CheckBadge(color, Modifier.align(Alignment.TopEnd).padding(Gap.S.u))
     }
 }
 
@@ -413,49 +458,38 @@ fun PersonAppsStep(family: Family, index: Int, apps: List<TvApp>?, onNext: () ->
     Box(Modifier.fillMaxSize()) {
         Scrim()
         StepBar(5, "Apps for each person")
-        Column(Modifier.padding(start = 96.u, top = 110.u, end = 96.u)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.u)) {
-                family.people.forEachIndexed { i, q ->
-                    Words(
-                        "${q.name} · ${if (q.allApps) "every app" else appCount(q.apps.size)}", 24,
-                        if (i == index) INK else QUIET.copy(alpha = .6f),
-                        Modifier.clip(RoundedCornerShape(999.u)).background(if (i == index) Color(q.neon).copy(alpha = .2f) else INK.copy(alpha = .05f)).padding(horizontal = 22.u, vertical = 10.u),
-                    )
+        Row(Modifier.padding(start = PAGE_X.u, top = PAGE_TOP.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.M.u)) {
+            Avatar(p, 96.u)
+            Headline("What can ${p.name} open?", c)
+        }
+        // Same shape as a person's page in Settings: the switches on the left, their apps on the right.
+        Row(
+            Modifier.fillMaxSize().padding(start = PAGE_X.u, end = PAGE_X.u, top = 290.u, bottom = 176.u),
+            horizontalArrangement = Arrangement.spacedBy(Gap.XL.u),
+        ) {
+            Column(Modifier.width(680.u), verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+                SettingRow("Every app", color = c, fr = first, trailing = { Switch(p.allApps, c) }, onClick = { save(p.copy(allApps = !p.allApps)) })
+                if (p.restricted) {
+                    SettingRow("Needs a caretaker to start", color = c, trailing = { Switch(p.needsGrownUp, c) }, onClick = { save(p.copy(needsGrownUp = !p.needsGrownUp)) })
+                    if (p.needsGrownUp) LengthRow("How long they can watch", p.sessionMin, c, onChange = { save(p.copy(sessionMin = it)) })
                 }
             }
-            Spacer(Modifier.height(24.u))
-            Headline("What can ${p.name} open?", c, 72)
-            Spacer(Modifier.height(24.u))
-            Row(horizontalArrangement = Arrangement.spacedBy(48.u)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.u)) {
-                    FocusBox(c, Modifier.fillMaxWidth().height(96.u), fr = first, shape = RoundedCornerShape(22.u), onClick = { save(p.copy(allApps = !p.allApps)) }) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 28.u), verticalAlignment = Alignment.CenterVertically) {
-                            Words("Every app on this TV", 32, INK, Modifier.weight(1f))
-                            Switch(p.allApps, c)
+            val panelShape = themedCorners(28)
+            Column(Modifier.weight(1f).fillMaxHeight().clip(panelShape).background(PANEL).padding(Gap.L.u)) {
+                if (p.allApps) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+                            Words("${p.name} can open every app", Size.LEAD, INK, center = true)
+                            Words("Including Settings and the Play Store. Turn off Every app to choose.", Size.BODY, QUIET, center = true, lines = 2)
                         }
                     }
-                    if (!p.allApps) {
-                        LazyVerticalGrid(GridCells.Fixed(5), Modifier.height(520.u), horizontalArrangement = Arrangement.spacedBy(16.u), verticalArrangement = Arrangement.spacedBy(16.u)) {
-                            items(apps.orEmpty(), key = { it.pkg }) { app ->
-                                val on = app.pkg in p.apps
-                                AppChip(app, c, on = on) { save(p.copy(apps = if (on) p.apps - app.pkg else p.apps + app.pkg)) }
-                            }
-                        }
-                    } else {
-                        Words("${p.name} can open everything, including Settings and the Play Store.", 26, QUIET)
-                    }
-                }
-                if (!p.allApps) {
-                    Column(Modifier.width(520.u), verticalArrangement = Arrangement.spacedBy(24.u), horizontalAlignment = Alignment.CenterHorizontally) {
-                        FocusBox(c, Modifier.fillMaxWidth().height(96.u), shape = RoundedCornerShape(22.u), onClick = { save(p.copy(needsGrownUp = !p.needsGrownUp)) }) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 28.u), verticalAlignment = Alignment.CenterVertically) {
-                                Words("Needs a caretaker to start", 28, INK, Modifier.weight(1f))
-                                Switch(p.needsGrownUp, c)
-                            }
-                        }
-                        if (p.needsGrownUp) {
-                            Words("How long can they watch?", 26, QUIET)
-                            LengthPicker(p.sessionMin, c, onChange = { save(p.copy(sessionMin = it)) })
+                } else {
+                    Words(if (p.apps.isEmpty()) "Choose what ${p.name} can open" else "${p.name} can open ${appCount(p.apps.size)}", Size.BODY, INK)
+                    Spacer(Modifier.height(Gap.M.u))
+                    LazyVerticalGrid(GridCells.Fixed(4), contentPadding = PaddingValues(Gap.XS.u), horizontalArrangement = Arrangement.spacedBy(Gap.M.u), verticalArrangement = Arrangement.spacedBy(Gap.M.u)) {
+                        items(apps.orEmpty(), key = { it.pkg }) { app ->
+                            val on = app.pkg in p.apps
+                            AppChip(app, c, on = on) { save(p.copy(apps = if (on) p.apps - app.pkg else p.apps + app.pkg)) }
                         }
                     }
                 }
@@ -463,7 +497,7 @@ fun PersonAppsStep(family: Family, index: Int, apps: List<TvApp>?, onNext: () ->
         }
         Pill(
             if (nextName != null) "Next: $nextName" else "Continue",
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 96.u, bottom = 56.u),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = PAGE_X.u, bottom = Gap.XXL.u),
             onClick = onNext,
         )
     }
@@ -472,7 +506,7 @@ fun PersonAppsStep(family: Family, index: Int, apps: List<TvApp>?, onNext: () ->
 /* ---------------------------------------------------------------- finish */
 
 @Composable
-fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, onBack: (() -> Unit)? = null, onDone: () -> Unit) {
+fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, askScreenTime: Boolean = true, doneLabel: String = "Back to TV", onBack: (() -> Unit)? = null, onDone: () -> Unit) {
     BackHandler { onBack?.invoke() }
     val ctx = LocalContext.current
     val guard by produceState(HomeGuard.ready(ctx), resumeTick) {
@@ -510,12 +544,14 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, onBack: (
 
     val complete = when (setting) { 0 -> guard; 1 -> usage; else -> home }
     val title = when (setting) {
-        0 -> if (guard) "App limits are ready" else "Let Screen Porch close apps"
+        0 -> if (!askScreenTime) (if (guard) "The Home button is ready" else "Let Home open Screen Porch")
+            else if (guard) "App limits are ready" else "Let Screen Porch close apps"
         1 -> if (usage) "Screen time is ready" else "See how long everyone watches"
         else -> if (home) "Your home screen is ready" else "Open Screen Porch with Home"
     }
     val explanation = when (setting) {
-        0 -> "This lets Screen Porch block apps you've ruled out and close them when time runs out."
+        0 -> if (!askScreenTime) "On Google TV, this lets the Home button bring you back to Screen Porch."
+            else "This lets Screen Porch block apps you've ruled out and close them when time runs out."
         1 -> "Show this week's time for each person and app. This is optional."
         else -> "Choose Screen Porch as your TV's home screen. On Google TV, the first setting already handles the Home button."
     }
@@ -527,27 +563,29 @@ fun FinishStep(repo: AppRepo, screenTime: ScreenTime, resumeTick: Int, onBack: (
     fun next() {
         if ((repairing || setting == 2) && needsGuard && !guard) {
             setting = 0
-        } else if (repairing || setting == 2) onDone() else setting++
+        } else if (repairing || setting == 2) onDone()
+        // A free home screen has no screen time to ask about.
+        else if (setting == 0 && !askScreenTime) setting = 2
+        else setting++
     }
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        if (!repairing) StepBar(6, "Finish")
-        Column(Modifier.fillMaxSize().padding(horizontal = 220.u, vertical = 150.u)
+        if (!repairing) StepBar(6, if (askScreenTime) "TV settings, ${setting + 1} of 3" else "TV settings, ${if (setting == 0) 1 else 2} of 2")
+        Column(Modifier.fillMaxSize().padding(start = 220.u, end = 220.u, top = PAGE_TOP.u, bottom = Gap.XXL.u)
             .verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(28.u)) {
-            if (!repairing) Words("TV setting ${setting + 1} of 3", 28, QUIET)
-            Headline(title, size = 68)
-            Words(explanation, 34, INK, center = true, lines = 3)
-            if (!complete) Words(instruction, 30, QUIET, center = true, lines = 3)
-            else Words("You're all set for this step.", 30, QUIET)
+            verticalArrangement = Arrangement.spacedBy(Gap.M.u)) {
+            Headline(title)
+            Words(explanation, Size.LEAD, INK, center = true, lines = 3)
+            if (!complete) Words(instruction, Size.BODY, QUIET, center = true, lines = 3)
+            else Words("You're all set for this step.", Size.BODY, QUIET)
             Spacer(Modifier.height(20.u))
             val action = when (setting) {
                 0 -> Settings.ACTION_ACCESSIBILITY_SETTINGS
                 1 -> Settings.ACTION_USAGE_ACCESS_SETTINGS
                 else -> Settings.ACTION_HOME_SETTINGS
             }
-            Pill(if (complete) (if (repairing) "Back to TV" else if (setting == 2) "Finish" else "Continue")
-                else when (setting) { 0 -> "Turn on app limits"; 1 -> "Set up screen time"; else -> "Choose home screen" }, fr = first) {
+            Pill(if (complete) (if (repairing) doneLabel else if (setting == 2) "Finish" else "Continue")
+                else when (setting) { 0 -> if (askScreenTime) "Turn on app limits" else "Turn on the Home button"; 1 -> "Set up screen time"; else -> "Choose home screen" }, fr = first) {
                 if (complete) next()
                 else if (setting == 0) disclosing = true
                 else repo.openSettings(action)
@@ -570,15 +608,15 @@ private fun AccessibilityDisclosure(onAgree: () -> Unit, onCancel: () -> Unit) {
         Scrim()
         Column(
             Modifier.align(Alignment.Center).width(1240.u).clip(RoundedCornerShape(32.u)).background(PANEL)
-                .border(2.u, INK.copy(alpha = .15f), RoundedCornerShape(32.u)).padding(56.u),
-            verticalArrangement = Arrangement.spacedBy(22.u),
+                .border(2.u, INK.copy(alpha = .15f), RoundedCornerShape(32.u)).padding(Gap.XXL.u),
+            verticalArrangement = Arrangement.spacedBy(Gap.M.u),
         ) {
-            Words("Let Screen Porch manage app limits?", 44, INK, neonFace = true, lines = 2)
-            Words("Android calls this permission Accessibility.", 30, INK, lines = 2)
-            Words("Screen Porch sees which app is open. It uses that to block apps, end timed sessions, show time-left reminders and handle the Home button.", 30, QUIET, lines = 4)
-            Words("It can't read the screen or what you type. This information stays on your TV.", 30, INK, lines = 2)
-            Spacer(Modifier.height(10.u))
-            Row(horizontalArrangement = Arrangement.spacedBy(28.u)) {
+            Words("Let Screen Porch manage app limits?", Size.HEADING, INK, neonFace = true, lines = 2)
+            Words("Android calls this permission Accessibility.", Size.BODY, INK, lines = 2)
+            Words("Screen Porch sees which app is open. It uses that to block apps, end timed sessions, show time-left reminders and handle the Home button.", Size.BODY, QUIET, lines = 4)
+            Words("It can't read the screen or what you type. This information stays on your TV.", Size.BODY, INK, lines = 2)
+            Spacer(Modifier.height(Gap.S.u))
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.L.u)) {
                 Pill("I agree, open settings", fr = agree, onClick = onAgree)
                 Pill("Not now", color = QUIET, strong = false, onClick = onCancel)
             }

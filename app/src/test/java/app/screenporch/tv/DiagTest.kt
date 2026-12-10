@@ -129,6 +129,50 @@ class DiagTest {
     }
 
     @Test
+    fun mergeEarlyPreservesFailuresCountsAndFrames() {
+        val dir = createTempDirectory(prefix = "diag-early-").toFile()
+        try {
+            val file = File(dir, "diag.json")
+            DiagStore(file = file, clockSec = { 1_700_000_100L }, async = false).event("earlier.launch")
+
+            val preInit = DiagStore(file = null, clockSec = { 1_700_000_200L }, async = false)
+            preInit.event("boot.event")
+            preInit.event("boot.event")
+            preInit.fail("boot.fail", IllegalStateException("secret"))
+
+            val store = DiagStore(file = file, clockSec = { 1_700_000_300L }, async = true)
+            store.mergeEarly(preInit.entries())
+            store.flush()
+
+            val persisted = DiagStore(file = file, async = false).entries()
+            assertEquals(listOf("earlier.launch", "boot.event", "boot.fail"), persisted.map { it.code })
+            assertEquals(2, persisted[1].count)
+            assertEquals(1_700_000_200L, persisted[1].firstSec)
+            assertEquals("java.lang.IllegalStateException", persisted[2].ex)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun clearDuringStartupDoesNotResurrectSavedHistory() {
+        val dir = createTempDirectory(prefix = "diag-clear-").toFile()
+        try {
+            val file = File(dir, "diag.json")
+            DiagStore(file = file, clockSec = { 1_700_000_100L }, async = false).event("earlier.launch")
+
+            val store = DiagStore(file = file, clockSec = { 1_700_000_200L }, async = true)
+            store.clear()
+            store.flush()
+
+            assertTrue(store.entries().isEmpty())
+            assertTrue(DiagStore(file = file, async = false).entries().isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun privacyStripsSensitiveMessagesAndExternalFrames() {
         val dir = createTempDirectory(prefix = "diag-privacy-").toFile()
         try {

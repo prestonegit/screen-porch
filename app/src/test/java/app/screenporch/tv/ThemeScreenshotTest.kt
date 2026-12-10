@@ -65,8 +65,18 @@ import app.screenporch.tv.ui.Words
 import app.screenporch.tv.ui.FolderScreen
 import app.screenporch.tv.ui.LocalForgotPin
 import app.screenporch.tv.ui.PickPerson
+import app.screenporch.tv.ui.KeepHousehold
+import app.screenporch.tv.ui.keepWords
+import app.screenporch.tv.data.Standing
+import app.screenporch.tv.ui.PeopleStep
+import app.screenporch.tv.ui.WelcomeScreen
+import app.screenporch.tv.ui.LayoutStep
+import app.screenporch.tv.ui.LocalSetupSteps
+import app.screenporch.tv.ui.SettingsScreen
+import app.screenporch.tv.ui.PersonSettingsScreen
 import app.screenporch.tv.ui.StartSession
 import app.screenporch.tv.ui.TimeUpScreen
+import app.screenporch.tv.ui.RestScreen
 import app.screenporch.tv.ui.caretakerPinTitle
 import app.screenporch.tv.data.Folder
 import androidx.compose.runtime.CompositionLocalProvider
@@ -96,6 +106,7 @@ class ThemeScreenshotTest(
     val composeRule = createComposeRule()
 
     private val fixedNow = ZonedDateTime.of(2026, 6, 10, 19, 30, 0, 0, ZoneId.of("UTC"))
+    private val trialEnd = ZonedDateTime.of(2027, 1, 4, 12, 0, 0, 0, ZoneId.of("UTC")).toInstant().toEpochMilli()
     private val samplePerson = Person(id = "maya", name = "Maya", avatar = 0, color = 0, allApps = true)
     private val sampleApps = listOf(
         TvApp("com.netflix.ninja", "Netflix", null, null, ApplicationInfo.CATEGORY_VIDEO, false),
@@ -134,6 +145,7 @@ class ThemeScreenshotTest(
     private fun ThemedStage(
         sunRight: Boolean = false,
         withSky: Boolean = true,
+        plain: Boolean = false,
         content: @Composable BoxScope.() -> Unit,
     ) {
         val look = if (isNightScene) Skies.night else Skies.day
@@ -154,7 +166,7 @@ class ThemeScreenshotTest(
         ) {
             Box(Modifier.fillMaxSize()) {
                 if (withSky) {
-                    NeonSky(look, tick, animate = false, introKey = null, sunRight = sunRight)
+                    NeonSky(look, tick, animate = false, introKey = null, sunRight = sunRight, plain = plain)
                 }
                 content()
             }
@@ -285,7 +297,6 @@ class ThemeScreenshotTest(
                         mode = PinMode.Enter { false },
                         onSuccess = {},
                         onCancel = {},
-                        titleSize = 84,
                         takeFocus = true,
                     )
                 }
@@ -343,7 +354,7 @@ class ThemeScreenshotTest(
                 Scrim()
                 Box(Modifier.fillMaxSize().padding(top = 120.u), contentAlignment = Alignment.TopCenter) {
                     CompositionLocalProvider(LocalForgotPin provides {}) {
-                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {}, titleSize = 72)
+                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {})
                     }
                 }
             }
@@ -367,7 +378,7 @@ class ThemeScreenshotTest(
             val ctx = LocalContext.current
             val family = remember { Family.get(ctx) }
             val repo = remember { AppRepo(ctx) }
-            ThemedStage { FolderScreen(family, samplePerson, Folder.WATCH, sampleApps, repo) {} }
+            ThemedStage(plain = true) { FolderScreen(family, samplePerson, Folder.WATCH, sampleApps, repo) {} }
         }
         snapshot("folder")
     }
@@ -378,6 +389,114 @@ class ThemeScreenshotTest(
             ThemedStage(withSky = false) { TimeUpScreen(show = 1f, onAddTime = {}, onDone = {}) }
         }
         snapshot("time_up_screen")
+    }
+
+    @Test
+    fun restScreen() {
+        composeRule.setContent {
+            ThemedStage { RestScreen() }
+        }
+        snapshot("rest")
+    }
+
+    @Test
+    fun householdKey() {
+        composeRule.setContent {
+            ThemedStage(plain = true) {
+                KeepHousehold(
+                    words = keepWords(Standing.GRACE, household = true, trialEndsAt = trialEnd, chooseBy = trialEnd + 7 * 86_400_000L, zone = ZoneId.of("UTC")),
+                    recap = "So far, Screen Porch has timed 74 sessions for Leo and Maya, ended 61 on time and stopped 9 apps that weren't on someone's list.",
+                    onGetKey = {},
+                    onGoFree = {},
+                    laterLabel = "Remind me tomorrow",
+                    onLater = {},
+                )
+            }
+        }
+        snapshot("household_key")
+    }
+
+    @Test
+    fun freeHomeScreen() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { Family.get(ctx).apply { seedSolo() } }
+            val repo = remember { AppRepo(ctx) }
+            ThemedStage {
+                HomeScreen(family, family.people.first(), sampleApps, repo, fixedNow, week = null, minutesLeft = null, note = null,
+                    onFolder = {}, onSwitch = {}, onSettings = {}, showPerson = false)
+            }
+        }
+        snapshot("home_free")
+    }
+
+    @Test
+    fun welcomeChoice() {
+        composeRule.setContent {
+            ThemedStage(sunRight = true) { WelcomeScreen("Free until January 4", onHousehold = {}, onHomeOnly = {}) }
+        }
+        snapshot("welcome")
+    }
+
+    @Test
+    fun homeOnlyLayoutStep() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { Family.get(ctx) }
+            ThemedStage(sunRight = true) {
+                CompositionLocalProvider(LocalSetupSteps provides listOf(3, 4, 6)) { LayoutStep(family) {} }
+            }
+        }
+        snapshot("layout_home_only")
+    }
+
+    @Test
+    fun whoIsWatchingFreeMonth() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx) }
+            ThemedStage(sunRight = true) { PickPerson(family, fixedNow, "Your household is free for 5 more days.") {} }
+        }
+        snapshot("who_watching_free_month")
+    }
+
+    @Test
+    fun settingsFreeMonth() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx) }
+            ThemedStage(sunRight = true, plain = true) {
+                SettingsScreen(family, tvReady = true, keyStatus = "Free until January 4", onPerson = {}, onAdd = {}, onFolders = {},
+                    onTv = {}, onSupport = {}, onHouseholdKey = {}, onBack = {})
+            }
+        }
+        snapshot("settings_free_month")
+    }
+
+    @Test
+    fun personSettings() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx) }
+            val leo = family.people.first { it.restricted }.copy(apps = setOf("com.netflix.ninja", "com.example.game")).also { family.upsert(it) }
+            ThemedStage(sunRight = true, plain = true) {
+                PersonSettingsScreen(family, leo, sampleApps, householdOpen = true, onEdit = {}, onPin = {}, onRemove = {}, onNeedKey = {}, onBack = {})
+            }
+        }
+        snapshot("person_settings")
+    }
+
+    @Test
+    fun setupFreeMonth() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx) }
+            ThemedStage(sunRight = true) {
+                PeopleStep(family, onEdit = {}, onAdd = {}, onNext = {},
+                    freeNote = "Profiles for everyone are free until January 4. After that, one profile stays free, or the Household Key keeps everyone: one purchase, no subscription.")
+            }
+        }
+        snapshot("setup_free_month")
     }
 
     @Test

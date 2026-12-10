@@ -166,11 +166,24 @@ private val TOTALS = mapOf(
     CalmScene.NIGHT to NIGHT.sumOf { it.length.toDouble() }.toFloat(),
 )
 
-private fun TimeUpPalette.paper(scene: CalmScene): Brush = when (scene) {
-    CalmScene.DAY -> SolidColor(paperDay)
-    CalmScene.SUNSET -> Brush.verticalGradient(*paperSunset.toTypedArray())
-    CalmScene.NIGHT -> paperNightStops?.let { Brush.verticalGradient(*it.toTypedArray()) } ?: SolidColor(paperNight)
+/** Reuses the background [Brush] across animation frames while palette and scene stay the same. */
+internal object PaperBrushCache {
+    private val cache = object : LinkedHashMap<Pair<TimeUpPalette, CalmScene>, Brush>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<TimeUpPalette, CalmScene>, Brush>?): Boolean = size > 16
+    }
+
+    fun get(palette: TimeUpPalette, scene: CalmScene): Brush = synchronized(cache) {
+        cache.getOrPut(palette to scene) {
+            when (scene) {
+                CalmScene.DAY -> SolidColor(palette.paperDay)
+                CalmScene.SUNSET -> Brush.verticalGradient(*palette.paperSunset.toTypedArray())
+                CalmScene.NIGHT -> palette.paperNightStops?.let { Brush.verticalGradient(*it.toTypedArray()) } ?: SolidColor(palette.paperNight)
+            }
+        }
+    }
 }
+
+private fun TimeUpPalette.paper(scene: CalmScene): Brush = PaperBrushCache.get(this, scene)
 
 private val layerPaint = Paint()
 

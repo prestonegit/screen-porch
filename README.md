@@ -52,7 +52,7 @@ adb shell settings put secure enabled_accessibility_services app.screenporch.tv/
 
 - **Beta (now):** test with families on a few Google TV boxes and TVs.
 - **Next:** daily limits and bedtime, Screen Porch's own idle and TV-off handling, more backgrounds.
-- **Launch:** Google Play, with a free single-profile home screen and a family plan.
+- **Launch:** Google Play: a free home screen, and the household with the Household Key.
 
 ## Privacy
 
@@ -66,7 +66,7 @@ Screen Porch collects nothing and has no internet permission. See [PRIVACY.md](P
 
 Unit tests cover house rules, PINs and recovery, lockout, setup protection, folder sorting, people, screen-time boundaries, themes, trial logic, diagnostics and support QR encoding.
 
-Release signing, checks, public support/privacy hosting, and Play Console steps are documented in [docs/RELEASING.md](docs/RELEASING.md). One profile stays free; Play-installed households have a 30-day trial and can unlock multiple profiles with the separate Household Key app. Source/sideloaded builds stay free.
+Release signing, checks, public support/privacy hosting, and Play Console steps are documented in [docs/RELEASING.md](docs/RELEASING.md). Screen Porch stays free as a simple home screen: every app, folders or a grid, any look, no profiles, PINs, app limits or screen time. On Play-installed copies the household (profiles, PINs, app limits, timed sessions and screen time) is free for 30 days, then a household gets a week to choose (asked only when a caretaker is on their own time, never while a kid waits): the separate Household Key app, bought on the TV or from a phone via QR code, or the free home screen. Source/sideloaded builds stay free.
 
 ## License
 

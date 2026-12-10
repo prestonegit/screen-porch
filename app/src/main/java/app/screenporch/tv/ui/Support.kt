@@ -311,7 +311,7 @@ private fun SupportQrView(
 
 /** High-contrast dark modules on a solid white rounded card with a generous quiet zone. */
 @Composable
-private fun QrCard(matrix: BitMatrix?, modifier: Modifier = Modifier) {
+internal fun QrCard(matrix: BitMatrix?, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(28.u)
     Box(
         modifier

@@ -84,6 +84,8 @@ class DiagStore(
     /** One writer at a time: the background thread and a crashing thread share the temp file. */
     private val ioLock = Any()
     private val buffer = ArrayList<DiagEntry>(MAX_ENTRIES)
+    /** Set by [clear] so a pending startup load doesn't resurrect cleared history. */
+    private var cleared = false
     /** Open until the saved history is merged in, so no write can replace it with startup-only entries. */
     private val loaded = CountDownLatch(if (file != null && async) 1 else 0)
     private val writer = if (async) {
@@ -116,7 +118,10 @@ class DiagStore(
     fun entries(): List<DiagEntry> = synchronized(lock) { buffer.toList() }
 
     fun clear() {
-        synchronized(lock) { buffer.clear() }
+        synchronized(lock) {
+            cleared = true
+            buffer.clear()
+        }
         persist(sync = !async)
     }
 
@@ -151,6 +156,32 @@ class DiagStore(
             }
         }
         persist(sync = sync)
+    }
+
+    internal fun mergeEarly(early: List<DiagEntry>) {
+        if (early.isEmpty()) return
+        synchronized(lock) {
+            for (e in early) {
+                val idx = buffer.indexOfFirst { it.code == e.code && it.ex == e.ex }
+                if (idx >= 0) {
+                    val prev = buffer.removeAt(idx)
+                    buffer.add(
+                        prev.copy(
+                            count = prev.count + e.count,
+                            firstSec = minOf(prev.firstSec, e.firstSec),
+                            lastSec = maxOf(prev.lastSec, e.lastSec),
+                            frames = prev.frames.ifEmpty { e.frames },
+                        )
+                    )
+                } else {
+                    buffer.add(e)
+                }
+            }
+            while (buffer.size > MAX_ENTRIES) {
+                buffer.removeAt(0)
+            }
+        }
+        persist(sync = false)
     }
 
     /** Wait for queued writes; for tests. */
@@ -192,6 +223,7 @@ class DiagStore(
             val parsed = parseEntriesJson(raw)
             if (parsed.isEmpty()) return
             synchronized(lock) {
+                if (cleared) return
                 // Prepend disk entries before any entries recorded during startup.
                 val merged = ArrayList<DiagEntry>(MAX_ENTRIES)
                 for (e in parsed) {
@@ -300,14 +332,10 @@ object Diag {
         if (initialized.compareAndSet(false, true)) {
             val file = File(app.filesDir, "diag.json")
             val newStore = DiagStore(file = file, async = true)
-            // Preserve any early events recorded before init.
-            val early = store.entries()
+            // Swap first so concurrent callers land on newStore, then merge any pre-init events/failures.
+            val old = store
             store = newStore
-            if (early.isNotEmpty()) {
-                for (e in early) {
-                    if (e.ex.isEmpty()) newStore.event(e.code)
-                }
-            }
+            newStore.mergeEarly(old.entries())
             installCrashHandler()
         }
     }
@@ -382,7 +410,7 @@ object Diag {
             trialDay = plan?.trialDay() ?: 1,
             daysLeft = plan?.daysLeft() ?: 0,
             keyInstalled = plan?.hasKey ?: false,
-            unlocked = plan?.let { !it.mustUnlock(profiles) } ?: true,
+            unlocked = plan?.let { !it.mustUnlock(family?.usesHousehold ?: false) } ?: true,
             entries = entries(),
         )
     }

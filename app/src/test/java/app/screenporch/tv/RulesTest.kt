@@ -4,6 +4,10 @@ import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.Verdict
 import app.screenporch.tv.data.headsUpMark
 import app.screenporch.tv.data.isForegroundChange
+import app.screenporch.tv.data.locksOnWake
+import app.screenporch.tv.data.Rest
+import app.screenporch.tv.data.restAt
+import app.screenporch.tv.data.untilNextRest
 import app.screenporch.tv.data.verdict
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +27,31 @@ class RulesTest {
 
     @Test fun nobodyPickedAsksWhoIsWatchingWhenAnyoneHasLimits() {
         assertEquals(Verdict.ASK_WHO, verdict(true, anyRestricted = true, person = null, expired = false, pkg = youtube))
+    }
+
+    @Test fun wakingTheBoxAsksWhoIsWatchingWhenAnyoneHasLimits() {
+        assertTrue(locksOnWake(setupDone = true, anyRestricted = true))
+    }
+
+    @Test fun wakingTheBoxLeavesTheLastAppWhenNobodyHasLimits() {
+        assertFalse(locksOnWake(setupDone = true, anyRestricted = false))
+        assertFalse(locksOnWake(setupDone = false, anyRestricted = true))
+    }
+
+    @Test fun fiveQuietMinutesBringTheCalmDrawingAndFifteenMoreTurnTheBoxOff() {
+        val min = 60_000L
+        assertEquals(Rest.AWAKE, restAt(5 * min - 1))
+        assertEquals(Rest.CALM, restAt(5 * min))
+        assertEquals(Rest.CALM, restAt(20 * min - 1))
+        assertEquals(Rest.OFF, restAt(20 * min))
+    }
+
+    @Test fun theRestTimerWakesOnlyWhenSomethingChanges() {
+        val min = 60_000L
+        assertEquals(5 * min, untilNextRest(0))
+        assertEquals(3 * min, untilNextRest(2 * min))
+        assertEquals(15 * min, untilNextRest(5 * min))
+        assertEquals(0L, untilNextRest(25 * min))
     }
 
     @Test fun nobodyPickedIsFineWhenNobodyHasLimits() {

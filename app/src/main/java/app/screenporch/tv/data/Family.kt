@@ -77,10 +77,17 @@ class Family private constructor(ctx: Context) {
         savePeople()
     }
 
-    /** Down to one profile (the free plan): everyone else goes, with their PINs; [id] can open every app. */
-    fun keepOnly(id: String) {
+    /** Anything beyond the free home screen: a second person, a PIN, or someone with chosen apps. */
+    val usesHousehold get() = people.size > 1 || people.any { it.restricted || pins.isSet(it.id) }
+
+    /**
+     * Down to the free home screen: one person who can open every app, with no PINs or recovery
+     * code. Everyone else goes, with their app lists.
+     */
+    fun goFree(id: String) {
         val p = person(id) ?: return
-        people.filter { it.id != id }.forEach { pins.clear(it.id) }
+        people.forEach { pins.clear(it.id) }
+        pins.clear(PinStore.RECOVERY)
         people = listOf(p.copy(allApps = true, needsGrownUp = false))
         savePeople()
     }
@@ -112,6 +119,14 @@ class Family private constructor(ctx: Context) {
     fun checkGrownUpPin(pin: String) = people.any { it.allApps && pins.isSet(it.id) && pins.check(it.id, pin) }
 
     fun chooseLayout(l: String) { layout = l; prefs.edit().putString("layout", l).apply() }
+
+    /**
+     * Chose "Just a home screen" when setting up: setup skips people, PINs, app lists and screen time.
+     * Adding a person or a PIN later (in Settings) makes it a household like any other.
+     */
+    var homeOnly by mutableStateOf(prefs.getBoolean("home_only", false)); private set
+
+    fun chooseHomeOnly(on: Boolean) { homeOnly = on; prefs.edit().putBoolean("home_only", on).apply() }
     fun toggleHidden(key: String) {
         hidden = if (key in hidden) hidden - key else hidden + key
         prefs.edit().putStringSet("hidden", hidden).apply()

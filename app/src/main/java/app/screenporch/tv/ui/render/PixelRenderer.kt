@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -199,7 +200,7 @@ object PixelRenderer : ThemeRenderer {
         val big = rememberBaked(Themes.current.icons.folder(f), (130 * k).u, color, LocalSky.current.look.daylit)
         FocusBox(
             color,
-            Modifier.size((280 * k).u, (320 * k).u),
+            Modifier.width((280 * k).u).heightIn(min = (320 * k).u),
             fr = fr,
             selected = false,
             shape = RoundedCornerShape(0.u),
@@ -296,8 +297,7 @@ object PixelRenderer : ThemeRenderer {
     }
 
     override fun DrawScope.drawTimeUpScene(show: Float, scene: CalmScene, palette: TimeUpPalette, seconds: Float) {
-        // The 8-bit scene has day and night art; the sunset beach is drawn as the bright day scene.
-        drawPixelTimeUpScene(show, scene == CalmScene.NIGHT, palette)
+        drawPixelTimeUpScene(show, scene, palette)
     }
 }
 
@@ -308,19 +308,37 @@ private fun snapPx(v: Float): Float = floor(v / SCENE_PX) * SCENE_PX
 
 /**
  * Crisp 8-bit pixel-art version of the time's-up scene (1920×1080 design space, snapped to 12-px grid):
- * stepped pixel wipe, then blocky day (hills, sun, pine tree, kite, cloud, birds) or night
+ * stepped pixel wipe, then blocky day (hills, sun, pine tree, kite, cloud, birds), sunset beach
+ * (banded sky, sea, setting sun, shimmer bars, waves, stepped sand, shell, birds), or night
  * (crescent moon, pixel stars, easel + pixel painting, wooden palette + dabs + brush).
  */
-private fun DrawScope.drawPixelTimeUpScene(show: Float, night: Boolean, palette: TimeUpPalette) {
+private fun DrawScope.drawPixelTimeUpScene(show: Float, scene: CalmScene, palette: TimeUpPalette) {
+    val night = scene == CalmScene.NIGHT
     val paper = if (night) palette.paperNight else palette.paperDay
     val ink = if (night) palette.inkNight else palette.inkDay
     val erase = (show / .16f).coerceIn(0f, 1f)
     val reveal = FastOutSlowInEasing.transform(((show - .18f) / .76f).coerceIn(0f, 1f))
 
     // Stepped pixel-curtain wipe from left to right.
-    val wipeX = snapPx(size.width * erase + SCENE_PX)
+    val wipeX = snapPx(size.width * erase + SCENE_PX).coerceAtMost(size.width)
     if (wipeX > 0f) {
-        drawRect(paper, Offset.Zero, Size(wipeX.coerceAtMost(size.width), size.height))
+        if (scene == CalmScene.SUNSET) {
+            // Chunky horizontal PICO-8 sunset sky bands snapped to the pixel grid.
+            val bands = palette.paperSunset
+            val bandStep = (size.height / 1080f) * SCENE_PX
+            val horizonY = size.height * (624f / 1080f)
+            bands.forEachIndexed { i, (stop, color) ->
+                val rawTop = if (i == 0) 0f else stop * horizonY
+                val rawBottom = if (i == bands.lastIndex) size.height else bands[i + 1].first * horizonY
+                val top = floor(rawTop / bandStep) * bandStep
+                val bottom = if (i == bands.lastIndex) size.height else floor(rawBottom / bandStep) * bandStep
+                if (bottom > top) {
+                    drawRect(color, Offset(0f, top), Size(wipeX, bottom - top))
+                }
+            }
+        } else {
+            drawRect(paper, Offset.Zero, Size(wipeX, size.height))
+        }
     }
     if (erase < 1f) return
 
@@ -338,7 +356,16 @@ private fun DrawScope.drawPixelTimeUpScene(show: Float, night: Boolean, palette:
             drawRect(color, Offset(sx + sw - SCENE_PX, sy), Size(SCENE_PX, sh))
         }
 
-        if (!night) {
+        fun pxBird(b: Offset) {
+            drawRect(ink, b, Size(SCENE_PX, SCENE_PX))
+            drawRect(ink, Offset(b.x + SCENE_PX, b.y + SCENE_PX), Size(SCENE_PX, SCENE_PX))
+            drawRect(ink, Offset(b.x + 2 * SCENE_PX, b.y), Size(SCENE_PX, SCENE_PX))
+            drawRect(ink, Offset(b.x + 3 * SCENE_PX, b.y + SCENE_PX), Size(SCENE_PX, SCENE_PX))
+            drawRect(ink, Offset(b.x + 4 * SCENE_PX, b.y), Size(SCENE_PX, SCENE_PX))
+        }
+
+        when (scene) {
+        CalmScene.DAY -> {
             // Day: stepped pixel hills
             if (reveal > 0.05f) {
                 var hx = 0f
@@ -400,16 +427,94 @@ private fun DrawScope.drawPixelTimeUpScene(show: Float, night: Boolean, palette:
             }
             // Pixel birds
             if (reveal > 0.8f) {
-                val birds = listOf(Offset(300f, 252f), Offset(384f, 216f))
-                birds.forEach { b ->
-                    drawRect(ink, b, Size(SCENE_PX, SCENE_PX))
-                    drawRect(ink, Offset(b.x + SCENE_PX, b.y + SCENE_PX), Size(SCENE_PX, SCENE_PX))
-                    drawRect(ink, Offset(b.x + 2 * SCENE_PX, b.y), Size(SCENE_PX, SCENE_PX))
-                    drawRect(ink, Offset(b.x + 3 * SCENE_PX, b.y + SCENE_PX), Size(SCENE_PX, SCENE_PX))
-                    drawRect(ink, Offset(b.x + 4 * SCENE_PX, b.y), Size(SCENE_PX, SCENE_PX))
+                listOf(Offset(300f, 252f), Offset(384f, 216f)).forEach(::pxBird)
+            }
+        }
+        CalmScene.SUNSET -> {
+            val horizon = 624f
+            // Sea + horizon line
+            if (reveal > 0.05f) {
+                drawRect(palette.sea, Offset(0f, horizon), Size(1920f, 1080f - horizon))
+                drawRect(ink, Offset(0f, horizon), Size(1920f, SCENE_PX))
+            }
+            // Stepped pixel beach
+            if (reveal > 0.15f) {
+                var bx = 0f
+                val step = SCENE_PX * 4f
+                while (bx < 1920f) {
+                    val sandY = snapPx(852f + 24f * sin(bx / 280f + 0.5f))
+                    drawRect(palette.sand, Offset(bx, sandY), Size(step, 1080f - sandY))
+                    drawRect(ink, Offset(bx, sandY), Size(step, SCENE_PX))
+                    bx += step
                 }
             }
-        } else {
+            // Setting half-sun on the horizon (stepped semicircle with ink arc)
+            if (reveal > 0.30f) {
+                val cx = 1368f
+                val halfWidths = listOf(4, 7, 9, 10, 11, 11, 12, 12, 12, 12)
+                val rows = halfWidths.size
+                halfWidths.forEachIndexed { r, hw ->
+                    val y = horizon - (rows - r) * SCENE_PX
+                    val x = cx - hw * SCENE_PX
+                    val w = hw * 2f * SCENE_PX
+                    drawRect(palette.sunsetSun, Offset(x, y), Size(w, SCENE_PX))
+                    if (r == 0) {
+                        drawRect(ink, Offset(x, y - SCENE_PX), Size(w, SCENE_PX))
+                    } else {
+                        val prevHw = halfWidths[r - 1]
+                        if (hw > prevHw) {
+                            val capW = (hw - prevHw) * SCENE_PX
+                            drawRect(ink, Offset(x, y - SCENE_PX), Size(capW, SCENE_PX))
+                            drawRect(ink, Offset(cx + prevHw * SCENE_PX, y - SCENE_PX), Size(capW, SCENE_PX))
+                        }
+                    }
+                    drawRect(ink, Offset(x - SCENE_PX, y), Size(SCENE_PX, SCENE_PX))
+                    drawRect(ink, Offset(x + w, y), Size(SCENE_PX, SCENE_PX))
+                }
+            }
+            // Sun shimmer bars + stepped pixel wave lines on the water
+            if (reveal > 0.50f) {
+                pxRect(1308f, 660f, 120f, SCENE_PX, palette.foam)
+                pxRect(1272f, 696f, 192f, SCENE_PX, palette.foam)
+                pxRect(1224f, 732f, 288f, SCENE_PX, palette.foam)
+                // Gentle pixel wave lines
+                pxRect(120f, 708f, 216f, SCENE_PX, ink)
+                pxRect(336f, 696f, 240f, SCENE_PX, ink)
+                pxRect(576f, 708f, 216f, SCENE_PX, ink)
+                pxRect(792f, 696f, 228f, SCENE_PX, ink)
+                pxRect(480f, 780f, 264f, SCENE_PX, ink)
+                pxRect(744f, 768f, 312f, SCENE_PX, ink)
+                pxRect(1056f, 780f, 360f, SCENE_PX, ink)
+                pxRect(1416f, 768f, 336f, SCENE_PX, ink)
+                pxRect(168f, 804f, 336f, SCENE_PX, ink)
+                pxRect(1140f, 804f, 384f, SCENE_PX, ink)
+            }
+            // Pixel scallop shell on the sand (9×6 pixel grid)
+            if (reveal > 0.70f) {
+                val sx = 336f; val sy = 888f
+                val shellGrid = listOf(
+                    "..XXXXX..",
+                    ".XWWXWWX.",
+                    "XWWWXWWWX",
+                    "XWXWXWXWX",
+                    ".XXWWWXX.",
+                    "...XXX...",
+                )
+                shellGrid.forEachIndexed { r, row ->
+                    row.forEachIndexed { c, ch ->
+                        when (ch) {
+                            'X' -> drawRect(ink, Offset(sx + c * SCENE_PX, sy + r * SCENE_PX), Size(SCENE_PX, SCENE_PX))
+                            'W' -> drawRect(palette.shell, Offset(sx + c * SCENE_PX, sy + r * SCENE_PX), Size(SCENE_PX, SCENE_PX))
+                        }
+                    }
+                }
+            }
+            // Pixel birds in the sunset sky
+            if (reveal > 0.82f) {
+                listOf(Offset(540f, 324f), Offset(696f, 276f)).forEach(::pxBird)
+            }
+        }
+        CalmScene.NIGHT -> {
             // Night: pixel crescent moon + pixel plus stars
             if (reveal > 0.1f) {
                 drawPixelMoon(Offset(324f, 264f), 1f)
@@ -465,6 +570,7 @@ private fun DrawScope.drawPixelTimeUpScene(show: Float, night: Boolean, palette:
                 }
                 pxRect(1452f, 744f, 48f, 36f, palette.dab1)
             }
+        }
         }
     }
 }

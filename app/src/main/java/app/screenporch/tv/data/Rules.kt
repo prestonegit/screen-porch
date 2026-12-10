@@ -18,6 +18,38 @@ fun verdict(setupDone: Boolean, anyRestricted: Boolean, person: Person?, expired
     else -> Verdict.ALLOW
 }
 
+/**
+ * The box just woke up. Its session ended when it went to sleep, so whoever turned it on has to say
+ * who they are: Screen Porch comes up at once, before Google's wake screen hands back the app that
+ * was playing. Only where the guard would ask anyway; with nobody limited, any app is fine.
+ */
+fun locksOnWake(setupDone: Boolean, anyRestricted: Boolean): Boolean =
+    verdict(setupDone, anyRestricted, person = null, expired = false, pkg = "") == Verdict.ASK_WHO
+
+/**
+ * Nobody has pressed a button on Screen Porch's own screens: after five minutes the calm drawing
+ * comes up, and fifteen minutes after that the box turns off, the same way its power button does.
+ * Apps aren't timed: a film can run an hour without a press. The box's own screensaver and sleep
+ * timers still apply, and whichever comes first wins.
+ */
+enum class Rest { AWAKE, CALM, OFF }
+
+const val CALM_AFTER_MS = 5 * 60_000L
+const val OFF_AFTER_CALM_MS = 15 * 60_000L
+
+fun restAt(idleMs: Long): Rest = when {
+    idleMs >= CALM_AFTER_MS + OFF_AFTER_CALM_MS -> Rest.OFF
+    idleMs >= CALM_AFTER_MS -> Rest.CALM
+    else -> Rest.AWAKE
+}
+
+/** How long until [restAt] moves on from where [idleMs] puts it (0 once it's time to turn off). */
+fun untilNextRest(idleMs: Long): Long = when (restAt(idleMs)) {
+    Rest.AWAKE -> CALM_AFTER_MS - idleMs
+    Rest.CALM -> CALM_AFTER_MS + OFF_AFTER_CALM_MS - idleMs
+    Rest.OFF -> 0L
+}
+
 /** Which heads-up is due with [leftMs] remaining: 5 or 1 (minutes), or null for none. */
 fun headsUpMark(leftMs: Long): Int? = when {
     leftMs <= 0 -> null

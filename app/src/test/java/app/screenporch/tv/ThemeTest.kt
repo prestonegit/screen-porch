@@ -5,16 +5,20 @@ import app.screenporch.tv.data.AVATAR_COUNT
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.FolderPaint
 import app.screenporch.tv.data.PERSON_COLORS
+import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.PersonPaints
 import app.screenporch.tv.sky.Skies
 import app.screenporch.tv.sky.genPixelWorld
+import app.screenporch.tv.ui.CalmScene
 import app.screenporch.tv.ui.GPixel
 import app.screenporch.tv.ui.Glyphs
 import app.screenporch.tv.ui.ThemeStyle
 import app.screenporch.tv.ui.Themes
+import app.screenporch.tv.ui.TimeUpPalettes
 import app.screenporch.tv.ui.displaySize
 import app.screenporch.tv.ui.forText
 import app.screenporch.tv.ui.label
+import app.screenporch.tv.ui.PaperBrushCache
 import app.screenporch.tv.ui.renderer
 import app.screenporch.tv.ui.render.CityRenderer
 import app.screenporch.tv.ui.render.PixelRenderer
@@ -23,6 +27,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -286,5 +292,32 @@ class ThemeTest {
         assertTrue("sunset paper stops run top to bottom", allVariants.all { t -> t.timeUp.paperSunset.map { it.first }.let { it == it.sorted() && it.first() == 0f && it.last() == 1f } })
         assertEquals(Color(0xFF2A2142), porch.inkDay)
         assertEquals(Color(0xFFF3EAFF), porch.inkNight)
+    }
+
+    @Test fun paperBrushIsCachedPerPaletteAndScene() {
+        val porch = TimeUpPalettes.porch
+        val city = TimeUpPalettes.city
+
+        CalmScene.entries.forEach { scene ->
+            val first = PaperBrushCache.get(porch, scene)
+            val second = PaperBrushCache.get(porch, scene)
+            assertSame("Expected cached Brush for porch/$scene", first, second)
+        }
+        assertNotSame(PaperBrushCache.get(porch, CalmScene.DAY), PaperBrushCache.get(porch, CalmScene.SUNSET))
+        assertNotSame(PaperBrushCache.get(porch, CalmScene.SUNSET), PaperBrushCache.get(porch, CalmScene.NIGHT))
+        assertNotSame(PaperBrushCache.get(porch, CalmScene.NIGHT), PaperBrushCache.get(city, CalmScene.NIGHT))
+        assertSame(PaperBrushCache.get(city, CalmScene.SUNSET), PaperBrushCache.get(city, CalmScene.SUNSET))
+    }
+
+    @Test fun screenTimeRankColorsAreAlwaysThreeDistinctColors() {
+        Themes.all.forEach { t ->
+            Themes.select(t)
+            for (colorIdx in t.people.indices) {
+                val p = Person(id = "p$colorIdx", name = "Test", avatar = 0, color = colorIdx)
+                val colors = t.renderer.screenTimeRankColors(p)
+                assertEquals("Expected 3 rank colors for ${t.key}/$colorIdx", 3, colors.size)
+                assertEquals("Rank colors must be distinct for ${t.key}/$colorIdx", 3, colors.toSet().size)
+            }
+        }
     }
 }

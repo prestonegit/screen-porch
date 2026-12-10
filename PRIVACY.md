@@ -15,6 +15,7 @@ To work, Screen Porch keeps a few things in its own private storage on the TV:
 - **People you add**: name, avatar, colour, which apps each person may open, and session settings.
 - **PINs**: stored salted and hashed, never as the numbers you typed.
 - **Who was using the TV and when**: a short log, kept for 8 days, so screen time can be shown per person.
+- **House-rule counts**: how many timed sessions were started and ran to time's up, whose sessions they were, and how many times an app that wasn't on someone's list was closed. Counts only, with no times, app names or viewing history. They're shown to a caretaker on the Household Key screen.
 - **Your folder choices**: which folders are hidden and which apps you moved.
 - **Local diagnostics**: up to 100 event/error summaries in a file capped at 64 KiB. These contain event codes, exception class names, up to three Screen Porch stack frames, counts and timestamps. They exclude exception messages, profile names, PINs, app package names and viewing history.
 

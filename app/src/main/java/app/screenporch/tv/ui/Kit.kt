@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -24,8 +26,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected as semanticsSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
@@ -38,6 +42,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +61,38 @@ val QUIET get() = Themes.current.quiet
 val PINK get() = Themes.current.accent
 /** Cards and panels: nearly opaque, so the sky never bleeds through behind words. */
 val PANEL get() = Themes.current.panel
+
+/** The spacing scale, in design px (1920 wide). Every gap and margin is one of these. */
+object Gap {
+    const val XS = 8
+    const val S = 16
+    const val M = 24
+    const val L = 32
+    const val XL = 48
+    const val XXL = 64
+    const val PAGE = 96
+}
+
+/**
+ * The type scale, in design px. Words never go below [CAPTION]: anything smaller can't be read from the couch.
+ * Display sizes go through [displaySize] so wide faces (8-bit) stay in proportion.
+ */
+object Size {
+    const val CAPTION = 26
+    const val BODY = 30
+    const val LEAD = 34
+    const val LARGE = 40
+    const val HEADING = 48
+    const val TITLE = 72
+    const val DISPLAY = 96
+}
+
+/** The page frame: every screen's side margin, and where its title sits (below the step bar). */
+const val PAGE_X = Gap.PAGE
+const val PAGE_TOP = 140
+
+/** Height of a Settings line. */
+const val ROW_H = 96
 
 /**
  * Plain words. The neon face is for screen titles, folder names, the clock and PIN digits;
@@ -86,7 +125,7 @@ fun Words(
 
 /** A headline in tube light. */
 @Composable
-fun Headline(text: String, color: Color = PINK, size: Int = 84, modifier: Modifier = Modifier) {
+fun Headline(text: String, color: Color = PINK, size: Int = Size.TITLE, modifier: Modifier = Modifier) {
     val sky = LocalSky.current
     NeonText(text, color, size.us, modifier, daylit = sky.look.daylit)
 }
@@ -104,7 +143,7 @@ fun FocusBox(
     fill: Color? = null,
     onClick: () -> Unit,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
-) = Themes.current.renderer.FocusBox(color, modifier.semantics { if (selected) stateDescription = "Selected" }, fr, selected, shape, dashed, fill, onClick, content)
+) = Themes.current.renderer.FocusBox(color, modifier.semantics { if (selected) semanticsSelected = true }, fr, selected, shape, dashed, fill, onClick, content)
 
 @Composable
 internal fun Modifier.focusGlow(
@@ -149,28 +188,93 @@ internal fun Modifier.focusGlow(
 fun Pill(text: String, color: Color = PINK, modifier: Modifier = Modifier, fr: FocusRequester? = null, strong: Boolean = true, onClick: () -> Unit) =
     Themes.current.renderer.Pill(text, color, modifier, fr, strong, onClick)
 
-/** Setup progress: "STEP 2 OF 6 · PINS" above a thin bar across the whole width. */
+/**
+ * The full setup's step numbers (1 to 6) this setup actually goes through, when it's shorter than the
+ * full household setup: "Just a home screen" is Layout, Folders and Finish (3, 4 and 6). Null: all six.
+ */
+val LocalSetupSteps = staticCompositionLocalOf<List<Int>?> { null }
+
+/** Setup progress: "Step 2 of 6 · PINs" beside six short marks, top left, clear of the moon. */
 @Composable
-fun StepBar(step: Int, label: String, total: Int = 6) {
-    Column(Modifier.fillMaxWidth().padding(start = 96.u, end = 96.u, top = 48.u), verticalArrangement = Arrangement.spacedBy(14.u)) {
-        BasicText(
-            label("Step $step of $total  ·  $label"),
-            style = TextStyle(fontSize = 24.us, fontWeight = FontWeight.Medium, color = QUIET, letterSpacing = if (Themes.current.capsLabels) 2.sp else 0.sp),
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.u)) {
+fun StepBar(fullStep: Int, label: String, fullTotal: Int = 6) {
+    val steps = LocalSetupSteps.current
+    val step = steps?.indexOf(fullStep)?.takeIf { it >= 0 }?.plus(1) ?: fullStep
+    val total = steps?.size ?: fullTotal
+    Row(
+        Modifier.padding(start = PAGE_X.u, top = Gap.XL.u),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Gap.M.u),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Gap.XS.u)) {
             repeat(total) { i ->
                 Box(
-                    Modifier.weight(1f).height(4.u).clip(RoundedCornerShape(2.u)).background(
+                    Modifier.width(48.u).height(6.u).clip(RoundedCornerShape(3.u)).background(
                         when {
-                            i < step - 1 -> PINK
-                            i == step - 1 -> PINK.copy(alpha = .6f)
-                            else -> INK.copy(alpha = .14f)
+                            i < step -> PINK
+                            else -> INK.copy(alpha = .18f)
                         }
                     )
                 )
             }
         }
+        Words(label("Step $step of $total  ·  $label"), Size.CAPTION, QUIET)
     }
+}
+
+/** One line of Settings: what it is on the left, where it stands on the right. OK acts on it. */
+@Composable
+fun SettingRow(
+    label: String,
+    value: String? = null,
+    modifier: Modifier = Modifier,
+    color: Color = PINK,
+    fr: FocusRequester? = null,
+    hint: String? = null,
+    valueInk: Color = QUIET,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    FocusBox(color, modifier.fillMaxWidth().height(ROW_H.u), fr = fr, shape = RoundedCornerShape(22.u), onClick = onClick) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Gap.L.u), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Words(label, Size.BODY, INK)
+                if (hint != null) Words(hint, Size.CAPTION, QUIET)
+            }
+            if (value != null) Words(value, Size.BODY, valueInk, Modifier.padding(start = Gap.M.u))
+            if (trailing != null) {
+                Spacer(Modifier.width(Gap.M.u))
+                trailing()
+            }
+        }
+    }
+}
+
+/** A Settings line for a length: OK starts changing it, up and down step by 15 minutes, OK or Back keeps it. */
+@Composable
+fun LengthRow(label: String, minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: Modifier = Modifier, allowNoLimit: Boolean = true) {
+    var editing by remember { mutableStateOf(false) }
+    val min = if (allowNoLimit) 0 else 15
+    fun step(d: Int) = (minutes + d * 15).coerceIn(min, 480)
+    SettingRow(
+        label, lengthText(minutes),
+        modifier
+            .onFocusChanged { if (!it.isFocused) editing = false }
+            .onPreviewKeyEvent { ev ->
+                if (!editing || ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (ev.nativeKeyEvent.keyCode) {
+                    AndroidKey.KEYCODE_DPAD_UP -> { onChange(step(1)); true }
+                    AndroidKey.KEYCODE_DPAD_DOWN -> { onChange(step(-1)); true }
+                    AndroidKey.KEYCODE_BACK -> { editing = false; true }
+                    AndroidKey.KEYCODE_DPAD_LEFT, AndroidKey.KEYCODE_DPAD_RIGHT -> true
+                    else -> false
+                }
+            }
+            .semantics { stateDescription = if (editing) "Changing. Up for longer, down for shorter." else lengthText(minutes) },
+        color = color,
+        hint = if (editing) "Up for longer, down for shorter, OK to keep" else null,
+        valueInk = if (editing) INK else QUIET,
+        onClick = { editing = !editing },
+    )
 }
 
 /** A switch drawn as a small pill. */
@@ -187,6 +291,19 @@ fun Switch(on: Boolean, color: Color) {
             Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 6.u)
                 .size(30.u).clip(knobShape).background(if (on) Themes.current.knob else QUIET.copy(alpha = .6f))
         )
+    }
+}
+
+/** A drawn tick on a disc of [color]: "chosen". */
+@Composable
+fun CheckBadge(color: Color, modifier: Modifier = Modifier) {
+    val knob = Themes.current.knob
+    androidx.compose.foundation.Canvas(modifier.size(36.u).clip(themedCorners(999)).background(color).semantics { stateDescription = "Chosen" }) {
+        val w = size.width
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * .28f, w * .52f); lineTo(w * .44f, w * .67f); lineTo(w * .73f, w * .36f)
+        }
+        drawPath(path, knob, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * .11f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
     }
 }
 
@@ -240,10 +357,10 @@ fun LengthPicker(minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: 
         Words(if (live && minutes > min) "▲  " + lengthText(step(-1)) else " ", 28, QUIET)
         val pickerShape = themedCorners(24)
         Box(
-            Modifier.width(420.u).height(96.u).clip(pickerShape)
+            Modifier.widthIn(min = 420.u).heightIn(min = 96.u).clip(pickerShape)
                 .background(color.copy(alpha = if (live) .28f else if (focused) .18f else .1f))
                 .border(if (focused) 4.u else 2.u, color.copy(alpha = if (focused) 1f else .5f), pickerShape)
-                .padding(vertical = 14.u),
+                .padding(horizontal = 24.u, vertical = 14.u),
             contentAlignment = Alignment.Center,
         ) { Words(lengthText(minutes), displaySize(56), Themes.current.valueInk, neonFace = true) }
         Words(if (live && minutes < 480) "▼  " + lengthText(step(1)) else " ", 28, QUIET)
