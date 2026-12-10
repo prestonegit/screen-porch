@@ -198,7 +198,7 @@ class HomeGuard : AccessibilityService() {
         if (pkg in GUARDED_SYSTEM && v != Verdict.ALLOW) {
             // Settings isn't on anyone's list, but caretakers need it (Wi-Fi drops, and so on): ask for a caretaker PIN.
             // With no caretaker PIN in the household there's nothing to ask for, so it stays open.
-            if (asksForSettingsPin(pkg, v, SettingsPass.valid(), family.grownUpPinExists)) bringSettings(pkg, currentClass)
+            if (asksForSettingsPin(pkg, v, SettingsPass.valid(), family.grownUpPinExists && !family.pinsResting())) bringSettings(pkg, currentClass)
             return
         }
         when (v) {

@@ -523,6 +523,16 @@ class ThemeScreenshotTest(
     }
 
     @Test
+    fun pinFreeHours() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx).also { it.savePinFree(app.screenporch.tv.data.PinFree(21 * 60, 6 * 60)) } }
+            ThemedStage(sunRight = true, plain = true) { app.screenporch.tv.ui.PinFreeScreen(family, nowMinute = 19 * 60, onBack = {}) }
+        }
+        snapshot("pin_free_hours")
+    }
+
+    @Test
     fun personSettings() {
         composeRule.setContent {
             val ctx = LocalContext.current

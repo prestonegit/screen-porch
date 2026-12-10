@@ -252,26 +252,31 @@ fun SettingRow(
 /** A Settings line for a length: OK starts changing it, up and down step by 15 minutes, OK or Back keeps it. */
 @Composable
 fun LengthRow(label: String, minutes: Int, color: Color, onChange: (Int) -> Unit, modifier: Modifier = Modifier, allowNoLimit: Boolean = true) {
-    var editing by remember { mutableStateOf(false) }
     val min = if (allowNoLimit) 0 else 15
-    fun step(d: Int) = (minutes + d * 15).coerceIn(min, 480)
+    StepRow(label, lengthText(minutes), color, "Up for longer, down for shorter", modifier) { d -> onChange((minutes + d * 15).coerceIn(min, 480)) }
+}
+
+/** A Settings line with a value to change: OK starts changing it, up and down step it ([onStep] gets +1 or -1), OK or Back keeps it. */
+@Composable
+fun StepRow(label: String, value: String, color: Color, howTo: String, modifier: Modifier = Modifier, onStep: (Int) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
     SettingRow(
-        label, lengthText(minutes),
+        label, value,
         modifier
             .onFocusChanged { if (!it.isFocused) editing = false }
             .onPreviewKeyEvent { ev ->
                 if (!editing || ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (ev.nativeKeyEvent.keyCode) {
-                    AndroidKey.KEYCODE_DPAD_UP -> { onChange(step(1)); true }
-                    AndroidKey.KEYCODE_DPAD_DOWN -> { onChange(step(-1)); true }
+                    AndroidKey.KEYCODE_DPAD_UP -> { onStep(1); true }
+                    AndroidKey.KEYCODE_DPAD_DOWN -> { onStep(-1); true }
                     AndroidKey.KEYCODE_BACK -> { editing = false; true }
                     AndroidKey.KEYCODE_DPAD_LEFT, AndroidKey.KEYCODE_DPAD_RIGHT -> true
                     else -> false
                 }
             }
-            .semantics { stateDescription = if (editing) "Changing. Up for longer, down for shorter." else lengthText(minutes) },
+            .semantics { stateDescription = if (editing) "Changing. $howTo." else value },
         color = color,
-        hint = if (editing) "Up for longer, down for shorter, OK to keep" else null,
+        hint = if (editing) "$howTo, OK to keep" else null,
         valueInk = if (editing) INK else QUIET,
         onClick = { editing = !editing },
     )

@@ -147,6 +147,7 @@ sealed interface Screen {
     data class PersonSettings(val id: String) : Screen
     data class PersonPin(val id: String) : Screen
     data object SettingsFolders : Screen
+    data object PinFree : Screen
     // every day
     data object Pick : Screen
     data class Unlock(val id: String) : Screen
@@ -170,7 +171,7 @@ sealed interface Screen {
 }
 
 /** Screens full of rows and app tiles: the sky goes plain behind them (no town, moon or clouds to read through). */
-private val Screen.busy get() = this is Screen.Settings || this is Screen.PersonSettings || this is Screen.SettingsFolders ||
+private val Screen.busy get() = this is Screen.Settings || this is Screen.PersonSettings || this is Screen.SettingsFolders || this is Screen.PinFree ||
     this is Screen.Folders || (this is Screen.PersonSetup && page == PersonPage.APPS) || this is Screen.FolderOpen || this is Screen.Keep
 
 class MainActivity : ComponentActivity() {
@@ -224,7 +225,7 @@ class MainActivity : ComponentActivity() {
     /** Someone chose themselves on "who's watching?". */
     private fun pick(p: Person): Screen = when {
         p.needsGrownUp -> Screen.Start(p.id)
-        family.hasPin(p.id) -> Screen.Unlock(p.id)
+        family.hasPin(p.id) && !family.pinsResting() -> Screen.Unlock(p.id)
         else -> { session.start(p.id, null); Screen.Home(p.id) }
     }
 
@@ -647,6 +648,7 @@ private fun PorchApp(
                             onTv = { go(Screen.Finish(back = Screen.Settings)) },
                             onSupport = { act.openSupport() },
                             onHouseholdKey = if (standing != Standing.KEY) ({ act.householdKey() }) else null,
+                            onPinFree = { go(Screen.PinFree) },
                             onBack = { act.leaveSettings() },
                         )
                     }
@@ -663,6 +665,7 @@ private fun PorchApp(
                     is Screen.PersonPin -> person(s.id)?.let { p ->
                         PersonPinScreen(family, p, onSet = { go(act.withCode(Screen.PersonSettings(p.id))) }, onBack = { go(Screen.PersonSettings(p.id)) })
                     }
+                    Screen.PinFree -> app.screenporch.tv.ui.PinFreeScreen(family, onBack = { go(Screen.Settings) })
                     Screen.SettingsFolders -> FoldersStep(family, apps, onNext = { go(Screen.Settings) }, onGrid = null, onBack = { go(Screen.Settings) }, inSetup = false)
                     is Screen.PersonSetup -> PersonSetupStep(
                         family, s.index, s.page, apps,

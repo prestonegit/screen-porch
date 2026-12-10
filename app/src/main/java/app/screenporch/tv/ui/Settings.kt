@@ -40,6 +40,7 @@ import app.screenporch.tv.data.Family
 import app.screenporch.tv.data.possessive
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
+import app.screenporch.tv.data.PinFree
 import app.screenporch.tv.data.TvApp
 
 /**
@@ -58,6 +59,7 @@ fun SettingsScreen(
     onTv: () -> Unit,
     onSupport: () -> Unit,
     onHouseholdKey: (() -> Unit)?,
+    onPinFree: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -100,6 +102,7 @@ fun SettingsScreen(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
                     SettingRow("TV permissions", if (tvReady) "All set" else "Needs attention", valueInk = if (tvReady) QUIET else PINK, onClick = onTv)
+                    if (family.people.any { family.hasPin(it.id) }) SettingRow("PIN-free hours", pinFreeText(family.pinFree, ctx), onClick = onPinFree)
                     SettingRow("Help and support", onClick = onSupport)
                     if (onHouseholdKey != null) SettingRow("Household Key", keyStatus, onClick = onHouseholdKey)
                 }
@@ -264,6 +267,57 @@ fun PersonPinScreen(family: Family, p: Person, onSet: () -> Unit, onBack: () -> 
                     onSuccess = onSet,
                     onCancel = { if (changing) changing = false else onBack() },
                 )
+            }
+        }
+    }
+}
+
+/** "Off", or "9:00 pm to 6:00 am". */
+internal fun pinFreeText(w: PinFree?, ctx: android.content.Context): String {
+    if (w == null || !w.on) return "Off"
+    val h24 = android.text.format.DateFormat.is24HourFormat(ctx)
+    return "${PinFree.clock(w.from, h24)} to ${PinFree.clock(w.to, h24)}"
+}
+
+/**
+ * PIN-free hours: after the kids' bedtime only grown-ups are up, so nothing asks for a PIN.
+ * One switch, then the two times (OK, then up and down, half an hour at a time).
+ */
+@Composable
+fun PinFreeScreen(family: Family, nowMinute: Int = PinFree.nowMinute(), onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val h24 = remember { android.text.format.DateFormat.is24HourFormat(ctx) }
+    val first = remember { FocusRequester() }
+    RequestInitialFocus(first)
+    BackHandler { onBack() }
+    val w = family.pinFree ?: PinFree.STARTING
+    val c = Themes.current.grownUp
+    Box(Modifier.fillMaxSize()) {
+        Scrim()
+        Column(Modifier.fillMaxSize().padding(start = PAGE_X.u, end = PAGE_X.u, top = PAGE_TOP.u)) {
+            Headline("PIN-free hours")
+            Spacer(Modifier.height(Gap.S.u))
+            Words(
+                "For after the kids' bedtime, when only grown-ups are up. During these hours nothing asks for a PIN, not even Android Settings.",
+                Size.BODY, QUIET, Modifier.width(1200.u), lines = 2,
+            )
+            Spacer(Modifier.height(Gap.XL.u))
+            Column(Modifier.width(820.u), verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+                SettingRow("PIN-free hours", color = c, fr = first, trailing = { Switch(w.on, c) }, onClick = { family.savePinFree(w.copy(on = !w.on)) })
+                if (w.on) {
+                    StepRow("Starts", PinFree.clock(w.from, h24), c, "Up for later, down for earlier") { d -> family.savePinFree(w.copy(from = PinFree.nudge(w.from, d))) }
+                    StepRow("Ends", PinFree.clock(w.to, h24), c, "Up for later, down for earlier") { d -> family.savePinFree(w.copy(to = PinFree.nudge(w.to, d))) }
+                    Spacer(Modifier.height(Gap.S.u))
+                    val now = family.pinsResting(nowMinute)
+                    Words(
+                        when {
+                            w.from == w.to -> "Choose two different times."
+                            now -> "It's PIN-free right now, until ${PinFree.clock(w.to, h24)}."
+                            else -> "PINs are asked for as usual until ${PinFree.clock(w.from, h24)}."
+                        },
+                        Size.BODY, if (now) INK else QUIET, Modifier.padding(start = Gap.L.u),
+                    )
+                }
             }
         }
     }

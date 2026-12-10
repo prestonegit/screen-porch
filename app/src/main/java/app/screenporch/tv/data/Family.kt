@@ -124,6 +124,12 @@ class Family private constructor(ctx: Context) {
     val grownUpPinExists get() = people.any { it.allApps && pins.isSet(it.id) }
     fun checkGrownUpPin(pin: String) = people.any { it.allApps && pins.isSet(it.id) && pins.check(it.id, pin) }
 
+    /** PIN-free hours, or null if nobody has set them up. */
+    var pinFree by mutableStateOf(PinFree.decode(prefs.getString("pin_free", null))); private set
+    fun savePinFree(w: PinFree) { pinFree = w; prefs.edit().putString("pin_free", w.encode()).apply() }
+    /** Inside PIN-free hours: nothing asks for a PIN (the recovery code still works as ever). */
+    fun pinsResting(minute: Int = PinFree.nowMinute()) = pinFree?.covers(minute) == true
+
     fun chooseLayout(l: String) { layout = l; prefs.edit().putString("layout", l).apply() }
 
     /**

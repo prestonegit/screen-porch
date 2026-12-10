@@ -101,6 +101,11 @@ private val PAD = listOf(
 @Composable
 fun PinPad(title: String, color: Color, mode: PinMode, onSuccess: () -> Unit, onCancel: () -> Unit, titleSize: Int = Size.TITLE, takeFocus: Boolean = true, length: Int = PIN_LEN, note: String? = null) {
     val family = Family.get(LocalContext.current)
+    // PIN-free hours: every PIN check passes by itself (not the recovery code, which only resets a PIN).
+    if (mode is PinMode.Enter && mode.lock != "recovery" && family.pinsResting()) {
+        LaunchedEffect(Unit) { onSuccess() }
+        return
+    }
     val lock = (mode as? PinMode.Enter)?.lock
     val forgot = if (mode is PinMode.Enter) LocalForgotPin.current else null
     val scope = rememberCoroutineScope()
