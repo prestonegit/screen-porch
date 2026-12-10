@@ -711,20 +711,20 @@ private fun PorchApp(
                     is Screen.NewPin -> person(s.id)?.let { p ->
                         Box(Modifier.fillMaxSize()) {
                             Scrim()
-                            PinPad("A new PIN", Color(p.neon), PinMode.Create { act.newPin(p.id, it, s.back) }, {}, { go(s.back) }, who = p, note = "Choose 4 numbers for ${p.name}.")
+                            PinPad("A new PIN", Color(p.neon), PinMode.Create { act.newPin(p.id, it, s.back) }, {}, { go(s.back) }, who = p)
                         }
                     }
                     is Screen.ShowCode -> RecoveryCodeScreen(s.code) { go(s.next) }
                     is Screen.SettingsPin -> Box(Modifier.fillMaxSize()) {
                         Scrim()
                         CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
-                            PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { act.openSettings(s) }, { go(s.back) }, note = "Opening Android Settings needs a caretaker's PIN.")
+                            PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { act.openSettings(s) }, { go(s.back) })
                         }
                     }
                     Screen.SupportPin -> Box(Modifier.fillMaxSize()) {
                         Scrim()
                         CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, Screen.SupportPin)) }) {
-                            PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { go(Screen.Support) }, { go(Screen.Settings) }, note = "Help and support shows details about this TV, so it needs a caretaker's PIN.")
+                            PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { go(Screen.Support) }, { go(Screen.Settings) })
                         }
                     }
                     Screen.Support -> SupportScreen(onFixLimits = { go(Screen.Finish(back = Screen.Settings)) }, onBack = { go(Screen.Settings) })

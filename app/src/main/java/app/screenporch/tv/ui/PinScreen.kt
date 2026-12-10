@@ -220,7 +220,7 @@ fun PinPad(
 
     // One panel for every PIN: who and why on the left, the pad on the right.
     Sheet(
-        words = { SheetWords(title, color, note, who, status, if (mismatch && stage != Stage.Confirm) PINK else INK) },
+        words = { SheetWords(title, color, note, who, status, if (mismatch && stage != Stage.Confirm) PINK else INK, keepStatusLine = true) },
     ) {
             Row(Modifier.graphicsLayer { translationX = shakeX * density }, horizontalArrangement = Arrangement.spacedBy(if (length > PIN_LEN) Gap.M.u else Gap.XL.u)) {
             repeat(length) { i -> Dot(on = i < entered.length, color = color) }

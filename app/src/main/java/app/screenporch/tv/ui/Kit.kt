@@ -403,7 +403,7 @@ fun Sheet(words: @Composable ColumnScope.() -> Unit, answer: @Composable ColumnS
 
 /** A Sheet's words: their picture, the question, what it's for, and a line for what just happened. */
 @Composable
-fun SheetWords(title: String, color: Color, note: String? = null, who: Person? = null, status: String? = null, statusInk: Color = INK) {
+fun SheetWords(title: String, color: Color, note: String? = null, who: Person? = null, status: String? = null, statusInk: Color = INK, keepStatusLine: Boolean = false) {
     if (who != null) {
         Avatar(who, 112.u)
         Spacer(Modifier.height(Gap.L.u))
@@ -413,9 +413,11 @@ fun SheetWords(title: String, color: Color, note: String? = null, who: Person? =
         Spacer(Modifier.height(Gap.S.u))
         Words(note, Size.BODY, QUIET, lines = 4)
     }
-    // Always takes its line, so nothing jumps when it appears.
-    Spacer(Modifier.height(Gap.L.u))
-    Words(status ?: " ", Size.BODY, statusInk, lines = 2)
+    // On a PIN the line is always there, so nothing jumps when "didn't match" appears.
+    if (status != null || keepStatusLine) {
+        Spacer(Modifier.height(Gap.L.u))
+        Words(status ?: " ", Size.BODY, statusInk, lines = 2)
+    }
 }
 
 const val SHEET_WORDS_W = 620

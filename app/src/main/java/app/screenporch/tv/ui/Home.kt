@@ -114,7 +114,7 @@ fun PickPerson(family: Family, now: ZonedDateTime, freeNote: String? = null, onP
 fun UnlockPerson(p: Person, family: Family, onOk: () -> Unit, onCancel: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        PinPad("Enter your PIN", Color(p.neon), PinMode.Enter { family.checkPin(p.id, it) }, onOk, onCancel, who = p, note = "${p.name.possessive} profile has a PIN.")
+        PinPad("Enter your PIN", Color(p.neon), PinMode.Enter { family.checkPin(p.id, it) }, onOk, onCancel, who = p)
     }
 }
 
@@ -135,11 +135,7 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
                 SheetWords(
                     if (extending) "More time for ${p.name}?" else "How long for ${p.name}?",
                     Themes.current.grownUp,
-                    note = when {
-                        !family.grownUpPinExists -> "Give a caretaker a PIN in Settings to lock this."
-                        extending -> "Up and down to choose, then OK. A caretaker's PIN adds it."
-                        else -> "Up and down to choose, then OK. A caretaker's PIN starts it."
-                    },
+                    note = if (!family.grownUpPinExists) "Give a caretaker a PIN in Settings to lock this." else null,
                     who = p,
                 )
             }) {
@@ -147,8 +143,7 @@ fun StartSession(p: Person, family: Family, extending: Boolean, onStart: (Int) -
                     onDone = { if (family.grownUpPinExists) askPin = true else onStart(minutes) })
             }
         } else {
-            PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false },
-                who = p, note = if (extending) "Adds ${lengthText(minutes)} for ${p.name}." else "Starts ${lengthText(minutes)} for ${p.name}.")
+            PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { family.checkGrownUpPin(it) }, { onStart(minutes) }, { askPin = false }, who = p)
         }
     }
 }

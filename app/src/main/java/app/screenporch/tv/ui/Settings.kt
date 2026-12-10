@@ -287,7 +287,7 @@ internal fun pinFreeText(w: PinFree?, ctx: android.content.Context): String {
  * One switch, then the two times (OK, then up and down, half an hour at a time).
  */
 @Composable
-fun PinFreeScreen(family: Family, nowMinute: Int = PinFree.nowMinute(), onBack: () -> Unit) {
+fun PinFreeScreen(family: Family, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val h24 = remember { android.text.format.DateFormat.is24HourFormat(ctx) }
     val first = remember { FocusRequester() }
@@ -301,8 +301,8 @@ fun PinFreeScreen(family: Family, nowMinute: Int = PinFree.nowMinute(), onBack: 
             Headline("PIN-free hours")
             Spacer(Modifier.height(Gap.S.u))
             Words(
-                "For after the kids' bedtime, when only grown-ups are up. During these hours nothing asks for a PIN, not even Android Settings.",
-                Size.BODY, QUIET, Modifier.width(1200.u), lines = 2,
+                "Nothing asks for a PIN during these hours, Android Settings included.",
+                Size.BODY, QUIET, Modifier.width(1200.u),
             )
             Spacer(Modifier.height(Gap.XL.u))
             Column(Modifier.width(820.u), verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
@@ -310,16 +310,10 @@ fun PinFreeScreen(family: Family, nowMinute: Int = PinFree.nowMinute(), onBack: 
                 if (w.on) {
                     StepRow("Starts", PinFree.clock(w.from, h24), c, "Up for later, down for earlier") { d -> family.savePinFree(w.copy(from = PinFree.nudge(w.from, d))) }
                     StepRow("Ends", PinFree.clock(w.to, h24), c, "Up for later, down for earlier") { d -> family.savePinFree(w.copy(to = PinFree.nudge(w.to, d))) }
-                    Spacer(Modifier.height(Gap.S.u))
-                    val now = family.pinsResting(nowMinute)
-                    Words(
-                        when {
-                            w.from == w.to -> "Choose two different times."
-                            now -> "It's PIN-free right now, until ${PinFree.clock(w.to, h24)}."
-                            else -> "PINs are asked for as usual until ${PinFree.clock(w.from, h24)}."
-                        },
-                        Size.BODY, if (now) INK else QUIET, Modifier.padding(start = Gap.L.u),
-                    )
+                    if (w.from == w.to) {
+                        Spacer(Modifier.height(Gap.S.u))
+                        Words("Choose two different times.", Size.BODY, PINK, Modifier.padding(start = Gap.L.u))
+                    }
                 }
             }
         }

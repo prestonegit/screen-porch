@@ -356,7 +356,7 @@ class ThemeScreenshotTest(
                 Scrim()
                 Box(Modifier.fillMaxSize()) {
                     CompositionLocalProvider(LocalForgotPin provides {}) {
-                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {}, note = "Opening Android Settings needs a caretaker's PIN.")
+                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {})
                     }
                 }
             }
@@ -373,7 +373,7 @@ class ThemeScreenshotTest(
             ThemedStage(sunRight = true) {
                 Scrim()
                                     CompositionLocalProvider(LocalForgotPin provides {}) {
-                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {}, note = "Opening Android Settings needs a caretaker's PIN.")
+                        PinPad(caretakerPinTitle(family), Themes.current.grownUp, PinMode.Enter { false }, {}, {})
                     }
             }
         }
@@ -525,7 +525,7 @@ class ThemeScreenshotTest(
         composeRule.setContent {
             val ctx = LocalContext.current
             val family = remember { demoFamily(ctx).also { it.savePinFree(app.screenporch.tv.data.PinFree(21 * 60, 6 * 60)) } }
-            ThemedStage(sunRight = true, plain = true) { app.screenporch.tv.ui.PinFreeScreen(family, nowMinute = 19 * 60, onBack = {}) }
+            ThemedStage(sunRight = true, plain = true) { app.screenporch.tv.ui.PinFreeScreen(family, onBack = {}) }
         }
         snapshot("pin_free_hours")
     }
