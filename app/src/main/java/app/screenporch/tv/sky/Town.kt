@@ -125,7 +125,6 @@ private val BUTTER = Color(0xFFF3E0B4)
 private val BARN = Color(0xFFD38A76)
 private val SLATE = Color(0xFF8D97B5)
 private val CLAY = Color(0xFFD39A82)
-private val SAGE = Color(0xFF8DB5AE)
 private val BRICK = Color(0xFFB9826E)
 private val TRIM = Color(0xFFFBF6EC)
 
@@ -141,12 +140,12 @@ private class Builder {
     }
 
     /** The calm tree at scale [k]: far trees get the fine pen, the near one the full pen. */
-    fun tree(x: Float, base: Float, k: Float, near: Boolean = false, flip: Boolean = false, bush: Boolean = false) {
+    fun tree(x: Float, base: Float, k: Float, near: Boolean = false, flip: Boolean = false) {
         val ink = if (near) .9f else .5f
         val sx = if (flip) -k else k
-        // Far off, the trunk mostly hides in the grass: the canopy sits low on a short stub (none for a bush).
-        val drop = if (near) 0f else if (bush) 150f * k else 84f * k
-        if (!bush) pieces += Piece(placed(TRUNK, x, base, sx, if (near) k else k * .48f), null, if (near) PEN_NEAR + .5f else PEN_FAR + .2f, ink, open = true)
+        // Far off, the trunk mostly hides in the grass: the canopy sits low on a short stub.
+        val drop = if (near) 0f else 84f * k
+        pieces += Piece(placed(TRUNK, x, base, sx, if (near) k else k * .48f), null, if (near) PEN_NEAR + .5f else PEN_FAR + .2f, ink, open = true)
         val leaf = if (near) {
             // By day a sunny green; at night it lifts toward the far hill so it never turns into a black hole.
             Wash { lerp(lerp(it.look.mid, Color.White, .14f * (1f - it.night)), lerp(it.look.far, Color.White, .12f), .55f * it.night) }
@@ -161,14 +160,14 @@ private class Builder {
         pieces += Piece(Path().apply { addOval(Rect(x0 + 2f, base - 2.5f, x1 + h * .6f, base + 4f)) }, { it.ink.copy(alpha = .18f * it.inkK) })
     }
 
-    private fun window(x: Float, y: Float, w: Float = 5.5f, h: Float = 8f, steady: Boolean = false) {
+    private fun window(x: Float, y: Float, w: Float = 7f, h: Float = 10f, steady: Boolean = false) {
         // A window the near hill hides is never drawn, so it can never be the one that flips.
         if (y + h > NEAR.y(x + w / 2) - 1f) return
         n++
         panes += Pane(Rect(x, y, x + w, y + h), !steady && n % 3 != 1, .6f + (n % 7) * .22f, steady)
     }
 
-    enum class Kind { COTTAGE, CAPE, SALTBOX, BARN }
+    enum class Kind { COTTAGE, CAPE, BARN }
 
     /**
      * A building in three-quarter view. The gable end ([g] wide, walls [h] high, ridge [r] above them) faces
@@ -194,12 +193,11 @@ private class Builder {
         val roofDark = Wash { it.haze(it.shade(roof, .22f)) }
 
         // Gable outline, left eave → ridge → right eave.
-        val rightWall = if (kind == Kind.SALTBOX) h * .55f else h
+        val rightWall = h
         val eR = Offset(x + g, base - rightWall)
         val eL = Offset(x, top)
         val gable: List<Offset> = when (kind) {
             Kind.BARN -> listOf(eL, Offset(x + g * .17f, top - r * .58f), Offset(x + g / 2, top - r), Offset(x + g * .83f, top - r * .58f), eR)
-            Kind.SALTBOX -> listOf(eL, Offset(x + g * .36f, top - r), eR)
             else -> listOf(eL, Offset(x + g / 2, top - r), eR)
         }
         val ridgeAt = gable.indices.minBy { gable[it].y }
@@ -209,12 +207,10 @@ private class Builder {
 
         // Long side wall, in shade, with a strip of shadow under the eave.
         pieces += Piece(poly(listOf(eR, back(eR), back(bR), bR)), dark, line, ink)
-        pieces += Piece(poly(listOf(eR, back(eR), back(eR).copy(y = back(eR).y + 2.5f), eR.copy(y = eR.y + 2.5f))), { it.haze(it.shade(wall, .45f)) })
         // Gable end, in sun, on a low stone footing.
         pieces += Piece(Path().apply {
             moveTo(x, base); gable.forEach { lineTo(it.x, it.y) }; lineTo(x + g, base); close()
         }, lit, line, ink)
-        pieces += Piece(poly(listOf(Offset(x, base - 1.8f), Offset(x + g, base - 1.8f), back(bR.copy(y = base - 1.8f)), back(bR), Offset(x, base))), { it.haze(it.shade(STONE, .3f)) })
 
         // Roof planes: each slope right of the ridge, carried back along the long side.
         val slopes = gable.subList(ridgeAt, gable.size).zipWithNext()
@@ -224,50 +220,24 @@ private class Builder {
             val pb = back(p); val qb = back(q)
             pieces += Piece(poly(p.x - oh, p.y, pb.x + oh, pb.y, qb.x + oh, qb.y, q.x - oh, q.y), tone, line, ink)
         }
-        // The verge: the roof's edge showing along the sunny gable, as a band just outside it.
-        val up = gable.subList(0, ridgeAt + 1).reversed()
-        pieces += Piece(Path().apply {
-            moveTo(up[0].x, up[0].y - 1.2f); up.drop(1).forEach { lineTo(it.x - .6f, it.y - 1.2f) }
-            past(up[up.size - 2], up.last(), 4f).let { lineTo(it.x - .6f, it.y - 1.2f) }
-        }, null, 2.2f, open = true, edge = roofDark)
-
         /** A spot on the long side: [t] of the way back, [y] on the near corner. */
         fun side(t: Float, y: Float) = back(Offset(x + g, y), t)
 
         when (kind) {
             Kind.COTTAGE -> {
-                // Porch along the long side: a shed roof on two slim posts, its shadow on the wall, the door and lamp beneath.
-                val py = top + h * .46f
-                val a = side(0f, py); val b = side(1f, py)
-                pieces += Piece(poly(listOf(a, b, Offset(b.x + 4f, b.y + 8f), Offset(a.x + 2f, a.y + 8f))), roofLit, line, ink)
-                pieces += Piece(poly(listOf(Offset(a.x, a.y + 8f), Offset(b.x, b.y + 8f), Offset(b.x, b.y + 11f), Offset(a.x, a.y + 11f))), { it.haze(it.shade(wall, .4f)) })
-                listOf(.08f, .96f).forEach { t ->
-                    val p = side(t, py + 8f)
-                    pieces += Piece(rect(p.x + 2f - .7f, p.y, p.x + 2f + .7f, side(t, base).y), { it.haze(TRIM) })
-                }
-                val d = side(.3f, base - 12f)
-                pieces += Piece(rect(d.x, d.y, d.x + 6f, d.y + 12f), { it.haze(it.shade(wall, .5f)) })
-                lamps += Offset(d.x + 10f, d.y + 1f)
-                side(.66f, base - 11f).let { window(it.x, it.y) }
-                window(x + g / 2 - 2.75f, top + h * .3f)
-                window(x + g / 2 - 2f, top - r * .45f, 4f, 5.5f)
+                val d = side(.3f, base - 15f)
+                pieces += Piece(rect(d.x, d.y, d.x + 8f, d.y + 15f), { it.haze(it.shade(wall, .5f)) })
+                lamps += Offset(d.x + 12f, d.y + 1f)
+                side(.68f, base - 15f).let { window(it.x, it.y) }
+                window(x + g / 2 - 3.5f, top + h * .3f)
                 chimney(back(ridge, .74f))
             }
             Kind.CAPE -> {
-                // The long side is a cape's front: centred door, windows either side, chimney in the middle.
-                window(x + g * .28f - 2.75f, top + h * .28f)
-                window(x + g * .72f - 2.75f, top + h * .28f)
-                window(x + g / 2 - 2f, top - r * .5f, 4f, 5.5f)
-                listOf(.16f, .33f, .67f, .84f).forEach { t -> side(t, top + h * .28f).let { window(it.x - 2.75f, it.y) } }
-                val d = side(.5f, base - 13f)
-                pieces += Piece(rect(d.x - 3.5f, d.y, d.x + 3.5f, d.y + 13f), { it.haze(it.shade(wall, .5f)) })
-                chimney(back(ridge, .5f))
-            }
-            Kind.SALTBOX -> {
-                window(x + g * .2f - 2.75f, top + h * .2f)
-                window(x + g * .2f - 2.75f, top + h * .56f)
-                window(x + g * .55f - 2.75f, top + h * .56f)
-                listOf(.3f, .7f).forEach { t -> side(t, base - rightWall * .62f).let { window(it.x, it.y) } }
+                // The long side is a cape's front: centred door, a window either side, chimney in the middle.
+                window(x + g / 2 - 3.5f, top + h * .28f)
+                listOf(.22f, .78f).forEach { t -> side(t, top + h * .28f).let { window(it.x - 3.5f, it.y) } }
+                val d = side(.5f, base - 15f)
+                pieces += Piece(rect(d.x - 4f, d.y, d.x + 4f, d.y + 15f), { it.haze(it.shade(wall, .5f)) })
                 chimney(back(ridge, .5f))
             }
             Kind.BARN -> {
@@ -276,8 +246,7 @@ private class Builder {
                 val dl = x + g / 2 - dw / 2; val dr = x + g / 2 + dw / 2; val dt = base - h * .85f
                 pieces += Piece(rect(dl, dt, dr, base), { it.haze(it.shade(wall, .35f)) }, line, ink)
                 pieces += Piece(Path().apply { moveTo(dl, dt); lineTo(dr, base); moveTo(dr, dt); lineTo(dl, base) }, null, 1f, open = true, edge = { it.haze(TRIM) })
-                window(x + g / 2 - 3f, top - r * .5f, 6f, 7f, steady = true)
-                listOf(.3f, .7f).forEach { t -> side(t, top + h * .3f).let { window(it.x, it.y, steady = true) } }
+                window(x + g / 2 - 4f, top - r * .5f, 8f, 9f, steady = true)
             }
         }
     }
@@ -290,8 +259,7 @@ private class Builder {
 
     /** A slim brick chimney standing on the ridge at [at]. */
     private fun chimney(at: Offset) {
-        pieces += Piece(rect(at.x - 2.5f, at.y - 6f, at.x + 2.5f, at.y + 5f), { it.haze(BRICK) }, PEN_FAR * .8f, .5f)
-        pieces += Piece(rect(at.x - 3f, at.y - 7.5f, at.x + 3f, at.y - 5.5f), { it.haze(it.shade(BRICK, .3f)) })
+        pieces += Piece(rect(at.x - 3.5f, at.y - 8f, at.x + 3.5f, at.y + 6f), { it.haze(BRICK) }, PEN_FAR, .5f)
     }
 
     fun silo(x: Float, base: Float, w: Float, h: Float) {
@@ -302,8 +270,6 @@ private class Builder {
         pieces += Piece(Path().apply {
             moveTo(x, base); lineTo(x, base - h); arcTo(dome, 180f, 60f, false); lineTo(x + w * .42f, base); close()
         }, { it.haze(STONE) })
-        // A few faint hoops.
-        pieces += Piece(Path().apply { listOf(.3f, .55f, .8f).forEach { moveTo(x, base - h * it); lineTo(x + w, base - h * it) } }, null, .8f, .3f, open = true)
         pieces += Piece(body, null, PEN_FAR * .8f, .5f)
     }
 }
@@ -321,25 +287,15 @@ internal fun genTown(): Town {
     // The far hill's wash stops just under the near hill's lowest point, so it never paints under the rail.
     b.hill(FAR, { it.look.far }, PEN_MID, .75f, bottom = 945f)
 
-    // A barn and silo far off on the left of the hill, a tree either side. Furthest away, so the finest line.
-    b.tree(566f, ground(556f, 576f) + 2f, .22f)
-    b.silo(706f, ground(706f, 719f) + 2f, 13f, 62f)
-    b.building(Builder.Kind.BARN, 630f, ground(630f, 720f) + 2f, 48f, 27f, 29f, 64f, BARN, SLATE, line = 1.2f)
-    b.tree(780f, ground(770f, 790f) + 2f, .25f, flip = true)
-    b.tree(806f, ground(796f, 816f) + 4f, .17f)
+    // Fewer, larger shapes: a barn and silo with one tree on the left of the crest...
+    b.silo(722f, ground(722f, 740f) + 2f, 18f, 80f)
+    b.building(Builder.Kind.BARN, 612f, ground(612f, 730f) + 2f, 64f, 34f, 38f, 84f, BARN, SLATE)
+    b.tree(800f, ground(788f, 812f) + 2f, .32f, flip = true)
 
-    // The neighbours: a small cluster in a copse on the right of the crest, a bush or two in front of them;
-    // the saltbox below looks over the near hill's shoulder. Trees behind first, then houses, then what's in front.
-    b.tree(1552f, ground(1542f, 1562f) + 2f, .27f)
-    b.tree(1706f, ground(1696f, 1716f) - 8f, .3f, flip = true)
-    b.tree(1866f, ground(1856f, 1876f) - 2f, .26f)
-    b.building(Builder.Kind.CAPE, 1572f, ground(1569f, 1666f) + 2f, 44f, 20f, 21f, 80f, CREAM, SLATE)
-    b.building(Builder.Kind.COTTAGE, 1748f, ground(1745f, 1830f) + 2f, 42f, 32f, 27f, 62f, BUTTER, CLAY)
-    b.tree(1662f, ground(1655f, 1670f) + 5f, .15f, bush = true)
-    b.tree(1744f, ground(1738f, 1750f) + 6f, .13f, bush = true)
-    b.tree(1678f, 916f, .26f, flip = true)
-    b.building(Builder.Kind.SALTBOX, 1700f, 917f, 46f, 40f, 30f, 52f, STONE, SAGE, line = 1.8f)
-    b.tree(1836f, 922f, .19f, bush = true)
+    // ...and two neighbours on the right, one tree between them.
+    b.tree(1792f, ground(1780f, 1804f) - 6f, .3f, flip = true)
+    b.building(Builder.Kind.CAPE, 1652f, ground(1649f, 1772f) + 2f, 56f, 26f, 27f, 104f, CREAM, SLATE)
+    b.building(Builder.Kind.COTTAGE, 1806f, ground(1803f, 1910f) + 2f, 54f, 40f, 34f, 80f, BUTTER, CLAY)
 
     b.hill(NEAR, { it.look.lawn }, PEN_NEAR, .85f)
     // The big tree on the near hill, as in the calm scene, its crown kept clear of the tiles.
@@ -392,14 +348,14 @@ internal fun DrawScope.drawPorchRail(look: SkyLook) {
     val ink = pal.ink.copy(alpha = .9f * pal.inkK)
     val top = 1046f
     val cap = 12f
-    // Spindles every 68px, hanging from the cap rail to the bottom edge; none where a post stands.
-    var x = 12f
+    // Broad spindles every 128px, hanging from the cap rail to the bottom edge; none where a post stands.
+    var x = 110f
     while (x < DW) {
         if (RAIL_POSTS.none { kotlin.math.abs(it - x) < 30f }) {
-            drawRect(wood, Offset(x - 6f, top + cap), Size(12f, DH - top))
-            drawRect(ink, Offset(x - 6f, top + cap), Size(12f, DH - top + 10f), style = RAIL_PEN)
+            drawRect(wood, Offset(x - 10f, top + cap), Size(20f, DH - top))
+            drawRect(ink, Offset(x - 10f, top + cap), Size(20f, DH - top + 10f), style = RAIL_PEN)
         }
-        x += 68f
+        x += 128f
     }
     drawRect(wood, Offset(-10f, top), Size(DW + 20f, cap))
     drawRect(ink, Offset(-10f, top), Size(DW + 20f, cap), style = RAIL_PEN)
