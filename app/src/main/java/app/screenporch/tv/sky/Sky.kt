@@ -84,6 +84,11 @@ data class SkyLook(
     val mid: Color = Color.Transparent,  // porch: the row of houses behind the street
     val lawn: Color = Color.Transparent, // porch: the grass
     val sun: Color = Color.Transparent,  // porch: the sun's fill
+    // How much of each painted landscape shows (painted themes crossfade between four paintings as the day turns).
+    val kNight: Float = 0f,
+    val kMorning: Float = 0f,
+    val kDay: Float = 0f,
+    val kEvening: Float = 0f,
 ) {
     /** In daylight, neon tubes get a dark backing and a shadow so they keep their contrast. */
     val daylit get() = night < 0.5f
@@ -113,25 +118,25 @@ object Skies {
             stops = listOf(c(0xFF0D1426), c(0xFF131C33), c(0xFF1A2540), c(0xFF222E4A), c(0xFF2A3753), c(0xFF2A3753)),
             far = c(0xFF2A3360), near = c(0xFF10152C), windows = 1f, cloud = Color.Transparent,
             stars = .8f, moon = 1f, sol = 0f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-            ground = Color(0x5903050C), night = 1f, mid = c(0xFF212A50), lawn = c(0xFF181E3C), sun = c(0xFFF3C48F),
+            ground = Color(0x5903050C), night = 1f, mid = c(0xFF212A50), lawn = c(0xFF181E3C), sun = c(0xFFF3C48F), kNight = 1f,
         ),
         morning = SkyLook(
             stops = listOf(c(0xFF5E7FA3), c(0xFF8CA3B6), c(0xFFC4B7B5), c(0xFFE8CBB2), c(0xFFF5DFC4), c(0xFFF5DFC4)),
             far = c(0xFFB0BB9E), near = c(0xFF4A586E), windows = .45f, cloud = Color(0xCCF6E3D2),
             stars = .1f, moon = 0f, sol = 0f, dawnSun = .9f, duskSun = 0f, scrim = 0f,
-            ground = Color(0x4003050C), night = 0f, mid = c(0xFF819878), lawn = c(0xFF8EA383), sun = c(0xFFF6D9A8),
+            ground = Color(0x4003050C), night = 0f, mid = c(0xFF819878), lawn = c(0xFF8EA383), sun = c(0xFFF6D9A8), kMorning = 1f,
         ),
         day = SkyLook(
             stops = listOf(c(0xFF9CC4DE), c(0xFFB4D4E6), c(0xFFCFE2EC), c(0xFFE4EEF0), c(0xFFF2F1E8), c(0xFFF2F1E8)),
             far = c(0xFFA9C4BC), near = c(0xFF4F7556), windows = 0f, cloud = Color(0xE6FFFFFF),
             stars = 0f, moon = 0f, sol = 1f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-            ground = Color(0x2603050C), night = 0f, mid = c(0xFF7FA486), lawn = c(0xFF6E9A6E), sun = c(0xFFF8E7BC),
+            ground = Color(0x2603050C), night = 0f, mid = c(0xFF7FA486), lawn = c(0xFF6E9A6E), sun = c(0xFFF8E7BC), kDay = 1f,
         ),
         evening = SkyLook(
             stops = listOf(c(0xFF3A4468), c(0xFF6A6C8C), c(0xFFA98B94), c(0xFFD9A58A), c(0xFFEFC59A), c(0xFFEFC59A)),
             far = c(0xFF8D7EA3), near = c(0xFF3B3A55), windows = .55f, cloud = Color(0xB3FFC8A8),
             stars = .2f, moon = 0f, sol = 0f, dawnSun = 0f, duskSun = .95f, scrim = 0f,
-            ground = Color(0x4003050C), night = 0f, mid = c(0xFF6A6287), lawn = c(0xFF4A4766), sun = c(0xFFF3C48F),
+            ground = Color(0x4003050C), night = 0f, mid = c(0xFF6A6287), lawn = c(0xFF4A4766), sun = c(0xFFF3C48F), kEvening = 1f,
         ),
     )
 
@@ -140,25 +145,25 @@ object Skies {
             stops = listOf(c(0xFF05040D), c(0xFF0A0720), c(0xFF160B2F), c(0xFF27103F), c(0xFF3A1550), c(0xFF4A1A5E)),
             far = c(0xFF1E0F38), near = c(0xFF07040E), windows = 1f, cloud = Color.Transparent,
             stars = 1f, moon = 1f, sol = 0f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-            ground = Color(0x8C04020C), night = 1f,
+            ground = Color(0x8C04020C), night = 1f, kNight = 1f,
         ),
         morning = SkyLook(
             stops = listOf(c(0xFF13245A), c(0xFF2A4A8E), c(0xFF5A70B8), c(0xFFCE92AE), c(0xFFFFDCAE), c(0xFFFFE6C2)),
             far = c(0xFF5A62A0), near = c(0xFF1A2048), windows = .55f, cloud = Color(0x4DFFC4D2),
             stars = .25f, moon = 0f, sol = 0f, dawnSun = .8f, duskSun = 0f, scrim = .7f,
-            ground = Color(0x8C04020C), night = 0f,
+            ground = Color(0x8C04020C), night = 0f, kMorning = 1f,
         ),
         day = SkyLook(
             stops = listOf(c(0xFF1C78DC), c(0xFF3593EC), c(0xFF63B2F4), c(0xFF9AD1F9), c(0xFFC9EAFD), c(0xFFEAF8FF)),
             far = c(0xFF8FB8E0), near = c(0xFF4D7FB8), windows = .35f, cloud = Color(0xBFFFFFFF),
             stars = 0f, moon = 0f, sol = 1f, dawnSun = 0f, duskSun = 0f, scrim = 0f,
-            ground = Color(0x730A1E46), night = 0f, winTint = 1f,
+            ground = Color(0x730A1E46), night = 0f, winTint = 1f, kDay = 1f,
         ),
         evening = SkyLook(
             stops = listOf(c(0xFF1F1745), c(0xFF4A246F), c(0xFFA93A7C), c(0xFFFF7A5C), c(0xFFFFC477), c(0xFFFFD08A)),
             far = c(0xFF6B2A5C), near = c(0xFF2A0F2F), windows = .45f, cloud = Color(0x47FF968C),
             stars = .3f, moon = 0f, sol = 0f, dawnSun = 0f, duskSun = .95f, scrim = .7f,
-            ground = Color(0x8C04020C), night = 0f,
+            ground = Color(0x8C04020C), night = 0f, kEvening = 1f,
         ),
     )
 
@@ -200,6 +205,7 @@ object Skies {
             scrim = f(a.scrim, b.scrim), ground = lerp(a.ground, b.ground, t), night = f(a.night, b.night), winTint = f(a.winTint, b.winTint),
             lightsOut = f(a.lightsOut, b.lightsOut),
             mid = lerp(a.mid, b.mid, t), lawn = lerp(a.lawn, b.lawn, t), sun = lerp(a.sun, b.sun, t),
+            kNight = f(a.kNight, b.kNight), kMorning = f(a.kMorning, b.kMorning), kDay = f(a.kDay, b.kDay), kEvening = f(a.kEvening, b.kEvening),
         )
     }
 }
@@ -290,7 +296,8 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
         cloud = look0.cloud.copy(alpha = look0.cloud.alpha * busy), scrim = look0.scrim * busy,
     )
     val renderer = Themes.current.renderer
-    val world = remember(renderer) { renderer.createHorizonWorld() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val world = remember(renderer) { renderer.createHorizonWorld(ctx) }
     var winVersion by remember { mutableIntStateOf(0) }
     val intro = remember { Animatable(if (animate) 0f else 3f) }
     LaunchedEffect(introKey) {
@@ -392,8 +399,8 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
     }
 }
 
-/** Top of the tallest roof (antennas included), in design px. */
-private const val CITY_TOP = 560f
+/** Top of the painted landscape band (the oak's crown, the city's spire), in design px. */
+private const val CITY_TOP = 440f
 
 private fun DrawScope.drawStars(list: List<SkyStar>, look: SkyLook, k: Float = 1f) {
     if (look.stars <= 0f) return

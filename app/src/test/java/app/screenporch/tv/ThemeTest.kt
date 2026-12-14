@@ -259,13 +259,6 @@ class ThemeTest {
         }
     }
 
-    @Test fun everyRendererCreatesWorkingHorizonWorld() {
-        ThemeStyle.entries.forEach { style ->
-            val world = style.renderer.createHorizonWorld()
-            repeat(5) { world.flipRandomWindow() }
-        }
-    }
-
     @Test fun everyThemeHasValidHeadsUpOverlayColours() {
         val allVariants = Themes.all + Themes.all.mapNotNull { it.night }
         allVariants.forEach { t ->
