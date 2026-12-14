@@ -62,6 +62,11 @@ import app.screenporch.tv.sky.HORIZON
 import app.screenporch.tv.sky.LocalSky
 import app.screenporch.tv.sky.SceneLook
 import app.screenporch.tv.sky.SkyLook
+import app.screenporch.tv.sky.drawInkCloud
+import app.screenporch.tv.sky.drawInkMoon
+import app.screenporch.tv.sky.drawInkSun
+import app.screenporch.tv.sky.drawLowPorchSun
+import app.screenporch.tv.sky.drawSkyGrain
 import app.screenporch.tv.ui.INK
 import app.screenporch.tv.ui.NeonText
 import app.screenporch.tv.ui.PANEL
@@ -296,74 +301,30 @@ object CityRenderer : ThemeRenderer {
         drawCircle(color.copy(alpha = 0.6f * (1f - fillFraction)), radius = r - 1.5.dp.toPx(), style = Stroke(3.dp.toPx()))
     }
 
-    override val showMiddayRays: Boolean = true
+    override val showMiddayRays: Boolean = false
     override val showFireflies: Boolean = false
     override val showPlane: Boolean = true
 
-    override fun createHorizonWorld(): HorizonWorld {
-        val city = genCity()
-        return object : HorizonWorld {
-            override fun flipRandomWindow() {
-                city.wins[Random.nextInt(city.wins.size)].let { it.lit = !it.lit }
-            }
+    override fun createHorizonWorld(ctx: android.content.Context): HorizonWorld = PaintedHorizon(ctx, "city")
 
-            override fun DrawScope.drawHorizon(look: SkyLook, introProgress: Float) {
-                drawPath(city.far, look.far)
-                drawPath(city.mid, lerp(look.far, look.near, .45f))
-                // Blocks at a corner: the front catches the sky's light, the side stays in shade.
-                drawPath(city.near, lerp(look.near, look.far, .2f))
-                drawPath(city.shade, look.near)
-                drawPath(city.rim, cityRim(look), style = RIM)
-                city.wins.forEachIndexed { i, w ->
-                    if (!w.lit) return@forEachIndexed
-                    // Lights out: each window has its own bedtime, so they go dark one by one in no order.
-                    val bedtime = ((i * 2654435761L) % 1000L) / 1000f
-                    val out = ((look.lightsOut - bedtime) / .03f).coerceIn(0f, 1f)
-                    val a = ((introProgress - w.delay) / .3f).coerceIn(0f, 1f) * look.windows * (1f - out)
-                    if (a > 0f) drawRect(lerp(w.color, Color(0xFFDDF2FF), look.winTint).copy(alpha = a), w.r.topLeft, w.r.size)
-                }
-                drawRect(
-                    Brush.verticalGradient(listOf(Color.Transparent, look.ground), startY = DH - 200f, endY = DH),
-                    Offset(0f, DH - 200f),
-                    Size(DW, 200f),
-                )
-            }
-
-            override fun DrawScope.drawHorizonLights(look: SkyLook, tickMs: Long) {
-                val p = (tickMs % 2200L) / 2200f
-                val a = if (tickMs == 0L) .6f else if (p in .62f..0.8f) 1f else .2f
-                city.beacons.forEach {
-                    drawCircle(Color(0xFFFF4040).copy(alpha = .25f * a), 8f, it)
-                    drawCircle(Color(0xFFFF4040).copy(alpha = a), 4f, it)
-                }
-            }
-        }
-    }
-
+    // The painted city shares the porch's soft sun, moon and streaks of cloud: one hand painted both.
     override fun DrawScope.drawMoonAndHighSun(look: SkyLook) {
-        if (look.moon > 0f) drawMoon(look.moon)
-        if (look.sol > 0f) drawSol(look.sol)
+        if (look.moon > 0f) drawInkMoon(Offset(285f, 175f), look.moon)
+        if (look.sol > 0f) drawInkSun(Offset(300f, 170f), look.sol, Color(0xFFFFF3CF))
     }
 
     override fun DrawScope.drawLowSuns(look: SkyLook) {
-        if (look.dawnSun > 0f) drawStripedSun(DW * .30f, .8f, look.dawnSun, Color(0xFFFFF3C4), Color(0xFFFFA38A))
-        if (look.duskSun > 0f) drawStripedSun(DW * .72f, 1f, look.duskSun, Color(0xFFFFE08A), Color(0xFFFF6A7A))
+        drawSkyGrain()
+        // Low over the river, behind the bridge.
+        if (look.dawnSun > 0f) drawLowPorchSun(430f, look.dawnSun, Color(0xFFFFE0B8))
+        if (look.duskSun > 0f) drawLowPorchSun(430f, look.duskSun, Color(0xFFFFE0B8))
     }
 
     override fun DrawScope.drawCloud(x: Float, y: Float, w: Float, h: Float, color: Color) {
-        // A cloud as four overlapping puffs with a flattish bottom.
-        val puffs = floatArrayOf(.18f, .62f, .30f, .38f, .38f, .42f, .62f, .45f, .38f, .82f, .65f, .28f)
-        var i = 0
-        while (i < puffs.size) {
-            val cx = x + w * puffs[i]
-            val cy = y + h * puffs[i + 1]
-            val rad = h * puffs[i + 2] * 2.4f
-            drawCircle(
-                Brush.radialGradient(0f to color, .6f to color.copy(alpha = color.alpha * .7f), 1f to Color.Transparent, center = Offset(cx, cy), radius = rad),
-                rad,
-                Offset(cx, cy),
-            )
-            i += 3
+        when {
+            w < 500f -> Unit
+            x < 600f -> drawInkCloud(300f, 560f, 420f, color)
+            else -> drawInkCloud(1120f, 640f, 360f, color)
         }
     }
 
@@ -373,12 +334,6 @@ object CityRenderer : ThemeRenderer {
 }
 
 /* ---------------------------------------------------------------- city skyline & sky helpers */
-
-private val RIM = androidx.compose.ui.graphics.drawscope.Stroke(2.5f)
-
-/** Light along the blocks' sunny edges: warm by day and at dusk, a soft neon violet at night. */
-private fun cityRim(look: SkyLook) =
-    lerp(lerp(look.far, Color(0xFFFFE2C2), .55f), Color(0xFF9C84FF), look.night).copy(alpha = .55f - .15f * look.night)
 
 internal class CityWin(val r: Rect, val color: Color, var lit: Boolean, val delay: Float)
 
@@ -514,40 +469,4 @@ internal fun genCity(): CitySkyline {
         idx++
     }
     return CitySkyline(far, near, wins, beacons, mid, shade, rim)
-}
-
-private fun DrawScope.drawMoon(a: Float) {
-    val c = Offset(285f, 175f)
-    drawCircle(Brush.radialGradient(listOf(Color(0x40BE96FF).copy(alpha = .35f * a), Color.Transparent), c, 170f), 170f, c)
-    drawCircle(Brush.radialGradient(listOf(Color(0x8CFFECC8).copy(alpha = .5f * a), Color.Transparent), c, 90f), 90f, c)
-    val moon = Path().apply { addOval(Rect(c, 55f)) }
-    val bite = Path().apply { addOval(Rect(Offset(c.x + 24f, c.y - 18f), 53f)) }
-    val crescent = Path().apply { op(moon, bite, PathOperation.Difference) }
-    drawPath(crescent, Color(0xFFFFF1D6).copy(alpha = a))
-}
-
-private fun DrawScope.drawSol(a: Float) {
-    val c = Offset(300f, 170f)
-    drawCircle(Brush.radialGradient(listOf(Color(0x73FFFAE1).copy(alpha = .45f * a), Color.Transparent), c, 300f), 300f, c)
-    drawCircle(Brush.radialGradient(listOf(Color(0xE6FFF4BE).copy(alpha = .9f * a), Color.Transparent), c, 140f), 140f, c)
-    drawCircle(Brush.radialGradient(0f to Color(0xFFFFFEF5), .55f to Color(0xFFFFFEF5), 1f to Color(0xFFFFF1B8), center = c, radius = 70f), 70f, c, alpha = a)
-}
-
-/** Retro striped half-sun sitting on the horizon, behind the city. */
-private fun DrawScope.drawStripedSun(cx: Float, scale: Float, a: Float, top: Color, bottom: Color) {
-    val r = 230f * scale
-    val base = HORIZON - 40f // sits up out of the roofs so the stripes show
-    val bands = floatArrayOf(0f, .5f, .56f, .66f, .72f, .8f, .86f, .93f, .96f, 1f)
-    val clip = Path()
-    var i = 0
-    while (i + 1 < bands.size) { // solid parts are bands[0..1], [2..3], ...
-        clip.addRect(Rect(cx - r, base - r + bands[i] * r, cx + r, base - r + bands[i + 1] * r))
-        i += 2
-    }
-    val disc = Path().apply { addOval(Rect(Offset(cx, base), r)) }
-    clipPath(disc) {
-        clipPath(clip) {
-            drawCircle(Brush.verticalGradient(listOf(top, bottom), startY = base - r, endY = base), r, Offset(cx, base), alpha = a)
-        }
-    }
 }

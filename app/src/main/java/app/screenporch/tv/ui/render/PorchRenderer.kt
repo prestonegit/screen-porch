@@ -53,10 +53,7 @@ import app.screenporch.tv.sky.drawInkCloud
 import app.screenporch.tv.sky.drawInkMoon
 import app.screenporch.tv.sky.drawInkSun
 import app.screenporch.tv.sky.drawLowPorchSun
-import app.screenporch.tv.sky.drawPorchRail
-import app.screenporch.tv.sky.drawTown
 import app.screenporch.tv.sky.drawSkyGrain
-import app.screenporch.tv.sky.genTown
 import app.screenporch.tv.ui.INK
 import app.screenporch.tv.ui.PANEL
 import app.screenporch.tv.ui.PINK
@@ -264,29 +261,7 @@ object PorchRenderer : ThemeRenderer {
     override val showFireflies: Boolean = true
     override val showPlane: Boolean = false
 
-    override fun createHorizonWorld(): HorizonWorld {
-        val town = genTown()
-        val lampGlow = town.lamps.map { Brush.radialGradient(listOf(Color(0x66FFC27A), Color.Transparent), it, 14f) }
-        return object : HorizonWorld {
-            override fun flipRandomWindow() {
-                town.flippable.let { if (it.isNotEmpty()) it[Random.nextInt(it.size)].let { w -> w.lit = !w.lit } }
-            }
-
-            override fun DrawScope.drawHorizon(look: SkyLook, introProgress: Float) {
-                drawTown(town, look, introProgress)
-                drawPorchRail(look)
-            }
-
-            override fun DrawScope.drawHorizonLights(look: SkyLook, tickMs: Long) {
-                // Porch lamps: steady, warmer as it gets dark.
-                val lit = (.25f + .75f * look.night).coerceAtMost(1f) * (1f - look.lightsOut * .5f)
-                town.lamps.forEachIndexed { i, it ->
-                    drawCircle(lampGlow[i], 14f, it, alpha = lit)
-                    drawCircle(Color(0xFFFFE2B0).copy(alpha = lit), 2f, it)
-                }
-            }
-        }
-    }
+    override fun createHorizonWorld(ctx: android.content.Context): HorizonWorld = PaintedHorizon(ctx, "porch")
 
     override fun DrawScope.drawMoonAndHighSun(look: SkyLook) {
         if (look.moon > 0f) drawInkMoon(Offset(285f, 175f), look.moon)
@@ -297,7 +272,7 @@ object PorchRenderer : ThemeRenderer {
         // Drawn last in the sky layer, so the brush grain lies over the sky, sun and moon alike.
         drawSkyGrain()
         if (look.dawnSun > 0f) drawLowPorchSun(DW * .5f, look.dawnSun, look.sun)
-        if (look.duskSun > 0f) drawLowPorchSun(DW * .72f, look.duskSun, look.sun)
+        if (look.duskSun > 0f) drawLowPorchSun(1700f, look.duskSun, look.sun) // setting behind the silo
     }
 
     override fun DrawScope.drawCloud(x: Float, y: Float, w: Float, h: Float, color: Color) {

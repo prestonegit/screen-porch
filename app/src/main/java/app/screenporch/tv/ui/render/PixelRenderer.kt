@@ -260,7 +260,7 @@ object PixelRenderer : ThemeRenderer {
     override val showFireflies: Boolean = false
     override val showPlane: Boolean = true
 
-    override fun createHorizonWorld(): HorizonWorld {
+    override fun createHorizonWorld(ctx: android.content.Context): HorizonWorld {
         val pixelWorld = genPixelWorld()
         return object : HorizonWorld {
             override fun flipRandomWindow() {
