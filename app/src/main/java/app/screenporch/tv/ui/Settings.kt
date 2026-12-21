@@ -283,7 +283,7 @@ internal fun pinFreeText(w: PinFree?, ctx: android.content.Context): String {
 }
 
 /**
- * PIN-free hours: after the kids' bedtime only grown-ups are up, so nothing asks for a PIN.
+ * PIN-free hours: after the kids' bedtime viewing can skip the PIN.
  * One switch, then the two times (OK, then up and down, half an hour at a time).
  */
 @Composable
@@ -301,8 +301,8 @@ fun PinFreeScreen(family: Family, onBack: () -> Unit) {
             Headline("PIN-free hours")
             Spacer(Modifier.height(Gap.S.u))
             Words(
-                "Nothing asks for a PIN during these hours, Android Settings included.",
-                Size.BODY, QUIET, Modifier.width(1200.u),
+                "Watching and Android Settings skip PINs.\nHousehold settings and recovery still need a caretaker PIN.",
+                Size.BODY, QUIET, Modifier.width(1200.u), lines = 3,
             )
             Spacer(Modifier.height(Gap.XL.u))
             Column(Modifier.width(820.u), verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {

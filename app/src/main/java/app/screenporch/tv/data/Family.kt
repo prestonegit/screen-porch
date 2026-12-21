@@ -128,7 +128,7 @@ class Family private constructor(ctx: Context) : app.screenporch.tv.RecoveryHous
     /** PIN-free hours, or null if nobody has set them up. */
     var pinFree by mutableStateOf(PinFree.decode(prefs.getString("pin_free", null))); private set
     fun savePinFree(w: PinFree) { pinFree = w; prefs.edit().putString("pin_free", w.encode()).apply() }
-    /** Inside PIN-free hours: nothing asks for a PIN (the recovery code still works as ever). */
+    /** Inside PIN-free hours, viewing can skip PINs. */
     fun pinsResting(minute: Int = PinFree.nowMinute()) = pinFree?.covers(minute) == true
 
     fun chooseLayout(l: String) { layout = l; prefs.edit().putString("layout", l).apply() }

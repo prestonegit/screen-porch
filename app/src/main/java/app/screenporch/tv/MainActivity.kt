@@ -171,6 +171,9 @@ sealed interface Screen {
     data class SettingsPin(val pkg: String, val cls: String?, val back: Screen) : Screen
     /** Caretaker PIN guard before Support info. */
     data object SupportPin : Screen
+    data class Manage(val home: Home) : Screen
+    data class ConfirmFree(val offer: Keep) : Screen
+    data class ConfirmShow(val offer: ShowCode) : Screen
     /** On-device diagnostics summary and offline QR code for support. */
     data object Support : Screen
 }
@@ -330,7 +333,11 @@ class MainActivity : ComponentActivity() {
         }
         /** A caretaker opening Settings is on their own time: in the week to choose, a good moment to ask. */
         fun settings(p: Person) {
-            screen = if (plan.standing() == Standing.GRACE) gate(Screen.Settings, p.id, calm = true) else Screen.Settings
+            if (family.grownUpPinExists) screen = Screen.Manage(Screen.Home(p.id))
+            else enterSettings(p.id)
+        }
+        private fun enterSettings(id: String) {
+            screen = if (plan.standing() == Standing.GRACE) gate(Screen.Settings, id, calm = true) else Screen.Settings
         }
         /** Settings' "Household Key": buy early, before anyone has to choose. */
         fun householdKey() { screen = keep(Screen.Settings, null) }
@@ -355,7 +362,21 @@ class MainActivity : ComponentActivity() {
             }
         }
         fun withCode(next: Screen) = this@MainActivity.withCode(next)
-        fun revealCode(s: Screen.ShowCode) { screen = recovery.reveal(s) }
+        fun requestFree(s: Screen.Keep) {
+            if (family.grownUpPinExists) screen = Screen.ConfirmFree(s)
+            else s.keepId?.let(::goFree)
+        }
+
+        // Reject delayed PIN callbacks after Back, sleep, or a change of screen.
+        fun authorized(challenge: Screen) {
+            if (screen !== challenge || !resumed) return
+            when (challenge) {
+                is Screen.Manage -> enterSettings(challenge.home.id)
+                is Screen.ConfirmFree -> challenge.offer.keepId?.let(::goFree)
+                is Screen.ConfirmShow -> screen = recovery.reveal(challenge.offer)
+                else -> return
+            }
+        }
         fun leaveCode(s: Screen.ShowCode) { screen = recovery.leave(s) }
         /** Whose PIN the recovery code resets: the caretaker who forgot it, else the first caretaker. */
         fun recoverFor(id: String?) = id?.takeIf { family.person(it)?.allApps == true } ?: firstGrownUp()?.id
@@ -366,7 +387,7 @@ class MainActivity : ComponentActivity() {
             screen = recovery.afterRecovered(id, back)
         }
         /** Down to the free home screen. */
-        fun goFree(id: String) {
+        private fun goFree(id: String) {
             family.goFree(id)
             session.end(); session.start(id, null)
             screen = Screen.Home(id)
@@ -730,7 +751,22 @@ private fun PorchApp(
                             PinPad("A new PIN", Color(p.neon), PinMode.Create { act.newPin(p.id, it, s.back) }, {}, { go(s.back) }, who = p)
                         }
                     }
-                    is Screen.ShowCode -> RecoveryCodeScreen(s.code, onShow = { act.revealCode(s) }, onLeave = { act.leaveCode(s) })
+                    is Screen.ShowCode -> RecoveryCodeScreen(s.code, onShow = { go(Screen.ConfirmShow(s)) }, onLeave = { act.leaveCode(s) })
+                    is Screen.Manage, is Screen.ConfirmFree, is Screen.ConfirmShow -> Box(Modifier.fillMaxSize()) {
+                        Scrim()
+                        val back = when (s) {
+                            is Screen.Manage -> s.home
+                            is Screen.ConfirmFree -> s.offer
+                            is Screen.ConfirmShow -> s.offer
+                            else -> error("Unexpected caretaker challenge")
+                        }
+                        // A recovery reset already offers a new code. Avoid nesting another reveal.
+                        CompositionLocalProvider(LocalForgotPin provides if (s is Screen.ConfirmShow) null else ({ go(Screen.Recover(null, s)) })) {
+                            PinPad(caretakerPinTitle(family), Themes.current.grownUp,
+                                PinMode.Enter(allowRest = false) { family.checkGrownUpPin(it) },
+                                { act.authorized(s) }, { go(back) })
+                        }
+                    }
                     is Screen.SettingsPin -> Box(Modifier.fillMaxSize()) {
                         Scrim()
                         CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
@@ -770,7 +806,7 @@ private fun PorchApp(
                             words = keepWords(standing, household, plan.trialEndsAt, plan.chooseBy, zone),
                             recap = if (household) recapLine(names, tally.sessions, tally.onTime, tally.blocked) else null,
                             onGetKey = { act.getKey() },
-                            onGoFree = if (choosing) ({ s.keepId?.let { act.goFree(it) } }) else null,
+                            onGoFree = if (choosing) ({ act.requestFree(s) }) else null,
                             laterLabel = when {
                                 household && standing == Standing.OVER -> null
                                 household && standing == Standing.GRACE -> "Remind me tomorrow"

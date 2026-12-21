@@ -114,7 +114,7 @@ fun PickPerson(family: Family, now: ZonedDateTime, freeNote: String? = null, onP
 fun UnlockPerson(p: Person, family: Family, onOk: () -> Unit, onCancel: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        PinPad("Enter your PIN", Color(p.neon), PinMode.Enter { family.checkPin(p.id, it) }, onOk, onCancel, who = p)
+        PinPad("Enter your PIN", Color(p.neon), PinMode.Enter(lock = profileLock(p.restricted, p.id)) { family.checkPin(p.id, it) }, onOk, onCancel, who = p)
     }
 }
 
@@ -398,3 +398,6 @@ internal fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, 
         }
     }
 }
+
+/** A viewer's successful unlock must never erase failed caretaker attempts. */
+internal fun profileLock(restricted: Boolean, id: String) = if (restricted) "viewer_$id" else "pin"

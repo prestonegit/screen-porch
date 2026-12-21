@@ -5,6 +5,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import app.screenporch.tv.data.Family
 import app.screenporch.tv.data.PinFree
@@ -25,7 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** PIN-free hours: after bedtime only grown-ups are up, so nothing asks for a PIN. */
+/** PIN-free hours: viewing may skip a PIN, caretaker approval may not. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w960dp-h540dp-television-mdpi-notouch-dpad")
 class PinFreeTest {
@@ -107,6 +113,33 @@ class PinFreeTest {
         pad(PinMode.Enter { false }) { passed++ }
         rule.waitForIdle()
         assertEquals(if (always) 1 else 0, passed)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun caretakerApprovalIsNeverSkipped() {
+        val family = Family.get(ApplicationProvider.getApplicationContext())
+        val now = PinFree.nowMinute()
+        family.savePinFree(PinFree((now + PinFree.DAY - 60) % PinFree.DAY, (now + 60) % PinFree.DAY))
+        assertTrue(family.pinsResting())
+        var passed = 0
+        family.passed("pin")
+        pad(PinMode.Enter(allowRest = false) { it == "1236" }) { passed++ }
+        rule.waitForIdle()
+        assertEquals(0, passed)
+        rule.onRoot().performKeyInput { repeat(4) { pressKey(Key.DirectionLeft) } }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithText("That didn’t match. Try again.").assertExists()
+        assertEquals(0, passed)
+        rule.onRoot().performKeyInput {
+            pressKey(Key.DirectionLeft)
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionRight)
+            pressKey(Key.DirectionDown)
+            pressKey(Key.DirectionRight)
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        assertEquals(1, passed)
     }
 
     @Test fun theRecoveryCodeIsNeverSkipped() {

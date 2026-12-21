@@ -377,7 +377,8 @@ fun PersonSetupStep(
                         FocusBox(c, Modifier.size(220.u, 160.u), fr = if (m == mine) first else null, selected = m == p.sessionMin, onClick = {
                             family.upsert(p.copy(sessionMin = m)); onNext()
                         }) {
-                            Words(lengthText(m), Size.LARGE, INK, neonFace = true)
+                            val label = if (m == 90) "90 min" else lengthText(m)
+                            Words(label, Size.LEAD, INK, bold = true)
                             if (m == p.sessionMin) CheckBadge(c, Modifier.align(Alignment.TopEnd).padding(Gap.S.u))
                         }
                     }
