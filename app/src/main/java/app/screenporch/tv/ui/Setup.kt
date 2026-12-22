@@ -76,8 +76,11 @@ private val AMBER get() = Themes.current.grownUp
 /** Darkens the top of the sky so words stay readable over it. */
 @Composable
 fun Scrim() {
-    val c = Themes.current.scrim
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to c, .7f to c.copy(alpha = c.alpha * .55f), 1f to Color.Transparent)))
+    val haze = LocalSky.current.haze
+    androidx.compose.runtime.DisposableEffect(haze) {
+        haze.pages++
+        onDispose { haze.pages-- }
+    }
 }
 
 /* ---------------------------------------------------------------- welcome */

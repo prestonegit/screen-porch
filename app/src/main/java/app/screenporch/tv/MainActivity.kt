@@ -627,6 +627,7 @@ private fun PorchApp(
 
     val animate = !reducedMotion && awake
     val tick = rememberAmbientTick(animate, lastInput)
+    val haze = remember { app.screenporch.tv.sky.Haze() }
 
     // Shown at once from the last load, refreshed in the background each time the launcher returns.
     val apps by produceState(appCache, resumeTick) { value = withContext(Dispatchers.IO) { repo.everything() }.also { appCache = it } }
@@ -684,7 +685,7 @@ private fun PorchApp(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val u = maxWidth.value / 1920f
         CompositionLocalProvider(
-            LocalScene provides sceneLook, LocalSky provides SkyEnv(skyLook, tick, animate), LocalU provides u,
+            LocalScene provides sceneLook, LocalSky provides SkyEnv(skyLook, tick, animate, haze), LocalU provides u,
             // "Just a home screen" sets up only the layout, folders and TV settings.
             LocalSetupSteps provides when {
                 family.setupDone -> null

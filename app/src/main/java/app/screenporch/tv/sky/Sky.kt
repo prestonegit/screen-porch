@@ -240,9 +240,15 @@ object SkyClock {
     }
 }
 
+/**
+ * The soft haze pages with words lay over the landscape. The page only asks for it; the sky paints it into its
+ * cached layer, because a full-screen gradient of its own costs the TV box a third of every frame.
+ */
+class Haze { internal var pages by mutableIntStateOf(0) }
+
 /** What the neon UI needs from the sky: the look, and the shared ambient tick (ms; 0 when still). */
 @Immutable
-data class SkyEnv(val look: SkyLook, val tick: State<Long>, val animate: Boolean)
+data class SkyEnv(val look: SkyLook, val tick: State<Long>, val animate: Boolean, val haze: Haze = Haze())
 
 val LocalSky = staticCompositionLocalOf<SkyEnv> { error("no sky") }
 
@@ -320,6 +326,10 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
 
     // Windows come on in small steps, and by day not at all: each step repaints the landscape.
     val introStep by remember { androidx.compose.runtime.derivedStateOf { kotlin.math.floor(intro.value * 12f) / 12f } }
+
+    val haze = LocalSky.current.haze
+    val hazy by androidx.compose.animation.core.animateFloatAsState(if (haze.pages > 0) 1f else 0f, tween(if (animate) 320 else 0), label = "haze")
+    val hazeColor = Themes.current.scrim
 
     Box(modifier.fillMaxSize()) {
     // The whole landscape in one cached layer: while only the highlight or the words move, the GPU copies one
@@ -405,9 +415,12 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
             }
         }
         }
+        if (hazy > 0f) Canvas(Modifier.fillMaxSize()) {
+            drawRect(Brush.verticalGradient(0f to hazeColor, .7f to hazeColor.copy(alpha = hazeColor.alpha * .55f), 1f to Color.Transparent), alpha = hazy)
+        }
     }
     // Over the cached landscape, so a bird's wingbeat never repaints it. They all stay above the land.
-    if (busy > 0f) Flyers(look, animate, Modifier.graphicsLayer { alpha = busy })
+    if (busy > 0f) Flyers(look, animate, Modifier.graphicsLayer { alpha = busy * (1f - hazeColor.alpha * .9f * hazy) })
     }
 }
 
