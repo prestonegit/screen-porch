@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,9 +71,11 @@ private val timeFmt = DateTimeFormatter.ofPattern("h:mm")
 
 /* ---------------------------------------------------------------- who's watching */
 
+/** [from]: whoever was just backed out of, so the highlight is still on them. */
 @Composable
-fun PickPerson(family: Family, now: ZonedDateTime, freeNote: String? = null, onPick: (Person) -> Unit) {
+fun PickPerson(family: Family, now: ZonedDateTime, freeNote: String? = null, from: String? = null, onPick: (Person) -> Unit) {
     val first = remember { FocusRequester() }
+    val start = remember { family.people.indexOfFirst { it.id == from }.coerceAtLeast(0) }
     RequestInitialFocus(first)
     BackHandler { }
     val sky = LocalSky.current
@@ -82,10 +85,10 @@ fun PickPerson(family: Family, now: ZonedDateTime, freeNote: String? = null, onP
         Column(Modifier.fillMaxWidth().padding(top = 200.u), horizontalAlignment = Alignment.CenterHorizontally) {
             Headline("Who's watching?", size = Size.DISPLAY)
             Spacer(Modifier.height(Gap.XXL.u))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap.XL.u), contentPadding = PaddingValues(horizontal = PAGE_X.u)) {
+            LazyRow(state = rememberLazyListState(start), horizontalArrangement = Arrangement.spacedBy(Gap.XL.u), contentPadding = PaddingValues(horizontal = PAGE_X.u)) {
                 items(family.people, key = { it.id }) { p ->
                     val i = family.people.indexOf(p)
-                    FocusBox(Color(p.neon), Modifier.width(300.u).heightIn(min = 340.u), fr = if (i == 0) first else null, onClick = { onPick(p) }) { f ->
+                    FocusBox(Color(p.neon), Modifier.width(300.u).heightIn(min = 340.u), fr = if (i == start) first else null, onClick = { onPick(p) }) { f ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
                             Avatar(p, 170.u, if (f) 1f else .65f)
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {

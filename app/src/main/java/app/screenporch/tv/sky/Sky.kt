@@ -458,7 +458,7 @@ private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
         if (!animate || !morning) return@LaunchedEffect
         kotlinx.coroutines.delay(4000)
         while (true) {
-            birdY = 160f + Random.nextFloat() * 120f
+            birdY = 158f + Random.nextFloat() * 12f // between the clock and the page's title, never through the words
             birdsAt = System.currentTimeMillis()
             AmbientRate.fastUntil = birdsAt + 22_000L
             kotlinx.coroutines.delay(90_000L + Random.nextLong(90_000L)) // every 1.5–3 min

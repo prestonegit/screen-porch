@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import app.screenporch.tv.data.Person
 import app.screenporch.tv.data.SessionStore
+import app.screenporch.tv.data.Verdict
 import app.screenporch.tv.data.limitsHold
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,6 +63,15 @@ class CaretakerLockTest {
         assertFalse("a kid's own PIN isn't enough", limitsHold(listOf(sam, leo)) { it == "leo" })
         assertTrue(limitsHold(listOf(sam, leo)) { it == "sam" })
         assertFalse("nobody to be the caretaker", limitsHold(listOf(leo)) { true })
+    }
+
+    @Test fun googlesAppsPageIsOnlyForPeopleWithEveryApp() {
+        val apps = "com.google.android.apps.tv.launcherx.guide.home.moreapps.ui.FullscreenAppsActivity"
+        assertTrue(HomeGuard.browsesStockHome(apps, Verdict.ASK_WHO))
+        assertTrue(HomeGuard.browsesStockHome(apps, Verdict.BLOCKED))
+        assertFalse(HomeGuard.browsesStockHome(apps, Verdict.ALLOW))
+        assertFalse("the quick panel stays", HomeGuard.browsesStockHome("com.google.android.apps.tv.launcherx.dashboard.DashboardHandler", Verdict.ASK_WHO))
+        assertFalse(HomeGuard.browsesStockHome(null, Verdict.ASK_WHO))
     }
 
     @Test fun onlyTheGuardCanSendTheGuardsMessages() {

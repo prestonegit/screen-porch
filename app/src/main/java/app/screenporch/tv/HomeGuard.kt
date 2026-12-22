@@ -176,7 +176,8 @@ class HomeGuard : AccessibilityService() {
             handler.removeCallbacks(tripWatch); handler.postDelayed(tripWatch, 1_000)
         }
         if (pkg in STOCK_HOMES) {
-            if (event.className?.toString() in HOME_ACTIVITIES) bring(null)
+            val cls = event.className?.toString()
+            if (cls in HOME_ACTIVITIES || browsesStockHome(cls, verdictOn(pkg))) bring(null)
             return
         }
         if (!isApp(pkg)) return // system overlays, keyboards, screensavers: not ours to judge
@@ -188,13 +189,18 @@ class HomeGuard : AccessibilityService() {
         check()
     }
 
+    private fun verdictOn(pkg: String): Verdict {
+        val family = Family.get(this)
+        val session = SessionStore.get(this)
+        return verdict(family.setupDone, family.people.any { it.restricted }, family.person(session.active), session.expired(), pkg)
+    }
+
     private fun check() {
         val pkg = current ?: return
         if (pkg == packageName || !awake()) return
         val family = Family.get(this)
         if (!family.setupDone) return
-        val session = SessionStore.get(this)
-        val v = verdict(family.setupDone, family.people.any { it.restricted }, family.person(session.active), session.expired(), pkg)
+        val v = verdictOn(pkg)
         if (pkg in GUARDED_SYSTEM && v != Verdict.ALLOW) {
             // Settings isn't on anyone's list, but caretakers need it (Wi-Fi drops, and so on): ask for a caretaker PIN.
             // With no caretaker PIN in the household there's nothing to ask for, so it stays open.
@@ -303,6 +309,13 @@ class HomeGuard : AccessibilityService() {
             "com.google.android.apps.tv.launcherx.home.HomeActivity",
             "com.google.android.tvlauncher.MainActivity",
         )
+        /**
+         * Google TV's own browsing pages (the remote's All Apps button opens "Your apps"): every app and
+         * its adverts, so only for people who may open everything. Its quick panel, sleep and setup
+         * screens live elsewhere and are left alone.
+         */
+        fun browsesStockHome(cls: String?, v: Verdict) =
+            v != Verdict.ALLOW && cls?.startsWith("com.google.android.apps.tv.launcherx.guide.") == true
     }
 }
 

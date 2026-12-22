@@ -621,6 +621,9 @@ private fun PorchApp(
         while (resumed && vpnApps.isNotEmpty()) { value = withContext(Dispatchers.IO) { vpn.connected() }; delay(3000) }
     }
 
+    /** Backed out of this person's PIN or "how long?": "who's watching?" keeps the highlight on them. */
+    var pickedLast by remember { mutableStateOf<String?>(null) }
+
     val animate = !reducedMotion && awake
     val tick = rememberAmbientTick(animate)
 
@@ -777,15 +780,16 @@ private fun PorchApp(
                         else go(if (family.layout == "folders") Screen.Folders else Screen.Layout)
                     }) { act.finishSetup() }
 
-                    Screen.Pick -> PickPerson(family, clockNow, freeNote(settings = false)) { act.pick(it) }
+                    Screen.Pick -> PickPerson(family, clockNow, freeNote(settings = false), from = pickedLast) { pickedLast = null; act.pick(it) }
                     is Screen.Unlock -> person(s.id)?.let { p ->
                         CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(p.id, s)) }) {
-                            UnlockPerson(p, family, { act.unlocked(p.id) }, { go(Screen.Pick) })
+                            UnlockPerson(p, family, { act.unlocked(p.id) }, { pickedLast = p.id; go(Screen.Pick) })
                         }
                     }
                     is Screen.Start -> person(s.id)?.let { p ->
                         CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
                             StartSession(p, family, s.extending, onStart = { act.started(p.id, it, s.extending) }, onCancel = {
+                                pickedLast = p.id
                                 go(if (s.extending) Screen.TimeUp(p.id) else Screen.Pick)
                             })
                         }
