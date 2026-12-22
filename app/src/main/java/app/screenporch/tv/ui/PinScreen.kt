@@ -72,7 +72,7 @@ import kotlin.math.sin
 /** Check an existing PIN, or make a new one (typed twice). */
 sealed interface PinMode {
     /** [lock] names the wrong-guess counter: every caretaker PIN screen shares one, so hopping between them doesn't help. */
-    class Enter(val lock: String = "pin", val check: (String) -> Boolean) : PinMode
+    class Enter(val lock: String = "pin", val allowRest: Boolean = lock != "recovery", val check: (String) -> Boolean) : PinMode
     class Create(val onSet: (String) -> Unit) : PinMode
 }
 
@@ -117,8 +117,8 @@ fun PinPad(
     below: (@Composable () -> Unit)? = null,
 ) {
     val family = Family.get(LocalContext.current)
-    // PIN-free hours: every PIN check passes by itself (not the recovery code, which only resets a PIN).
-    if (mode is PinMode.Enter && mode.lock != "recovery" && family.pinsResting()) {
+    // PIN-free hours are for viewing. Household changes and recovery still require proof.
+    if (mode is PinMode.Enter && mode.allowRest && family.pinsResting()) {
         LaunchedEffect(Unit) { onSuccess() }
         return
     }
@@ -212,6 +212,7 @@ fun PinPad(
     val status = when {
         locked -> "Too many tries. Try again in ${((lockedUntil - nowMs) / 1000) + 1} seconds."
         stage == Stage.Confirm -> "Once more, to be sure."
+        stage == Stage.Enter && misses > 0 && entered.isEmpty() && !busy -> "That didn’t match. Try again."
         mismatch -> "Those didn't match. Try again."
         else -> null
     }
@@ -279,6 +280,10 @@ fun PinPad(
                 }
             }
         }
+        // The pad isn't the usual move-and-press kind, so say how it works.
+        Spacer(Modifier.height(Gap.S.u))
+        Words("Up, down: choose a row", Size.CAPTION, QUIET, center = true)
+        Words("Left, OK, right: enter a number", Size.CAPTION, QUIET, center = true)
         // Kids press anything on screen, so the way out stays hidden until the PIN has really gone wrong,
         // and even then it's a quiet line of text (down from the last row reaches it).
         if (forgot != null && showsForgotPin(misses, locked)) {

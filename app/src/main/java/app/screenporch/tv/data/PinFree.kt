@@ -3,8 +3,8 @@ package app.screenporch.tv.data
 import java.util.Calendar
 
 /**
- * PIN-free hours: a daily window (say, after the kids' bedtime) when only grown-ups are up, so nothing
- * asks for a PIN, Android Settings included. [from] and [to] are minutes after midnight; the window may
+ * PIN-free hours: a daily window (say, after the kids' bedtime) when viewing and Android Settings
+ * skip PINs. Household management and recovery still need authorization. [from] and [to] are minutes after midnight; the window may
  * cross midnight (9:00 pm to 6:00 am). [on] false keeps the times for next time but asks for PINs as usual.
  */
 data class PinFree(val from: Int, val to: Int, val on: Boolean = true) {

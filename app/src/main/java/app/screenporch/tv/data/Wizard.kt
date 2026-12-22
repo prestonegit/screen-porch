@@ -2,22 +2,22 @@ package app.screenporch.tv.data
 
 /**
  * Setting up one person, a page at a time. A caretaker gets a kind and a PIN; a kid gets a kind,
- * their apps, how they start watching, then either a caretaker PIN (if none exists yet) and a
- * session length, or an optional PIN of their own.
+ * their apps, how they start watching, a caretaker PIN if none exists yet (limits don't hold without
+ * one), then a session length or an optional PIN of their own.
  */
 enum class PersonPage { KIND, PIN, APPS, START, CARETAKER_PIN, LENGTH }
 
 object PersonWizard {
-    /** The page after [page] for [p], or null when [p] is done. [caretakerPin]: some caretaker already has a PIN. */
+    /** The page after [page] for [p], or null when [p] is done. [caretakerPin]: some caretaker already has a PIN, or there's no caretaker to give one. */
     fun next(p: Person, page: PersonPage, caretakerPin: Boolean): PersonPage? = when (page) {
         PersonPage.KIND -> if (p.allApps) PersonPage.PIN else PersonPage.APPS
         PersonPage.APPS -> PersonPage.START
         PersonPage.START -> when {
-            !p.needsGrownUp -> PersonPage.PIN
-            caretakerPin -> PersonPage.LENGTH
-            else -> PersonPage.CARETAKER_PIN
+            !caretakerPin -> PersonPage.CARETAKER_PIN
+            p.needsGrownUp -> PersonPage.LENGTH
+            else -> PersonPage.PIN
         }
-        PersonPage.CARETAKER_PIN -> PersonPage.LENGTH
+        PersonPage.CARETAKER_PIN -> if (p.needsGrownUp) PersonPage.LENGTH else PersonPage.PIN
         PersonPage.PIN, PersonPage.LENGTH -> null
     }
 

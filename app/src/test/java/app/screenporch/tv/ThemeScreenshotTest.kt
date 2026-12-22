@@ -71,6 +71,7 @@ import app.screenporch.tv.ui.KeepHousehold
 import app.screenporch.tv.ui.keepWords
 import app.screenporch.tv.data.Standing
 import app.screenporch.tv.ui.PeopleStep
+import app.screenporch.tv.ui.VpnAppsScreen
 import app.screenporch.tv.ui.WelcomeScreen
 import app.screenporch.tv.ui.LayoutStep
 import app.screenporch.tv.ui.LocalSetupSteps
@@ -473,6 +474,34 @@ class ThemeScreenshotTest(
         }
         snapshot("home_free")
     }
+
+    private fun vpnHome(on: Boolean, name: String) {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val family = remember { demoFamily(ctx) }
+            val repo = remember { AppRepo(ctx) }
+            ThemedStage {
+                HomeScreen(family, family.people.first(), sampleApps, repo, fixedNow, week = null, minutesLeft = null, note = null,
+                    onFolder = {}, onSwitch = {}, onSettings = {}, vpnOn = on)
+            }
+        }
+        snapshot(name)
+    }
+
+    @Test fun homeWithVpnOn() = vpnHome(true, "home_vpn_on")
+
+    @Test fun choosingAVpn() {
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val repo = remember { AppRepo(ctx) }
+            ThemedStage {
+                VpnAppsScreen(listOf("Proton VPN", "WireGuard").map { TvApp("vpn.$it", it, null, null, ApplicationInfo.CATEGORY_UNDEFINED, false) }, repo) {}
+            }
+        }
+        snapshot("vpn_apps")
+    }
+
+    @Test fun homeWithVpnOff() = vpnHome(false, "home_vpn_off")
 
     /** One page of a kid's setup, on the demo family's first kid. */
     private fun wizardPage(page: PersonPage, name: String, plain: Boolean = false, noPins: Boolean = false) {

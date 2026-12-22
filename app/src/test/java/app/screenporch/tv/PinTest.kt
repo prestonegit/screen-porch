@@ -56,6 +56,15 @@ class PinTest {
         assertFalse(pins.check("mum", "1234"))
     }
 
+    @Test fun viewerSuccessDoesNotResetCaretakerFailures() {
+        val pins = store()
+        val caretaker = app.screenporch.tv.ui.profileLock(false, "caretaker")
+        assertEquals("pin", caretaker)
+        repeat(2) { pins.fail(caretaker, 3, 30_000) }
+        pins.passed(app.screenporch.tv.ui.profileLock(true, "viewer"))
+        assertEquals(now + 30_000, pins.fail(caretaker, 3, 30_000))
+    }
+
     // Lockout
 
     @Test fun locksAfterTheLastTryAndOpensWhenTheWaitIsOver() {

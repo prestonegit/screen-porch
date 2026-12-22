@@ -176,7 +176,13 @@ class HomeGuard : AccessibilityService() {
             handler.removeCallbacks(tripWatch); handler.postDelayed(tripWatch, 1_000)
         }
         if (pkg in STOCK_HOMES) {
-            if (event.className?.toString() in HOME_ACTIVITIES) bring(null)
+            val cls = event.className?.toString()
+            val v = verdictOn(pkg)
+            if (cls in HOME_ACTIVITIES || browsesStockHome(cls, v)) bring(null)
+            else if (isQuickPanel(cls)) {
+                val family = Family.get(this)
+                if (asksForPanelPin(v, SettingsPass.valid(), family.grownUpPinExists && !family.pinsResting())) closePanel(v)
+            }
             return
         }
         if (!isApp(pkg)) return // system overlays, keyboards, screensavers: not ours to judge
@@ -188,13 +194,18 @@ class HomeGuard : AccessibilityService() {
         check()
     }
 
+    private fun verdictOn(pkg: String): Verdict {
+        val family = Family.get(this)
+        val session = SessionStore.get(this)
+        return verdict(family.setupDone, family.people.any { it.restricted }, family.person(session.active), session.expired(), pkg)
+    }
+
     private fun check() {
         val pkg = current ?: return
         if (pkg == packageName || !awake()) return
         val family = Family.get(this)
         if (!family.setupDone) return
-        val session = SessionStore.get(this)
-        val v = verdict(family.setupDone, family.people.any { it.restricted }, family.person(session.active), session.expired(), pkg)
+        val v = verdictOn(pkg)
         if (pkg in GUARDED_SYSTEM && v != Verdict.ALLOW) {
             // Settings isn't on anyone's list, but caretakers need it (Wi-Fi drops, and so on): ask for a caretaker PIN.
             // With no caretaker PIN in the household there's nothing to ask for, so it stays open.
@@ -209,13 +220,29 @@ class HomeGuard : AccessibilityService() {
         }
     }
 
+    private var panelClosedAt = 0L
+
+    /**
+     * Google's quick panel, opened by someone it isn't for. Over a kid's show, Back closes just the panel
+     * so the show carries on; with nobody watching, Screen Porch comes back.
+     */
+    private fun closePanel(v: Verdict) {
+        // The panel can announce itself more than once: a second Back would land on the show.
+        val now = SystemClock.elapsedRealtime()
+        if (now - panelClosedAt < 1_000) return
+        panelClosedAt = now
+        Diag.event("guard.panel.closed")
+        if (v == Verdict.BLOCKED && current != null && current != packageName) performGlobalAction(GLOBAL_ACTION_BACK) else bring(null)
+        badge?.show("Quick settings need a caretaker signed in", 4_000)
+    }
+
     private fun bring(reason: String?) {
         badge?.hide() // never leave "1 minute left" floating over Screen Porch's own screens
         current = packageName
         startActivity(
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                .apply { if (reason != null) putExtra(EXTRA_REASON, reason) }
+                .apply { if (reason != null) putExtra(EXTRA_REASON, reason).putExtra(EXTRA_SENDER, sender) }
         )
     }
 
@@ -225,7 +252,7 @@ class HomeGuard : AccessibilityService() {
         startActivity(
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                .putExtra(EXTRA_REASON, REASON_SETTINGS).putExtra(EXTRA_PKG, pkg).putExtra(EXTRA_CLASS, cls)
+                .putExtra(EXTRA_REASON, REASON_SETTINGS).putExtra(EXTRA_SENDER, sender).putExtra(EXTRA_PKG, pkg).putExtra(EXTRA_CLASS, cls)
         )
     }
 
@@ -265,6 +292,11 @@ class HomeGuard : AccessibilityService() {
             return running && android.content.ComponentName(ctx, HomeGuard::class.java) in enabled
         }
 
+        /** New each time the app starts and never leaves it: proves an intent came from the guard. */
+        private val sender = java.util.UUID.randomUUID().toString()
+        private const val EXTRA_SENDER = "sender"
+        fun sent(intent: Intent) = intent.getStringExtra(EXTRA_SENDER) == sender
+
         const val EXTRA_REASON = "reason"
         const val REASON_TIME_UP = "time_up"
         const val REASON_BLOCKED = "blocked"
@@ -298,6 +330,20 @@ class HomeGuard : AccessibilityService() {
             "com.google.android.apps.tv.launcherx.home.HomeActivity",
             "com.google.android.tvlauncher.MainActivity",
         )
+        /**
+         * Google TV's own browsing pages (the remote's All Apps button opens "Your apps"): every app and
+         * its adverts, so only for people who may open everything. Its sleep and setup screens live
+         * elsewhere and are left alone; the quick panel has its own rule ([asksForPanelPin]).
+         */
+        fun browsesStockHome(cls: String?, v: Verdict) =
+            v != Verdict.ALLOW && cls?.startsWith("com.google.android.apps.tv.launcherx.guide.") == true
+
+        /** Google TV's quick panel, from the remote's settings button: Wi-Fi, Bluetooth, accessibility, accounts. */
+        fun isQuickPanel(cls: String?) = cls?.startsWith("com.google.android.apps.tv.launcherx.dashboard.") == true
+
+        /** The panel holds the same switches as Android's settings, so it follows the same rule. */
+        fun asksForPanelPin(v: Verdict, passValid: Boolean, grownUpPinExists: Boolean) =
+            v != Verdict.ALLOW && !passValid && grownUpPinExists
     }
 }
 

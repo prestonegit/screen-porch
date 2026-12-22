@@ -61,14 +61,16 @@ class Family private constructor(ctx: Context) : app.screenporch.tv.RecoveryHous
 
     fun newPerson(): Person {
         val n = people.size
+        // Limits need a caretaker PIN: until there is one, someone added later starts with every app.
+        val open = n == 0 || (setupDone && !grownUpPinExists)
         // The usual first two: the caretaker with every app, then the little ones who need them to start.
         return Person(
             id = UUID.randomUUID().toString(),
             name = DEFAULT_NAMES.getOrNull(n)?.takeIf { d -> people.none { it.name == d } } ?: "Person ${n + 1}",
             avatar = n % AVATAR_COUNT,
             color = n % PERSON_COLORS.size,
-            allApps = n == 0,
-            needsGrownUp = n != 0,
+            allApps = open,
+            needsGrownUp = !open,
         )
     }
 
@@ -108,6 +110,7 @@ class Family private constructor(ctx: Context) : app.screenporch.tv.RecoveryHous
     fun checkRecovery(code: String) = pins.check(PinStore.RECOVERY, code)
     /** Makes a new code (the old one stops working) and returns it, to show the caretaker once. */
     override fun newRecovery(): String = PinStore.newRecoveryCode().also { pins.set(PinStore.RECOVERY, it) }
+    override fun spendRecovery() = pins.clear(PinStore.RECOVERY)
     /** A caretaker has a PIN but no recovery code has been shown yet (new PIN, or set before codes existed). */
     override val needsRecovery get() = grownUpPinExists && !hasRecovery
 
@@ -128,7 +131,7 @@ class Family private constructor(ctx: Context) : app.screenporch.tv.RecoveryHous
     /** PIN-free hours, or null if nobody has set them up. */
     var pinFree by mutableStateOf(PinFree.decode(prefs.getString("pin_free", null))); private set
     fun savePinFree(w: PinFree) { pinFree = w; prefs.edit().putString("pin_free", w.encode()).apply() }
-    /** Inside PIN-free hours: nothing asks for a PIN (the recovery code still works as ever). */
+    /** Inside PIN-free hours, viewing can skip PINs. */
     fun pinsResting(minute: Int = PinFree.nowMinute()) = pinFree?.covers(minute) == true
 
     fun chooseLayout(l: String) { layout = l; prefs.edit().putString("layout", l).apply() }

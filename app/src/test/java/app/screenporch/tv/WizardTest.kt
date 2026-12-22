@@ -39,6 +39,9 @@ class WizardTest {
         assertEquals(listOf(PersonPage.KIND, PersonPage.APPS, PersonPage.START, PersonPage.LENGTH), walk(kid, caretakerPin = true))
     }
 
+    @Test fun aKidWhoStartsAloneStillNeedsACaretakerPinFirst() =
+        assertEquals(listOf(PersonPage.KIND, PersonPage.APPS, PersonPage.START, PersonPage.CARETAKER_PIN, PersonPage.PIN), walk(freeKid, caretakerPin = false))
+
     @Test fun aKidWhoStartsAloneGetsAnOptionalOwnPinAndNoLength() =
         assertEquals(listOf(PersonPage.KIND, PersonPage.APPS, PersonPage.START, PersonPage.PIN), walk(freeKid, caretakerPin = true))
 
@@ -78,6 +81,8 @@ class WizardTest {
         family.seedSolo()
         family.remove(family.people.single().id)
         val first = family.newPerson().also(family::upsert)
+        assertTrue("limits wait for a caretaker PIN once setup is done", family.newPerson().allApps)
+        family.setPin(first.id, "1111")
         val second = family.newPerson().also(family::upsert)
         val third = family.newPerson()
         assertEquals("Big Kids", first.name)
@@ -85,6 +90,7 @@ class WizardTest {
         assertEquals("Little Kids", second.name)
         assertFalse(second.allApps); assertTrue(second.needsGrownUp)
         assertEquals("Person 3", third.name)
+        family.clearPin(first.id)
     }
 
     @Test fun googleTvSkipsChoosingAHomeAppOnceTheGuardIsOn() {

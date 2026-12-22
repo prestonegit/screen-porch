@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.limitsHold
 import app.screenporch.tv.data.possessive
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.PERSON_COLORS
@@ -75,8 +76,11 @@ private val AMBER get() = Themes.current.grownUp
 /** Darkens the top of the sky so words stay readable over it. */
 @Composable
 fun Scrim() {
-    val c = Themes.current.scrim
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to c, .7f to c.copy(alpha = c.alpha * .55f), 1f to Color.Transparent)))
+    val haze = LocalSky.current.haze
+    androidx.compose.runtime.DisposableEffect(haze) {
+        haze.pages++
+        onDispose { haze.pages-- }
+    }
 }
 
 /* ---------------------------------------------------------------- welcome */
@@ -272,7 +276,7 @@ fun PersonSetupStep(
 ) {
     val p = family.people.getOrNull(index) ?: run { LaunchedEffect(Unit) { onNext() }; return }
     val c = Color(p.neon)
-    fun forward(q: Person) { PersonWizard.next(q, page, family.grownUpPinExists)?.let(onPage) ?: onNext() }
+    fun forward(q: Person) { PersonWizard.next(q, page, family.grownUpPinExists || family.people.none { it.allApps })?.let(onPage) ?: onNext() }
     fun choose(q: Person) { family.upsert(q); forward(q) }
     fun backward() { PersonWizard.back(p, page)?.let(onPage) ?: onBack() }
     BackHandler { backward() }
@@ -298,7 +302,7 @@ fun PersonSetupStep(
                 val caretakerFor = p.allApps
                 OwnPin(
                     family, p,
-                    why = if (caretakerFor) "Recommended. ${p.name.possessive} PIN starts watching for the kids and opens Settings. Without a caretaker PIN, anyone can start."
+                    why = if (caretakerFor) "${p.name.possessive} PIN starts watching for the kids and opens Settings. " + if (family.people.any { it.restricted }) "App limits need one." else "You can skip it if nobody has limits."
                     else "Optional. A PIN keeps others out of ${p.name.possessive} profile.",
                     doneLabel = doneLabel,
                     onDone = { forward(p) },
@@ -350,17 +354,12 @@ fun PersonSetupStep(
                 val grownUp = family.people.first { it.allApps }
                 PinPad(
                     title = "${grownUp.name.possessive} PIN",
-                    note = "A caretaker's PIN starts ${p.name.possessive} watching. Choose one for ${grownUp.name}.",
+                    note = (if (p.needsGrownUp) "A caretaker's PIN starts ${p.name.possessive} watching." else "A caretaker's PIN keeps ${p.name} to their own apps.") + " Choose one for ${grownUp.name}.",
                     who = grownUp,
                     color = Color(grownUp.neon),
                     mode = PinMode.Create { family.setPin(grownUp.id, it) },
                     onSuccess = { forward(p) },
                     onCancel = { backward() },
-                    below = {
-                        Pill("Let ${p.name} start on their own", color = QUIET, strong = false) {
-                            family.upsert(p.copy(needsGrownUp = false)); onPage(PersonPage.PIN)
-                        }
-                    },
                 )
             }
 
@@ -377,7 +376,8 @@ fun PersonSetupStep(
                         FocusBox(c, Modifier.size(220.u, 160.u), fr = if (m == mine) first else null, selected = m == p.sessionMin, onClick = {
                             family.upsert(p.copy(sessionMin = m)); onNext()
                         }) {
-                            Words(lengthText(m), Size.LARGE, INK, neonFace = true)
+                            val label = if (m == 90) "90 min" else lengthText(m)
+                            Words(label, Size.LEAD, INK, bold = true)
                             if (m == p.sessionMin) CheckBadge(c, Modifier.align(Alignment.TopEnd).padding(Gap.S.u))
                         }
                     }
@@ -453,7 +453,8 @@ private fun OwnPin(family: Family, p: Person, why: String, doneLabel: String, on
             mode = PinMode.Create { family.setPin(p.id, it) },
             onSuccess = onDone,
             onCancel = onBack,
-            below = { Pill("Skip, no PIN", color = QUIET, strong = false, onClick = onDone) },
+            // Limits need a caretaker's PIN: once anyone has them, the last one can't be skipped.
+            below = if (!p.allApps || limitsHold(family.people, family::hasPin)) ({ Pill("Skip, no PIN", color = QUIET, strong = false, onClick = onDone) }) else null,
         )
     }
 }

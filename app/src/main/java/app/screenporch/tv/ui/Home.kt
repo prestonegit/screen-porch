@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,13 +66,16 @@ import java.util.Locale
 import java.time.format.DateTimeFormatter
 
 private val AMBER get() = Themes.current.clock
+private val TEAL get() = Themes.current.second
 private val timeFmt = DateTimeFormatter.ofPattern("h:mm")
 
 /* ---------------------------------------------------------------- who's watching */
 
+/** [from]: whoever was just backed out of, so the highlight is still on them. */
 @Composable
-fun PickPerson(family: Family, now: ZonedDateTime, freeNote: String? = null, onPick: (Person) -> Unit) {
+fun PickPerson(family: Family, now: ZonedDateTime, freeNote: String? = null, from: String? = null, onPick: (Person) -> Unit) {
     val first = remember { FocusRequester() }
+    val start = remember { family.people.indexOfFirst { it.id == from }.coerceAtLeast(0) }
     RequestInitialFocus(first)
     BackHandler { }
     val sky = LocalSky.current
@@ -81,10 +85,10 @@ fun PickPerson(family: Family, now: ZonedDateTime, freeNote: String? = null, onP
         Column(Modifier.fillMaxWidth().padding(top = 200.u), horizontalAlignment = Alignment.CenterHorizontally) {
             Headline("Who's watching?", size = Size.DISPLAY)
             Spacer(Modifier.height(Gap.XXL.u))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap.XL.u), contentPadding = PaddingValues(horizontal = PAGE_X.u)) {
+            LazyRow(state = rememberLazyListState(start), horizontalArrangement = Arrangement.spacedBy(Gap.XL.u), contentPadding = PaddingValues(horizontal = PAGE_X.u)) {
                 items(family.people, key = { it.id }) { p ->
                     val i = family.people.indexOf(p)
-                    FocusBox(Color(p.neon), Modifier.width(300.u).heightIn(min = 340.u), fr = if (i == 0) first else null, onClick = { onPick(p) }) { f ->
+                    FocusBox(Color(p.neon), Modifier.width(300.u).heightIn(min = 340.u), fr = if (i == start) first else null, onClick = { onPick(p) }) { f ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {
                             Avatar(p, 170.u, if (f) 1f else .65f)
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -114,7 +118,7 @@ fun PickPerson(family: Family, now: ZonedDateTime, freeNote: String? = null, onP
 fun UnlockPerson(p: Person, family: Family, onOk: () -> Unit, onCancel: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Scrim()
-        PinPad("Enter your PIN", Color(p.neon), PinMode.Enter { family.checkPin(p.id, it) }, onOk, onCancel, who = p)
+        PinPad("Enter your PIN", Color(p.neon), PinMode.Enter(lock = profileLock(p.restricted, p.id)) { family.checkPin(p.id, it) }, onOk, onCancel, who = p)
     }
 }
 
@@ -212,6 +216,9 @@ fun HomeScreen(
     onSwitch: () -> Unit,
     onSettings: () -> Unit,
     showPerson: Boolean = true,
+    /** Whether the TV's VPN is connected; null when there's no VPN app. */
+    vpnOn: Boolean? = null,
+    onVpn: () -> Unit = {},
 ) {
     BackHandler { }
     val sky = LocalSky.current
@@ -235,6 +242,7 @@ fun HomeScreen(
             if (minutesLeft != null) {
                 Themes.current.renderer.MinutesLeftBadge(minutesLeft)
             }
+            if (vpnOn != null && !p.restricted) VpnChip(vpnOn, onVpn)
             if (!p.restricted) TopIcon(Themes.current.icons.gear, "Settings", onSettings)
             NeonText(now.format(timeFmt), AMBER, displaySize(56).us, Modifier.padding(start = Gap.S.u), daylit = sky.look.daylit)
         }
@@ -263,6 +271,19 @@ fun HomeScreen(
                 .mapIndexed { i, e -> Triple(apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key, e.value, rank[i]) }
             // Rests on the porch handrail (its top bar is 46 px up) rather than cutting through the posts.
             ScreenTimePanel(p, week, groups, now, Modifier.align(Alignment.BottomCenter).padding(bottom = 46.u))
+        }
+    }
+}
+
+/** "VPN on" with a filled dot, or "VPN off" with a hollow one, so it never rests on colour alone. OK opens the VPN's app, or a choice of them. */
+@Composable
+private fun VpnChip(on: Boolean, onClick: () -> Unit) {
+    val label = if (on) "VPN on" else "VPN off"
+    val dot = themedCorners(999)
+    FocusBox(PINK, Modifier.semantics { contentDescription = "$label. Open your VPN" }, shape = themedCorners(999), onClick = onClick) {
+        Row(Modifier.padding(horizontal = Gap.M.u, vertical = Gap.S.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+            Box(Modifier.size(18.u).clip(dot).then(if (on) Modifier.background(TEAL) else Modifier.border(3.u, QUIET, dot)))
+            Words(label, Size.BODY, if (on) INK else QUIET)
         }
     }
 }
@@ -333,6 +354,17 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
     }
 }
 
+/** More than one VPN app on this TV: choose which to open. */
+@Composable
+fun VpnAppsScreen(apps: List<TvApp>, repo: AppRepo, onBack: () -> Unit) {
+    BackHandler { onBack() }
+    Box(Modifier.fillMaxSize()) {
+        Scrim()
+        Headline("Which VPN?", modifier = Modifier.padding(top = PAGE_TOP.u, start = PAGE_X.u))
+        AppGrid(apps, repo, Modifier.padding(top = 280.u), centered = apps.size < 5)
+    }
+}
+
 /**
  * This week's screen time, read from across the room: the total, the top three apps each with its
  * own colour tab and time, and a bar per day with its initial. One line of facts, no legend to decode.
@@ -398,3 +430,6 @@ internal fun ScreenTimePanel(p: Person, week: Week, groups: List<Triple<String, 
         }
     }
 }
+
+/** A viewer's successful unlock must never erase failed caretaker attempts. */
+internal fun profileLock(restricted: Boolean, id: String) = if (restricted) "viewer_$id" else "pin"

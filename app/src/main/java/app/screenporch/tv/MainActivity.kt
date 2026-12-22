@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -59,6 +60,7 @@ import androidx.core.content.ContextCompat
 import app.screenporch.tv.data.AppRepo
 import app.screenporch.tv.data.Diag
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.limitsHold
 import app.screenporch.tv.data.possessive
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
@@ -68,6 +70,7 @@ import app.screenporch.tv.data.SessionStore
 import app.screenporch.tv.data.Standing
 import app.screenporch.tv.data.Tally
 import app.screenporch.tv.data.TvApp
+import app.screenporch.tv.data.Vpn
 import app.screenporch.tv.data.Week
 import app.screenporch.tv.data.Rest
 import app.screenporch.tv.data.restAt
@@ -111,6 +114,7 @@ import app.screenporch.tv.ui.SupportScreen
 import app.screenporch.tv.ui.TimeUpScreen
 import app.screenporch.tv.ui.caretakerPinTitle
 import app.screenporch.tv.ui.UnlockPerson
+import app.screenporch.tv.ui.VpnAppsScreen
 import app.screenporch.tv.ui.WelcomeScreen
 import app.screenporch.tv.ui.LocalSetupSteps
 import app.screenporch.tv.ui.welcomeHouseholdNote
@@ -120,6 +124,7 @@ import app.screenporch.tv.ui.recapLine
 import app.screenporch.tv.ui.setupNote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -155,6 +160,8 @@ sealed interface Screen {
     data class Home(val id: String) : Screen
     data class FolderOpen(val id: String, val folder: Folder) : Screen
     data class TimeUp(val id: String) : Screen
+    /** More than one VPN app: which to open. */
+    data class VpnApps(val id: String) : Screen
     /** The Household Key: get it, go down to the free home screen, or (while there's time) later; then carry on to [next]. */
     data class Keep(val next: Screen, val keepId: String?) : Screen
     /** Forgot PIN: the recovery code, then a new PIN for [id] (a caretaker), then back to [back]. */
@@ -171,13 +178,39 @@ sealed interface Screen {
     data class SettingsPin(val pkg: String, val cls: String?, val back: Screen) : Screen
     /** Caretaker PIN guard before Support info. */
     data object SupportPin : Screen
+    data class Manage(val home: Home) : Screen
+    data class ConfirmFree(val offer: Keep) : Screen
+    data class ConfirmShow(val offer: ShowCode) : Screen
     /** On-device diagnostics summary and offline QR code for support. */
     data object Support : Screen
 }
 
+/** Household settings: reached only through a caretaker PIN, when there is one. */
+private val Screen.caretakerOnly get() = this is Screen.Settings || this is Screen.PersonSettings || this is Screen.PersonPin ||
+    this is Screen.SettingsFolders || this is Screen.PinFree || this is Screen.Support || this is Screen.SupportPin ||
+    (this is Screen.EditPerson && !inSetup)
+
+/**
+ * Where this screen goes once the caretaker who opened it may have walked away: household settings close
+ * to [home], and nothing left open can lead back into them without the PIN.
+ */
+internal fun Screen.lockedUp(home: () -> Screen): Screen = when {
+    caretakerOnly -> home()
+    this is Screen.Finish -> if (back == null) this else copy(back = back.lockedUp(home))
+    this is Screen.Keep -> copy(next = next.lockedUp(home))
+    this is Screen.ShowCode -> copy(next = next.lockedUp(home))
+    this is Screen.ConfirmShow -> offer.lockedUp(home)
+    this is Screen.ConfirmFree -> offer.lockedUp(home)
+    this is Screen.SettingsPin -> copy(back = back.lockedUp(home))
+    this is Screen.Recover -> copy(back = back.lockedUp(home))
+    // The recovery code was typed for this visit only.
+    this is Screen.NewPin -> back.lockedUp(home)
+    else -> this
+}
+
 /** Screens full of rows and app tiles: the sky goes plain behind them (no town, moon or clouds to read through). */
 private val Screen.busy get() = this is Screen.Settings || this is Screen.PersonSettings || this is Screen.SettingsFolders || this is Screen.PinFree ||
-    this is Screen.Folders || (this is Screen.PersonSetup && page == PersonPage.APPS) || this is Screen.FolderOpen || this is Screen.Keep
+    this is Screen.Folders || (this is Screen.PersonSetup && page == PersonPage.APPS) || this is Screen.FolderOpen || this is Screen.VpnApps || this is Screen.Keep
 
 class MainActivity : ComponentActivity() {
     private lateinit var family: Family
@@ -204,6 +237,11 @@ class MainActivity : ComponentActivity() {
             session.end()
             screen = entry()
         }
+    }
+
+    /** Left alone, sent to the background, or Home pressed: household settings ask for the PIN again. */
+    private fun lockUp() {
+        if (family.setupDone && family.grownUpPinExists) screen = screen.lockedUp(::entry)
     }
 
     /** Where to land when nothing else says so. */
@@ -252,15 +290,18 @@ class MainActivity : ComponentActivity() {
         val screenTime = ScreenTime(applicationContext)
         val reduced = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
+        window.setBackgroundDrawable(null) // the sky covers it all: painting a colour under it costs every frame
         setContent {
             // Remember where setup is, so a trip to Android Settings (or a restart) comes back here.
             LaunchedEffect(screen) { spotOf(screen)?.let(family::saveSetupSpot) }
-            LaunchedEffect(lastInput, resumed) {
+            // Button presses are followed here, not read while composing: that rebuilt the whole screen on every press.
+            LaunchedEffect(resumed) { snapshotFlow { lastInput }.collectLatest {
                 rest = Rest.AWAKE
-                if (!resumed || !family.setupDone) return@LaunchedEffect
+                if (!resumed || !family.setupDone) return@collectLatest
                 while (true) {
                     val idle = SystemClock.elapsedRealtime() - lastInput
                     rest = restAt(idle)
+                    if (rest != Rest.AWAKE) lockUp()
                     if (rest == Rest.OFF) {
                         // Off the way the power button does it; with no guard, the box's own timer is next.
                         Diag.event(if (HomeGuard.turnOff()) "rest.off" else "rest.off.unavailable")
@@ -268,7 +309,7 @@ class MainActivity : ComponentActivity() {
                     }
                     delay(untilNextRest(idle))
                 }
-            }
+            } }
             PorchApp(
                 screen = screen,
                 go = { screen = it },
@@ -281,7 +322,7 @@ class MainActivity : ComponentActivity() {
                 note = note,
                 resumeTick = resumeTick,
                 resumed = resumed,
-                lastInput = lastInput,
+                lastInput = { lastInput },
                 rest = rest,
                 debugHour = debugHour,
                 reducedMotion = reduced,
@@ -330,7 +371,11 @@ class MainActivity : ComponentActivity() {
         }
         /** A caretaker opening Settings is on their own time: in the week to choose, a good moment to ask. */
         fun settings(p: Person) {
-            screen = if (plan.standing() == Standing.GRACE) gate(Screen.Settings, p.id, calm = true) else Screen.Settings
+            if (family.grownUpPinExists) screen = Screen.Manage(Screen.Home(p.id))
+            else enterSettings(p.id)
+        }
+        private fun enterSettings(id: String) {
+            screen = if (plan.standing() == Standing.GRACE) gate(Screen.Settings, id, calm = true) else Screen.Settings
         }
         /** Settings' "Household Key": buy early, before anyone has to choose. */
         fun householdKey() { screen = keep(Screen.Settings, null) }
@@ -355,18 +400,32 @@ class MainActivity : ComponentActivity() {
             }
         }
         fun withCode(next: Screen) = this@MainActivity.withCode(next)
-        fun revealCode(s: Screen.ShowCode) { screen = recovery.reveal(s) }
+        fun requestFree(s: Screen.Keep) {
+            if (family.grownUpPinExists) screen = Screen.ConfirmFree(s)
+            else s.keepId?.let(::goFree)
+        }
+
+        // Reject delayed PIN callbacks after Back, sleep, or a change of screen.
+        fun authorized(challenge: Screen) {
+            if (screen !== challenge || !resumed) return
+            when (challenge) {
+                is Screen.Manage -> enterSettings(challenge.home.id)
+                is Screen.ConfirmFree -> challenge.offer.keepId?.let(::goFree)
+                is Screen.ConfirmShow -> screen = recovery.reveal(challenge.offer)
+                else -> return
+            }
+        }
         fun leaveCode(s: Screen.ShowCode) { screen = recovery.leave(s) }
         /** Whose PIN the recovery code resets: the caretaker who forgot it, else the first caretaker. */
         fun recoverFor(id: String?) = id?.takeIf { family.person(it)?.allApps == true } ?: firstGrownUp()?.id
-        /** A new caretaker PIN after the recovery code: that code is used up, so a fresh one is offered. */
+        /** A new caretaker PIN after the recovery code: that code stops working, and a fresh one is offered. */
         fun newPin(id: String, pin: String, back: Screen) {
             family.setPin(id, pin)
             Diag.event("pin.recover")
             screen = recovery.afterRecovered(id, back)
         }
         /** Down to the free home screen. */
-        fun goFree(id: String) {
+        private fun goFree(id: String) {
             family.goFree(id)
             session.end(); session.start(id, null)
             screen = Screen.Home(id)
@@ -401,7 +460,13 @@ class MainActivity : ComponentActivity() {
         }
         fun switchPerson() { session.end(); screen = Screen.Pick }
         fun finishSetup() {
-            if (!app.screenporch.tv.data.canFinishSetup(family.people.any { it.restricted }, HomeGuard.ready(this@MainActivity))) return
+            val restricted = family.people.any { it.restricted }
+            if (!limitsHold(family.people, family::hasPin)) {
+                val caretaker = family.people.indexOfFirst { it.allApps }
+                screen = if (caretaker >= 0) Screen.PersonSetup(caretaker, PersonPage.PIN) else Screen.People
+                return
+            }
+            if (!app.screenporch.tv.data.canFinishSetup(restricted, HomeGuard.ready(this@MainActivity))) return
             family.finishSetup(); Diag.event("setup.done"); screen = entry()
         }
     }
@@ -412,7 +477,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readIntent(intent: Intent?) {
-        when (intent?.getStringExtra(HomeGuard.EXTRA_REASON)) {
+        // This activity is exported, so any app can start it: only the guard's own messages count.
+        when (intent?.takeIf(HomeGuard::sent)?.getStringExtra(HomeGuard.EXTRA_REASON)) {
             HomeGuard.REASON_TIME_UP -> session.active?.let { screen = Screen.TimeUp(it) }
             HomeGuard.REASON_WAKE -> screen = entry() // the box just woke: start from "who's watching?"
             HomeGuard.REASON_SETTINGS -> {
@@ -424,10 +490,10 @@ class MainActivity : ComponentActivity() {
                 if (p != null) { screen = Screen.Home(p.id); note = "That app isn't on ${p.name.possessive} list"; tally.blockedApp() }
             }
             null -> when (val s = screen) {
-                is Screen.FolderOpen -> screen = entry() // Home pressed inside a folder
+                is Screen.FolderOpen, is Screen.VpnApps -> screen = entry() // Home pressed inside a folder
                 // Home on the time's-up drawing: the caretaker's way to "More time for …?" (Back does the same).
                 is Screen.TimeUp -> screen = Screen.Start(s.id, extending = true)
-                else -> Unit
+                else -> lockUp()
             }
         }
         if (BuildConfig.DEBUG && intent != null) {
@@ -479,6 +545,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         note = null
         (screen as? Screen.ShowCode)?.let { screen = recovery.hide(it) }
+        lockUp()
     }
 
     /** While the calm drawing is up, a press only brings the screen back: it doesn't open anything. */
@@ -527,7 +594,7 @@ private fun PorchApp(
     note: String?,
     resumeTick: Int,
     resumed: Boolean,
-    lastInput: Long,
+    lastInput: () -> Long,
     rest: Rest,
     debugHour: Float,
     reducedMotion: Boolean,
@@ -540,11 +607,13 @@ private fun PorchApp(
     } else now
     val look = SkyClock.look(clockNow, BuildConfig.SKY_LAT, BuildConfig.SKY_LON)
 
-    val awake by produceState(true, lastInput, resumed) {
-        value = resumed
-        if (resumed) {
-            delay((SETTLE_MS - (SystemClock.elapsedRealtime() - lastInput)).coerceAtLeast(0))
-            value = false
+    val awake by produceState(true, resumed) {
+        snapshotFlow { lastInput() }.collectLatest { pressed ->
+            value = resumed
+            if (resumed) {
+                delay((SETTLE_MS - (SystemClock.elapsedRealtime() - pressed)).coerceAtLeast(0))
+                value = false
+            }
         }
     }
     val ctx = LocalContext.current
@@ -552,8 +621,18 @@ private fun PorchApp(
         while (resumed) { value = HomeGuard.ready(ctx); delay(1000) }
     }
 
+    val vpn = remember { Vpn(ctx) }
+    val vpnApps by produceState(emptySet<String>(), resumeTick) { value = withContext(Dispatchers.IO) { vpn.apps(repo.launchable()) } }
+    val vpnOn by produceState(false, resumed, vpnApps) {
+        while (resumed && vpnApps.isNotEmpty()) { value = withContext(Dispatchers.IO) { vpn.connected() }; delay(3000) }
+    }
+
+    /** Backed out of this person's PIN or "how long?": "who's watching?" keeps the highlight on them. */
+    var pickedLast by remember { mutableStateOf<String?>(null) }
+
     val animate = !reducedMotion && awake
-    val tick = rememberAmbientTick(animate)
+    val tick = rememberAmbientTick(animate, lastInput)
+    val haze = remember { app.screenporch.tv.sky.Haze() }
 
     // Shown at once from the last load, refreshed in the background each time the launcher returns.
     val apps by produceState(appCache, resumeTick) { value = withContext(Dispatchers.IO) { repo.everything() }.also { appCache = it } }
@@ -611,7 +690,7 @@ private fun PorchApp(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val u = maxWidth.value / 1920f
         CompositionLocalProvider(
-            LocalScene provides sceneLook, LocalSky provides SkyEnv(skyLook, tick, animate), LocalU provides u,
+            LocalScene provides sceneLook, LocalSky provides SkyEnv(skyLook, tick, animate, haze), LocalU provides u,
             // "Just a home screen" sets up only the layout, folders and TV settings.
             LocalSetupSteps provides when {
                 family.setupDone -> null
@@ -641,7 +720,8 @@ private fun PorchApp(
                         onAdd = { act.addPerson(Screen.People) { go(Screen.EditPerson(family.newPerson(), isNew = true)) } },
                         onNext = { go(if (householdOpen) Screen.PersonSetup(0) else Screen.Layout) },
                         // Setting up: say how long profiles for everyone are free, before anyone adds them.
-                        freeNote = if (Plan.mayStart(standing) && standing != Standing.KEY) setupNote(plan.trialEndsAt, zone) else freeNote(settings = true),
+                        freeNote = if (family.people.isNotEmpty() && family.people.all { it.restricted }) "Someone needs to be a caretaker, with a PIN, before setup can finish."
+                        else if (Plan.mayStart(standing) && standing != Standing.KEY) setupNote(plan.trialEndsAt, zone) else freeNote(settings = true),
                     )
                     is Screen.EditPerson -> EditPersonScreen(family, s.draft, s.isNew, inSetup = s.inSetup) {
                         // From Settings: back to their page once they exist (a new person left unsaved goes back to Settings).
@@ -707,15 +787,16 @@ private fun PorchApp(
                         else go(if (family.layout == "folders") Screen.Folders else Screen.Layout)
                     }) { act.finishSetup() }
 
-                    Screen.Pick -> PickPerson(family, clockNow, freeNote(settings = false)) { act.pick(it) }
+                    Screen.Pick -> PickPerson(family, clockNow, freeNote(settings = false), from = pickedLast) { pickedLast = null; act.pick(it) }
                     is Screen.Unlock -> person(s.id)?.let { p ->
                         CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(p.id, s)) }) {
-                            UnlockPerson(p, family, { act.unlocked(p.id) }, { go(Screen.Pick) })
+                            UnlockPerson(p, family, { act.unlocked(p.id) }, { pickedLast = p.id; go(Screen.Pick) })
                         }
                     }
                     is Screen.Start -> person(s.id)?.let { p ->
                         CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
                             StartSession(p, family, s.extending, onStart = { act.started(p.id, it, s.extending) }, onCancel = {
+                                pickedLast = p.id
                                 go(if (s.extending) Screen.TimeUp(p.id) else Screen.Pick)
                             })
                         }
@@ -730,7 +811,22 @@ private fun PorchApp(
                             PinPad("A new PIN", Color(p.neon), PinMode.Create { act.newPin(p.id, it, s.back) }, {}, { go(s.back) }, who = p)
                         }
                     }
-                    is Screen.ShowCode -> RecoveryCodeScreen(s.code, onShow = { act.revealCode(s) }, onLeave = { act.leaveCode(s) })
+                    is Screen.ShowCode -> RecoveryCodeScreen(s.code, onShow = { go(Screen.ConfirmShow(s)) }, onLeave = { act.leaveCode(s) })
+                    is Screen.Manage, is Screen.ConfirmFree, is Screen.ConfirmShow -> Box(Modifier.fillMaxSize()) {
+                        Scrim()
+                        val back = when (s) {
+                            is Screen.Manage -> s.home
+                            is Screen.ConfirmFree -> s.offer
+                            is Screen.ConfirmShow -> s.offer
+                            else -> error("Unexpected caretaker challenge")
+                        }
+                        // A recovery reset already offers a new code. Avoid nesting another reveal.
+                        CompositionLocalProvider(LocalForgotPin provides if (s is Screen.ConfirmShow) null else ({ go(Screen.Recover(null, s)) })) {
+                            PinPad(caretakerPinTitle(family), Themes.current.grownUp,
+                                PinMode.Enter(allowRest = false) { family.checkGrownUpPin(it) },
+                                { act.authorized(s) }, { go(back) })
+                        }
+                    }
                     is Screen.SettingsPin -> Box(Modifier.fillMaxSize()) {
                         Scrim()
                         CompositionLocalProvider(LocalForgotPin provides { go(Screen.Recover(null, s)) }) {
@@ -753,9 +849,12 @@ private fun PorchApp(
                             onFolder = { go(Screen.FolderOpen(p.id, it)) },
                             onSwitch = { act.switchPerson() },
                             onSettings = { act.settings(p) },
+                            vpnOn = vpnOn.takeIf { vpnApps.isNotEmpty() },
+                            onVpn = { vpnApps.singleOrNull()?.let(repo::launch) ?: go(Screen.VpnApps(p.id)) },
                         )
                     }
                     is Screen.FolderOpen -> person(s.id)?.let { p -> FolderScreen(family, p, s.folder, apps, repo) { go(Screen.Home(p.id)) } }
+                    is Screen.VpnApps -> person(s.id)?.let { p -> VpnAppsScreen(apps.orEmpty().filter { it.pkg in vpnApps }, repo) { go(Screen.Home(p.id)) } }
                     is Screen.Keep -> {
                         // Installation can complete while this screen remains visible (no onStart).
                         LaunchedEffect(resumed) {
@@ -770,7 +869,7 @@ private fun PorchApp(
                             words = keepWords(standing, household, plan.trialEndsAt, plan.chooseBy, zone),
                             recap = if (household) recapLine(names, tally.sessions, tally.onTime, tally.blocked) else null,
                             onGetKey = { act.getKey() },
-                            onGoFree = if (choosing) ({ s.keepId?.let { act.goFree(it) } }) else null,
+                            onGoFree = if (choosing) ({ act.requestFree(s) }) else null,
                             laterLabel = when {
                                 household && standing == Standing.OVER -> null
                                 household && standing == Standing.GRACE -> "Remind me tomorrow"

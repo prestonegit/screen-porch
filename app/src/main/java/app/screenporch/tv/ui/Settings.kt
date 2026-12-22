@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.limitsHold
 import app.screenporch.tv.data.possessive
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
@@ -188,14 +189,18 @@ fun PersonSettingsScreen(
                     hint = if (p.allApps) "A caretaker's PIN starts other people's time" else null,
                     onClick = { if (householdOpen) onPin() else onNeedKey() },
                 )
-                SettingRow("Every app", color = c, trailing = { Switch(p.allApps, c) }, onClick = {
-                    if (p.allApps && !householdOpen) onNeedKey() else save(p.copy(allApps = !p.allApps))
+                // Limits need a caretaker's PIN behind them, so the last one can't be turned into a kid.
+                var refused by remember(p.id) { mutableStateOf(false) }
+                val flipped = p.copy(allApps = !p.allApps)
+                val holds = limitsHold(family.people.map { if (it.id == p.id) flipped else it }, family::hasPin)
+                SettingRow("Every app", color = c, hint = if (refused && !holds) "First give another caretaker a PIN" else null, trailing = { Switch(p.allApps, c) }, onClick = {
+                    if (p.allApps && !householdOpen) onNeedKey() else if (holds) save(flipped) else refused = true
                 })
                 if (p.restricted) {
                     SettingRow("Needs a caretaker to start", color = c, trailing = { Switch(p.needsGrownUp, c) }, onClick = { save(p.copy(needsGrownUp = !p.needsGrownUp)) })
                     if (p.needsGrownUp) LengthRow("How long they can watch", p.sessionMin, c, onChange = { save(p.copy(sessionMin = it)) })
                 }
-                if (onRemove != null) RemoveRow(p.name, onRemove)
+                if (onRemove != null) RemoveRow(p.name, onRemove.takeIf { limitsHold(family.people.filter { it.id != p.id }, family::hasPin) })
             }
             // What they can open, beside the switches that decide it.
             val panelShape = themedCorners(PANEL_CORNER)
@@ -227,17 +232,17 @@ fun PersonSettingsScreen(
     }
 }
 
-/** Removing someone asks twice, in place: the second OK is the one that counts. */
+/** Removing someone asks twice, in place: the second OK is the one that counts. [onRemove] null: they hold the only caretaker PIN. */
 @Composable
-private fun RemoveRow(name: String, onRemove: () -> Unit) {
+private fun RemoveRow(name: String, onRemove: (() -> Unit)?) {
     var armed by remember { mutableStateOf(false) }
     SettingRow(
-        if (armed) "Press OK again to remove $name" else "Remove $name",
+        if (armed && onRemove != null) "Press OK again to remove $name" else "Remove $name",
         modifier = Modifier.onFocusChanged { if (!it.isFocused) armed = false }.semantics {
-            contentDescription = if (armed) "Press OK again to remove $name, with their PIN and app list" else "Remove $name"
+            contentDescription = if (armed && onRemove == null) "Can't remove $name. First give another caretaker a PIN" else if (armed) "Press OK again to remove $name, with their PIN and app list" else "Remove $name"
         },
-        hint = if (armed) "Their PIN and app list go too" else null,
-        onClick = { if (armed) onRemove() else armed = true },
+        hint = if (!armed) null else if (onRemove == null) "First give another caretaker a PIN" else "Their PIN and app list go too",
+        onClick = { if (armed) onRemove?.invoke() else armed = true },
     )
 }
 
@@ -256,11 +261,12 @@ fun PersonPinScreen(family: Family, p: Person, onSet: () -> Unit, onBack: () -> 
                 BackHandler { onBack() }
                 Headline("${p.name.possessive} PIN", c)
                 Spacer(Modifier.height(Gap.M.u))
-                Words(if (p.allApps) "It opens ${p.name.possessive} profile and starts other people's time." else "It keeps others out of ${p.name.possessive} profile.", Size.BODY, QUIET)
+                val removable = limitsHold(family.people) { it != p.id && family.hasPin(it) }
+                Words(if (!removable) "It's the only caretaker PIN, and app limits need one. You can change it." else if (p.allApps) "It opens ${p.name.possessive} profile and starts other people's time." else "It keeps others out of ${p.name.possessive} profile.", Size.BODY, QUIET)
                 Spacer(Modifier.height(Gap.XL.u))
                 Row(horizontalArrangement = Arrangement.spacedBy(Gap.L.u)) {
                     Pill("Change PIN", fr = keep, onClick = { changing = true })
-                    Pill("Remove PIN", color = QUIET, strong = false) { family.clearPin(p.id); has = false; onBack() }
+                    if (removable) Pill("Remove PIN", color = QUIET, strong = false) { family.clearPin(p.id); has = false; onBack() }
                 }
             } else {
                 PinPad(
@@ -283,7 +289,7 @@ internal fun pinFreeText(w: PinFree?, ctx: android.content.Context): String {
 }
 
 /**
- * PIN-free hours: after the kids' bedtime only grown-ups are up, so nothing asks for a PIN.
+ * PIN-free hours: after the kids' bedtime viewing can skip the PIN.
  * One switch, then the two times (OK, then up and down, half an hour at a time).
  */
 @Composable
@@ -301,8 +307,8 @@ fun PinFreeScreen(family: Family, onBack: () -> Unit) {
             Headline("PIN-free hours")
             Spacer(Modifier.height(Gap.S.u))
             Words(
-                "Nothing asks for a PIN during these hours, Android Settings included.",
-                Size.BODY, QUIET, Modifier.width(1200.u),
+                "Watching and Android Settings skip PINs.\nHousehold settings and recovery still need a caretaker PIN.",
+                Size.BODY, QUIET, Modifier.width(1200.u), lines = 3,
             )
             Spacer(Modifier.height(Gap.XL.u))
             Column(Modifier.width(820.u), verticalArrangement = Arrangement.spacedBy(Gap.S.u)) {

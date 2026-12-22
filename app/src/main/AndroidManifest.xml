@@ -9,7 +9,14 @@
     <!-- Weekly screen time, read on the device from Android's usage log. The parent grants it in setup. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
+    <!-- Whether a VPN is connected, for the home screen's "VPN on". It can't use the network. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <queries>
+        <!-- to show "VPN on" only on a TV with a VPN app -->
+        <intent>
+            <action android:name="android.net.VpnService" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
