@@ -215,7 +215,7 @@ class HomeGuard : AccessibilityService() {
         startActivity(
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                .apply { if (reason != null) putExtra(EXTRA_REASON, reason) }
+                .apply { if (reason != null) putExtra(EXTRA_REASON, reason).putExtra(EXTRA_SENDER, sender) }
         )
     }
 
@@ -225,7 +225,7 @@ class HomeGuard : AccessibilityService() {
         startActivity(
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                .putExtra(EXTRA_REASON, REASON_SETTINGS).putExtra(EXTRA_PKG, pkg).putExtra(EXTRA_CLASS, cls)
+                .putExtra(EXTRA_REASON, REASON_SETTINGS).putExtra(EXTRA_SENDER, sender).putExtra(EXTRA_PKG, pkg).putExtra(EXTRA_CLASS, cls)
         )
     }
 
@@ -264,6 +264,11 @@ class HomeGuard : AccessibilityService() {
             ).orEmpty().split(':').mapNotNull { android.content.ComponentName.unflattenFromString(it) }
             return running && android.content.ComponentName(ctx, HomeGuard::class.java) in enabled
         }
+
+        /** New each time the app starts and never leaves it: proves an intent came from the guard. */
+        private val sender = java.util.UUID.randomUUID().toString()
+        private const val EXTRA_SENDER = "sender"
+        fun sent(intent: Intent) = intent.getStringExtra(EXTRA_SENDER) == sender
 
         const val EXTRA_REASON = "reason"
         const val REASON_TIME_UP = "time_up"

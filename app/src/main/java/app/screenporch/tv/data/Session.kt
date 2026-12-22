@@ -1,6 +1,7 @@
 package app.screenporch.tv.data
 
 import android.content.Context
+import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -11,12 +12,18 @@ import org.json.JSONArray
  * Who is using the TV right now, and until when. A small log of who was active when lets screen
  * time be split per person. Kept on this TV only.
  */
-class SessionStore private constructor(ctx: Context) {
+class SessionStore internal constructor(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("session", Context.MODE_PRIVATE)
 
     var active by mutableStateOf(prefs.getString("active", null)); private set
     /** Wall-clock end of the session in ms; 0 = no limit. */
     var endsAt by mutableLongStateOf(prefs.getLong("ends", 0L)); private set
+
+    /** Android's count of restarts: a session belongs to the one it started in. */
+    private val boot = Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0)
+
+    // Pulling the plug never says "going to sleep", so a restart is where that session ends.
+    init { if (prefs.getInt("boot", -1) != boot) end() }
 
     fun expired(now: Long = System.currentTimeMillis()) = active != null && endsAt > 0 && now >= endsAt
 
@@ -58,7 +65,7 @@ class SessionStore private constructor(ctx: Context) {
         log(System.currentTimeMillis(), "")
     }
 
-    private fun save() = prefs.edit().putString("active", active).putLong("ends", endsAt).apply()
+    private fun save() = prefs.edit().putString("active", active).putLong("ends", endsAt).putInt("boot", boot).apply()
 
     /** (time, person id or "" for nobody), oldest first, eight days kept. */
     fun history(): List<Pair<Long, String>> = runCatching {

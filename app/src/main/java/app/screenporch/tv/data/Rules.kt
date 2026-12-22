@@ -66,5 +66,12 @@ fun headsUpMark(leftMs: Long): Int? = when {
 fun isForegroundChange(pkg: String, className: String?, self: String, selfMain: String): Boolean =
     pkg != self || className == selfMain
 
+/**
+ * Limits hold only behind a caretaker's PIN: without one, a kid could pick an every-app profile or
+ * switch the guard off in Settings. [hasPin] says whether a person has one.
+ */
+fun limitsHold(people: List<Person>, hasPin: (String) -> Boolean): Boolean =
+    people.none { it.restricted } || people.any { it.allApps && hasPin(it.id) }
+
 /** Restricted profiles require a live Accessibility guard before setup can complete. */
 fun canFinishSetup(anyRestricted: Boolean, guardReady: Boolean) = !anyRestricted || guardReady

@@ -59,6 +59,7 @@ import androidx.core.content.ContextCompat
 import app.screenporch.tv.data.AppRepo
 import app.screenporch.tv.data.Diag
 import app.screenporch.tv.data.Family
+import app.screenporch.tv.data.limitsHold
 import app.screenporch.tv.data.possessive
 import app.screenporch.tv.data.Folder
 import app.screenporch.tv.data.Person
@@ -68,6 +69,7 @@ import app.screenporch.tv.data.SessionStore
 import app.screenporch.tv.data.Standing
 import app.screenporch.tv.data.Tally
 import app.screenporch.tv.data.TvApp
+import app.screenporch.tv.data.Vpn
 import app.screenporch.tv.data.Week
 import app.screenporch.tv.data.Rest
 import app.screenporch.tv.data.restAt
@@ -111,6 +113,7 @@ import app.screenporch.tv.ui.SupportScreen
 import app.screenporch.tv.ui.TimeUpScreen
 import app.screenporch.tv.ui.caretakerPinTitle
 import app.screenporch.tv.ui.UnlockPerson
+import app.screenporch.tv.ui.VpnAppsScreen
 import app.screenporch.tv.ui.WelcomeScreen
 import app.screenporch.tv.ui.LocalSetupSteps
 import app.screenporch.tv.ui.welcomeHouseholdNote
@@ -155,6 +158,8 @@ sealed interface Screen {
     data class Home(val id: String) : Screen
     data class FolderOpen(val id: String, val folder: Folder) : Screen
     data class TimeUp(val id: String) : Screen
+    /** More than one VPN app: which to open. */
+    data class VpnApps(val id: String) : Screen
     /** The Household Key: get it, go down to the free home screen, or (while there's time) later; then carry on to [next]. */
     data class Keep(val next: Screen, val keepId: String?) : Screen
     /** Forgot PIN: the recovery code, then a new PIN for [id] (a caretaker), then back to [back]. */
@@ -178,9 +183,32 @@ sealed interface Screen {
     data object Support : Screen
 }
 
+/** Household settings: reached only through a caretaker PIN, when there is one. */
+private val Screen.caretakerOnly get() = this is Screen.Settings || this is Screen.PersonSettings || this is Screen.PersonPin ||
+    this is Screen.SettingsFolders || this is Screen.PinFree || this is Screen.Support || this is Screen.SupportPin ||
+    (this is Screen.EditPerson && !inSetup)
+
+/**
+ * Where this screen goes once the caretaker who opened it may have walked away: household settings close
+ * to [home], and nothing left open can lead back into them without the PIN.
+ */
+internal fun Screen.lockedUp(home: () -> Screen): Screen = when {
+    caretakerOnly -> home()
+    this is Screen.Finish -> if (back == null) this else copy(back = back.lockedUp(home))
+    this is Screen.Keep -> copy(next = next.lockedUp(home))
+    this is Screen.ShowCode -> copy(next = next.lockedUp(home))
+    this is Screen.ConfirmShow -> offer.lockedUp(home)
+    this is Screen.ConfirmFree -> offer.lockedUp(home)
+    this is Screen.SettingsPin -> copy(back = back.lockedUp(home))
+    this is Screen.Recover -> copy(back = back.lockedUp(home))
+    // The recovery code was typed for this visit only.
+    this is Screen.NewPin -> back.lockedUp(home)
+    else -> this
+}
+
 /** Screens full of rows and app tiles: the sky goes plain behind them (no town, moon or clouds to read through). */
 private val Screen.busy get() = this is Screen.Settings || this is Screen.PersonSettings || this is Screen.SettingsFolders || this is Screen.PinFree ||
-    this is Screen.Folders || (this is Screen.PersonSetup && page == PersonPage.APPS) || this is Screen.FolderOpen || this is Screen.Keep
+    this is Screen.Folders || (this is Screen.PersonSetup && page == PersonPage.APPS) || this is Screen.FolderOpen || this is Screen.VpnApps || this is Screen.Keep
 
 class MainActivity : ComponentActivity() {
     private lateinit var family: Family
@@ -207,6 +235,11 @@ class MainActivity : ComponentActivity() {
             session.end()
             screen = entry()
         }
+    }
+
+    /** Left alone, sent to the background, or Home pressed: household settings ask for the PIN again. */
+    private fun lockUp() {
+        if (family.setupDone && family.grownUpPinExists) screen = screen.lockedUp(::entry)
     }
 
     /** Where to land when nothing else says so. */
@@ -264,6 +297,7 @@ class MainActivity : ComponentActivity() {
                 while (true) {
                     val idle = SystemClock.elapsedRealtime() - lastInput
                     rest = restAt(idle)
+                    if (rest != Rest.AWAKE) lockUp()
                     if (rest == Rest.OFF) {
                         // Off the way the power button does it; with no guard, the box's own timer is next.
                         Diag.event(if (HomeGuard.turnOff()) "rest.off" else "rest.off.unavailable")
@@ -380,7 +414,7 @@ class MainActivity : ComponentActivity() {
         fun leaveCode(s: Screen.ShowCode) { screen = recovery.leave(s) }
         /** Whose PIN the recovery code resets: the caretaker who forgot it, else the first caretaker. */
         fun recoverFor(id: String?) = id?.takeIf { family.person(it)?.allApps == true } ?: firstGrownUp()?.id
-        /** A new caretaker PIN after the recovery code: that code is used up, so a fresh one is offered. */
+        /** A new caretaker PIN after the recovery code: that code stops working, and a fresh one is offered. */
         fun newPin(id: String, pin: String, back: Screen) {
             family.setPin(id, pin)
             Diag.event("pin.recover")
@@ -422,7 +456,13 @@ class MainActivity : ComponentActivity() {
         }
         fun switchPerson() { session.end(); screen = Screen.Pick }
         fun finishSetup() {
-            if (!app.screenporch.tv.data.canFinishSetup(family.people.any { it.restricted }, HomeGuard.ready(this@MainActivity))) return
+            val restricted = family.people.any { it.restricted }
+            if (!limitsHold(family.people, family::hasPin)) {
+                val caretaker = family.people.indexOfFirst { it.allApps }
+                screen = if (caretaker >= 0) Screen.PersonSetup(caretaker, PersonPage.PIN) else Screen.People
+                return
+            }
+            if (!app.screenporch.tv.data.canFinishSetup(restricted, HomeGuard.ready(this@MainActivity))) return
             family.finishSetup(); Diag.event("setup.done"); screen = entry()
         }
     }
@@ -433,7 +473,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readIntent(intent: Intent?) {
-        when (intent?.getStringExtra(HomeGuard.EXTRA_REASON)) {
+        // This activity is exported, so any app can start it: only the guard's own messages count.
+        when (intent?.takeIf(HomeGuard::sent)?.getStringExtra(HomeGuard.EXTRA_REASON)) {
             HomeGuard.REASON_TIME_UP -> session.active?.let { screen = Screen.TimeUp(it) }
             HomeGuard.REASON_WAKE -> screen = entry() // the box just woke: start from "who's watching?"
             HomeGuard.REASON_SETTINGS -> {
@@ -445,10 +486,10 @@ class MainActivity : ComponentActivity() {
                 if (p != null) { screen = Screen.Home(p.id); note = "That app isn't on ${p.name.possessive} list"; tally.blockedApp() }
             }
             null -> when (val s = screen) {
-                is Screen.FolderOpen -> screen = entry() // Home pressed inside a folder
+                is Screen.FolderOpen, is Screen.VpnApps -> screen = entry() // Home pressed inside a folder
                 // Home on the time's-up drawing: the caretaker's way to "More time for …?" (Back does the same).
                 is Screen.TimeUp -> screen = Screen.Start(s.id, extending = true)
-                else -> Unit
+                else -> lockUp()
             }
         }
         if (BuildConfig.DEBUG && intent != null) {
@@ -500,6 +541,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         note = null
         (screen as? Screen.ShowCode)?.let { screen = recovery.hide(it) }
+        lockUp()
     }
 
     /** While the calm drawing is up, a press only brings the screen back: it doesn't open anything. */
@@ -571,6 +613,12 @@ private fun PorchApp(
     val ctx = LocalContext.current
     val guardReady by produceState(HomeGuard.ready(ctx), resumed) {
         while (resumed) { value = HomeGuard.ready(ctx); delay(1000) }
+    }
+
+    val vpn = remember { Vpn(ctx) }
+    val vpnApps by produceState(emptySet<String>(), resumeTick) { value = withContext(Dispatchers.IO) { vpn.apps(repo.launchable()) } }
+    val vpnOn by produceState(false, resumed, vpnApps) {
+        while (resumed && vpnApps.isNotEmpty()) { value = withContext(Dispatchers.IO) { vpn.connected() }; delay(3000) }
     }
 
     val animate = !reducedMotion && awake
@@ -662,7 +710,8 @@ private fun PorchApp(
                         onAdd = { act.addPerson(Screen.People) { go(Screen.EditPerson(family.newPerson(), isNew = true)) } },
                         onNext = { go(if (householdOpen) Screen.PersonSetup(0) else Screen.Layout) },
                         // Setting up: say how long profiles for everyone are free, before anyone adds them.
-                        freeNote = if (Plan.mayStart(standing) && standing != Standing.KEY) setupNote(plan.trialEndsAt, zone) else freeNote(settings = true),
+                        freeNote = if (family.people.isNotEmpty() && family.people.all { it.restricted }) "Someone needs to be a caretaker, with a PIN, before setup can finish."
+                        else if (Plan.mayStart(standing) && standing != Standing.KEY) setupNote(plan.trialEndsAt, zone) else freeNote(settings = true),
                     )
                     is Screen.EditPerson -> EditPersonScreen(family, s.draft, s.isNew, inSetup = s.inSetup) {
                         // From Settings: back to their page once they exist (a new person left unsaved goes back to Settings).
@@ -789,9 +838,12 @@ private fun PorchApp(
                             onFolder = { go(Screen.FolderOpen(p.id, it)) },
                             onSwitch = { act.switchPerson() },
                             onSettings = { act.settings(p) },
+                            vpnOn = vpnOn.takeIf { vpnApps.isNotEmpty() },
+                            onVpn = { vpnApps.singleOrNull()?.let(repo::launch) ?: go(Screen.VpnApps(p.id)) },
                         )
                     }
                     is Screen.FolderOpen -> person(s.id)?.let { p -> FolderScreen(family, p, s.folder, apps, repo) { go(Screen.Home(p.id)) } }
+                    is Screen.VpnApps -> person(s.id)?.let { p -> VpnAppsScreen(apps.orEmpty().filter { it.pkg in vpnApps }, repo) { go(Screen.Home(p.id)) } }
                     is Screen.Keep -> {
                         // Installation can complete while this screen remains visible (no onStart).
                         LaunchedEffect(resumed) {

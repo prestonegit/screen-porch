@@ -31,6 +31,7 @@ The support page decodes the summary in your phone's browser. The encoded data i
 
 - **Accessibility service**: used only to (1) open Screen Porch when you press Home, because Google TV does not let other home screens do this, and (2) see which app is on screen, so Screen Porch can return to its home screen when someone opens an app that is not on their list or their session ends, and show a small time-left reminder. It only learns the app's name. It never reads screen content, what you type, or anything inside other apps.
 - **Usage access**: used to count screen time per app this week. The count is worked out on the TV and shown only on the TV.
+- **Network state**: used only to show whether a VPN is connected, if the TV has a VPN app. It does not give Screen Porch internet access.
 - **Query installed apps**: used to show your apps on the home screen and in folders.
 
 ## Children

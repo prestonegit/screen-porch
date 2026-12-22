@@ -16,6 +16,7 @@ class RecoveryFlowTest {
         var issued = 0
         override fun isCaretaker(id: String) = id in caretakers && pins.isSet(id)
         override val needsRecovery get() = caretakers.any { pins.isSet(it) } && !pins.isSet(PinStore.RECOVERY)
+        override fun spendRecovery() = pins.clear(PinStore.RECOVERY)
         override fun newRecovery(): String { issued++; return PinStore.newRecoveryCode().also { pins.set(PinStore.RECOVERY, it) } }
         init { pins.set("sam", "1234"); pins.set("leo", "5678") }
     }
@@ -55,7 +56,7 @@ class RecoveryFlowTest {
         assertFalse(house.pins.isSet(PinStore.RECOVERY))
     }
 
-    @Test fun openingThenLeavingThePromptAfterRecoveryRotatesNoCode() {
+    @Test fun aUsedCodeStopsWorkingEvenIfTheNewOneIsNotShown() {
         val house = House()
         val old = house.newRecovery()
         house.issued = 0
@@ -66,7 +67,8 @@ class RecoveryFlowTest {
         assertNull(offer.code)
         assertEquals(Screen.Pick, flow.leave(offer))
         assertEquals(0, house.issued)
-        assertTrue("the household's code is as it was", house.pins.check(PinStore.RECOVERY, old))
+        assertFalse("the used code is dead", house.pins.check(PinStore.RECOVERY, old))
+        assertTrue("the next caretaker sign-in offers a new one", flow.afterSignIn("sam", Screen.Pick) is Screen.ShowCode)
     }
 
     @Test fun aCaretakerCanRevealAndSaveTheCode() {

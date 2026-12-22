@@ -65,6 +65,7 @@ import java.util.Locale
 import java.time.format.DateTimeFormatter
 
 private val AMBER get() = Themes.current.clock
+private val TEAL get() = Themes.current.second
 private val timeFmt = DateTimeFormatter.ofPattern("h:mm")
 
 /* ---------------------------------------------------------------- who's watching */
@@ -212,6 +213,9 @@ fun HomeScreen(
     onSwitch: () -> Unit,
     onSettings: () -> Unit,
     showPerson: Boolean = true,
+    /** Whether the TV's VPN is connected; null when there's no VPN app. */
+    vpnOn: Boolean? = null,
+    onVpn: () -> Unit = {},
 ) {
     BackHandler { }
     val sky = LocalSky.current
@@ -235,6 +239,7 @@ fun HomeScreen(
             if (minutesLeft != null) {
                 Themes.current.renderer.MinutesLeftBadge(minutesLeft)
             }
+            if (vpnOn != null && !p.restricted) VpnChip(vpnOn, onVpn)
             if (!p.restricted) TopIcon(Themes.current.icons.gear, "Settings", onSettings)
             NeonText(now.format(timeFmt), AMBER, displaySize(56).us, Modifier.padding(start = Gap.S.u), daylit = sky.look.daylit)
         }
@@ -263,6 +268,19 @@ fun HomeScreen(
                 .mapIndexed { i, e -> Triple(apps.orEmpty().firstOrNull { it.pkg == e.key }?.label ?: e.key, e.value, rank[i]) }
             // Rests on the porch handrail (its top bar is 46 px up) rather than cutting through the posts.
             ScreenTimePanel(p, week, groups, now, Modifier.align(Alignment.BottomCenter).padding(bottom = 46.u))
+        }
+    }
+}
+
+/** "VPN on" with a filled dot, or "VPN off" with a hollow one, so it never rests on colour alone. OK opens the VPN's app, or a choice of them. */
+@Composable
+private fun VpnChip(on: Boolean, onClick: () -> Unit) {
+    val label = if (on) "VPN on" else "VPN off"
+    val dot = themedCorners(999)
+    FocusBox(PINK, Modifier.semantics { contentDescription = "$label. Open your VPN" }, shape = themedCorners(999), onClick = onClick) {
+        Row(Modifier.padding(horizontal = Gap.M.u, vertical = Gap.S.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.S.u)) {
+            Box(Modifier.size(18.u).clip(dot).then(if (on) Modifier.background(TEAL) else Modifier.border(3.u, QUIET, dot)))
+            Words(label, Size.BODY, if (on) INK else QUIET)
         }
     }
 }
@@ -330,6 +348,17 @@ fun FolderScreen(family: Family, p: Person, f: Folder, apps: List<TvApp>?, repo:
         Scrim()
         NeonText(f.label, Color(f.neon), displaySize(Size.TITLE).us, Modifier.padding(top = PAGE_TOP.u, start = PAGE_X.u), daylit = sky.look.daylit)
         AppGrid(mine, repo, Modifier.padding(top = 280.u), centered = mine.size < 5)
+    }
+}
+
+/** More than one VPN app on this TV: choose which to open. */
+@Composable
+fun VpnAppsScreen(apps: List<TvApp>, repo: AppRepo, onBack: () -> Unit) {
+    BackHandler { onBack() }
+    Box(Modifier.fillMaxSize()) {
+        Scrim()
+        Headline("Which VPN?", modifier = Modifier.padding(top = PAGE_TOP.u, start = PAGE_X.u))
+        AppGrid(apps, repo, Modifier.padding(top = 280.u), centered = apps.size < 5)
     }
 }
 

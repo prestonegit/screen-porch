@@ -280,6 +280,10 @@ fun PinPad(
                 }
             }
         }
+        // The pad isn't the usual move-and-press kind, so say how it works.
+        Spacer(Modifier.height(Gap.S.u))
+        Words("Up, down: choose a row", Size.CAPTION, QUIET, center = true)
+        Words("Left, OK, right: enter a number", Size.CAPTION, QUIET, center = true)
         // Kids press anything on screen, so the way out stays hidden until the PIN has really gone wrong,
         // and even then it's a quiet line of text (down from the last row reaches it).
         if (forgot != null && showsForgotPin(misses, locked)) {
