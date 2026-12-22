@@ -65,12 +65,23 @@ class CaretakerLockTest {
         assertFalse("nobody to be the caretaker", limitsHold(listOf(leo)) { true })
     }
 
+    @Test fun quickPanelFollowsTheSettingsRule() {
+        assertTrue(HomeGuard.isQuickPanel("com.google.android.apps.tv.launcherx.dashboard.DashboardHandler"))
+        assertTrue(HomeGuard.isQuickPanel("com.google.android.apps.tv.launcherx.dashboard.DashboardActivity"))
+        assertFalse(HomeGuard.isQuickPanel("com.google.android.apps.tv.launcherx.coreservices.bootmode.DispatchActivity"))
+        assertFalse(HomeGuard.isQuickPanel(null))
+        for (v in listOf(Verdict.ASK_WHO, Verdict.BLOCKED, Verdict.TIME_UP)) assertTrue(HomeGuard.asksForPanelPin(v, passValid = false, grownUpPinExists = true))
+        assertFalse("caretakers keep it", HomeGuard.asksForPanelPin(Verdict.ALLOW, false, true))
+        assertFalse("a PIN was just typed", HomeGuard.asksForPanelPin(Verdict.BLOCKED, passValid = true, grownUpPinExists = true))
+        assertFalse("PIN-free hours, or nobody to ask", HomeGuard.asksForPanelPin(Verdict.BLOCKED, false, grownUpPinExists = false))
+    }
+
     @Test fun googlesAppsPageIsOnlyForPeopleWithEveryApp() {
         val apps = "com.google.android.apps.tv.launcherx.guide.home.moreapps.ui.FullscreenAppsActivity"
         assertTrue(HomeGuard.browsesStockHome(apps, Verdict.ASK_WHO))
         assertTrue(HomeGuard.browsesStockHome(apps, Verdict.BLOCKED))
         assertFalse(HomeGuard.browsesStockHome(apps, Verdict.ALLOW))
-        assertFalse("the quick panel stays", HomeGuard.browsesStockHome("com.google.android.apps.tv.launcherx.dashboard.DashboardHandler", Verdict.ASK_WHO))
+        assertFalse("the quick panel has its own rule", HomeGuard.browsesStockHome("com.google.android.apps.tv.launcherx.dashboard.DashboardHandler", Verdict.ASK_WHO))
         assertFalse(HomeGuard.browsesStockHome(null, Verdict.ASK_WHO))
     }
 

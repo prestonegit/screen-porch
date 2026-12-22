@@ -177,7 +177,12 @@ class HomeGuard : AccessibilityService() {
         }
         if (pkg in STOCK_HOMES) {
             val cls = event.className?.toString()
-            if (cls in HOME_ACTIVITIES || browsesStockHome(cls, verdictOn(pkg))) bring(null)
+            val v = verdictOn(pkg)
+            if (cls in HOME_ACTIVITIES || browsesStockHome(cls, v)) bring(null)
+            else if (isQuickPanel(cls)) {
+                val family = Family.get(this)
+                if (asksForPanelPin(v, SettingsPass.valid(), family.grownUpPinExists && !family.pinsResting())) closePanel(v)
+            }
             return
         }
         if (!isApp(pkg)) return // system overlays, keyboards, screensavers: not ours to judge
@@ -213,6 +218,22 @@ class HomeGuard : AccessibilityService() {
             Verdict.TIME_UP -> bring(REASON_TIME_UP)
             Verdict.BLOCKED -> bring(REASON_BLOCKED)
         }
+    }
+
+    private var panelClosedAt = 0L
+
+    /**
+     * Google's quick panel, opened by someone it isn't for. Over a kid's show, Back closes just the panel
+     * so the show carries on; with nobody watching, Screen Porch comes back.
+     */
+    private fun closePanel(v: Verdict) {
+        // The panel can announce itself more than once: a second Back would land on the show.
+        val now = SystemClock.elapsedRealtime()
+        if (now - panelClosedAt < 1_000) return
+        panelClosedAt = now
+        Diag.event("guard.panel.closed")
+        if (v == Verdict.BLOCKED && current != null && current != packageName) performGlobalAction(GLOBAL_ACTION_BACK) else bring(null)
+        badge?.show("Quick settings need a caretaker signed in", 4_000)
     }
 
     private fun bring(reason: String?) {
@@ -311,11 +332,18 @@ class HomeGuard : AccessibilityService() {
         )
         /**
          * Google TV's own browsing pages (the remote's All Apps button opens "Your apps"): every app and
-         * its adverts, so only for people who may open everything. Its quick panel, sleep and setup
-         * screens live elsewhere and are left alone.
+         * its adverts, so only for people who may open everything. Its sleep and setup screens live
+         * elsewhere and are left alone; the quick panel has its own rule ([asksForPanelPin]).
          */
         fun browsesStockHome(cls: String?, v: Verdict) =
             v != Verdict.ALLOW && cls?.startsWith("com.google.android.apps.tv.launcherx.guide.") == true
+
+        /** Google TV's quick panel, from the remote's settings button: Wi-Fi, Bluetooth, accessibility, accounts. */
+        fun isQuickPanel(cls: String?) = cls?.startsWith("com.google.android.apps.tv.launcherx.dashboard.") == true
+
+        /** The panel holds the same switches as Android's settings, so it follows the same rule. */
+        fun asksForPanelPin(v: Verdict, passValid: Boolean, grownUpPinExists: Boolean) =
+            v != Verdict.ALLOW && !passValid && grownUpPinExists
     }
 }
 

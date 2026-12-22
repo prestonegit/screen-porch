@@ -288,6 +288,7 @@ class MainActivity : ComponentActivity() {
         val screenTime = ScreenTime(applicationContext)
         val reduced = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
+        window.setBackgroundDrawable(null) // the sky covers it all: painting a colour under it costs every frame
         setContent {
             // Remember where setup is, so a trip to Android Settings (or a restart) comes back here.
             LaunchedEffect(screen) { spotOf(screen)?.let(family::saveSetupSpot) }
@@ -625,7 +626,7 @@ private fun PorchApp(
     var pickedLast by remember { mutableStateOf<String?>(null) }
 
     val animate = !reducedMotion && awake
-    val tick = rememberAmbientTick(animate)
+    val tick = rememberAmbientTick(animate, lastInput)
 
     // Shown at once from the last load, refreshed in the background each time the launcher returns.
     val apps by produceState(appCache, resumeTick) { value = withContext(Dispatchers.IO) { repo.everything() }.also { appCache = it } }

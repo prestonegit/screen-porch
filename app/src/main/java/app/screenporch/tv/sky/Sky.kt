@@ -246,20 +246,22 @@ data class SkyEnv(val look: SkyLook, val tick: State<Long>, val animate: Boolean
 
 val LocalSky = staticCompositionLocalOf<SkyEnv> { error("no sky") }
 
-/** While something is crossing the sky the tick runs smoother. */
-private object AmbientRate { @Volatile var fastUntil = 0L }
+/** Slow things hold still this long after a button press, so the highlight gets every frame to itself. */
+private const val HOLD_MS = 600L
 
 /**
- * Clock for idle life: 4 fps for slow things (drift, twinkle, beacons), ~11 fps while a plane or
- * birds are crossing. Every frame redraws the whole screen on the GPU, so fewer is kinder.
- * Stops entirely when [running] is false.
+ * Clock for slow idle life (drift, twinkle, beacons): 4 fps, because each tick repaints the whole landscape.
+ * It waits while someone is using the remote ([lastInput], elapsedRealtime). Things that cross the sky have
+ * their own, smoother clock (see [Flyers]). Stops entirely when [running] is false.
  */
 @Composable
-fun rememberAmbientTick(running: Boolean): State<Long> = produceState(0L, running) {
-    while (running) {
-        val now = System.currentTimeMillis()
-        value = now
-        kotlinx.coroutines.delay(if (now < AmbientRate.fastUntil) 90 else 250)
+fun rememberAmbientTick(running: Boolean, lastInput: Long = 0L): State<Long> {
+    val pressed by androidx.compose.runtime.rememberUpdatedState(lastInput)
+    return produceState(0L, running) {
+        while (running) {
+            if (android.os.SystemClock.elapsedRealtime() - pressed >= HOLD_MS || value == 0L) value = System.currentTimeMillis()
+            kotlinx.coroutines.delay(250)
+        }
     }
 }
 
@@ -307,15 +309,22 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
         }
     }
     // Someone across town turns a light on, someone else turns one off.
-    LaunchedEffect(animate, world) {
-        while (animate) {
+    val windowsShow = look0.windows * (1f - look0.winTint) > 0f
+    LaunchedEffect(animate, world, windowsShow) {
+        while (animate && windowsShow) {
             kotlinx.coroutines.delay(1300)
             world.flipRandomWindow()
             winVersion++
         }
     }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    // Windows come on in small steps, and by day not at all: each step repaints the landscape.
+    val introStep by remember { androidx.compose.runtime.derivedStateOf { kotlin.math.floor(intro.value * 12f) / 12f } }
+
+    Box(modifier.fillMaxSize()) {
+    // The whole landscape in one cached layer: while only the highlight or the words move, the GPU copies one
+    // picture instead of stacking sky, clouds and land again for every frame.
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val k = maxWidth.value / DW // dp per design px
         // A canvas covering only design rows [top, top+height), drawn in design coordinates.
         fun band(top: Float, height: Float) = Modifier.offset(y = (top * k).dp).fillMaxWidth().height((height * k).dp)
@@ -374,12 +383,12 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
             }
         }
         if (busy > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = busy }) {
-        // Small moving things, drawn directly (tiny areas, no layers): twinkles, plane, birds, shooting stars.
-        AmbientFlyers(look, tick, animate)
+        // Twinkles and fireflies, drawn directly (tiny areas, no layers).
+        Twinkles(look, tick)
         // Horizon (town, city skyline, or pixel world). A layer covering only the bottom; redraws when a window flips.
         Canvas(band(CITY_TOP, DH - CITY_TOP).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             winVersion // read so a flip redraws
-            val iv = intro.value
+            val iv = if (windowsShow) introStep else 3f
             design {
                 translate(0f, -CITY_TOP) {
                     with(world) { drawHorizon(look, iv) }
@@ -396,6 +405,9 @@ fun NeonSky(look0: SkyLook, tick: State<Long>, animate: Boolean, introKey: Any?,
             }
         }
         }
+    }
+    // Over the cached landscape, so a bird's wingbeat never repaints it. They all stay above the land.
+    if (busy > 0f) Flyers(look, animate, Modifier.graphicsLayer { alpha = busy })
     }
 }
 
@@ -431,8 +443,17 @@ private fun DrawScope.drawRays(c: Offset) {
 
 private val FIREFLIES = Random(9).let { rnd -> List(16) { Offset(80f + rnd.nextFloat() * 1760f, 840f + rnd.nextFloat() * 130f) } }
 
+/** Plane, birds and shooting stars. Their clock runs at 30 fps, and only while something is crossing. */
 @Composable
-private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
+private fun Flyers(look: SkyLook, animate: Boolean, modifier: Modifier) {
+    var crossingUntil by remember { mutableLongStateOf(0L) }
+    val clock = produceState(0L, animate, crossingUntil) {
+        var last = 0L
+        while (animate && System.currentTimeMillis() < crossingUntil) androidx.compose.runtime.withFrameMillis { t ->
+            if (t - last >= 30) { last = t; value = System.currentTimeMillis() }
+        }
+        value = 0L
+    }
     var planeAt by remember { mutableLongStateOf(0L) }
     var planeLtr by remember { mutableStateOf(true) }
     var planeY by remember { mutableStateOf(200f) }
@@ -450,7 +471,7 @@ private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
         while (true) {
             planeLtr = Random.nextBoolean(); planeY = 110f + Random.nextFloat() * 170f
             planeAt = System.currentTimeMillis()
-            AmbientRate.fastUntil = planeAt + 34_000L
+            crossingUntil = maxOf(crossingUntil, planeAt + 34_000L)
             kotlinx.coroutines.delay(120_000L + Random.nextLong(120_000L)) // every 2–4 min
         }
     }
@@ -460,7 +481,7 @@ private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
         while (true) {
             birdY = 158f + Random.nextFloat() * 12f // between the clock and the page's title, never through the words
             birdsAt = System.currentTimeMillis()
-            AmbientRate.fastUntil = birdsAt + 22_000L
+            crossingUntil = maxOf(crossingUntil, birdsAt + 22_000L)
             kotlinx.coroutines.delay(90_000L + Random.nextLong(90_000L)) // every 1.5–3 min
         }
     }
@@ -469,7 +490,7 @@ private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
         while (true) {
             kotlinx.coroutines.delay(5000)
             if (Random.nextFloat() < .4f) {
-                shootFrom = Offset(200f + Random.nextFloat() * 1300f, 60f + Random.nextFloat() * 300f)
+                shootFrom = Offset(200f + Random.nextFloat() * 1300f, 60f + Random.nextFloat() * 240f)
                 try {
                     shoot.snapTo(0f)
                     shoot.animateTo(1f, tween(900, easing = androidx.compose.animation.core.EaseIn))
@@ -481,13 +502,9 @@ private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
         }
     }
 
-    Canvas(Modifier.fillMaxSize()) {
-        val now = tick.value
+    Canvas(modifier.fillMaxSize()) {
+        val now = clock.value
         design {
-            if (look.stars > 0.02f) {
-                val tw = if (now == 0L) .8f else .45f + .55f * (.5f + .5f * sin(now / 3200.0 * 2 * PI).toFloat())
-                drawStars(TWINKLERS, look, tw)
-            }
             // plane: red + white strobes, 34 s across
             if (plane && planeAt > 0 && now > 0) {
                 val p = (now - planeAt) / 34_000f
@@ -517,6 +534,28 @@ private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
                     }
                 }
             }
+            // shooting star
+            val s = shoot.value
+            if (s > 0f && s < 1f && night) {
+                val a = if (s < .2f) s / .2f else if (s > .8f) (1 - s) / .2f else 1f
+                val head = shootFrom + Offset(420f, 136f) * s
+                val tail = head - Offset(171f, 55f)
+                drawLine(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = a)), tail, head), tail, head, 2f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Twinkles(look: SkyLook, tick: State<Long>) {
+    val night = look.night > .5f
+    Canvas(Modifier.fillMaxSize()) {
+        val now = tick.value
+        design {
+            if (look.stars > 0.02f) {
+                val tw = if (now == 0L) .8f else .45f + .55f * (.5f + .5f * sin(now / 3200.0 * 2 * PI).toFloat())
+                drawStars(TWINKLERS, look, tw)
+            }
             // fireflies over the lawn on porch nights
             if (Themes.current.renderer.showFireflies && night && now > 0) {
                 FIREFLIES.forEachIndexed { i, f ->
@@ -528,14 +567,6 @@ private fun AmbientFlyers(look: SkyLook, tick: State<Long>, animate: Boolean) {
                         drawCircle(Color(0xFFF4FFC4).copy(alpha = a), 2.6f, p)
                     }
                 }
-            }
-            // shooting star
-            val s = shoot.value
-            if (s > 0f && s < 1f && night) {
-                val a = if (s < .2f) s / .2f else if (s > .8f) (1 - s) / .2f else 1f
-                val head = shootFrom + Offset(420f, 136f) * s
-                val tail = head - Offset(171f, 55f)
-                drawLine(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = a)), tail, head), tail, head, 2f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
             }
         }
     }

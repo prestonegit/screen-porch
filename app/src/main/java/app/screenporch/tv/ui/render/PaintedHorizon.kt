@@ -23,7 +23,7 @@ internal const val PAINT_TOP = 440f
  * Only the lights are live: each window has its own glow, flips now and then, and goes dark at its own bedtime;
  * antenna beacons blink.
  */
-internal class PaintedHorizon(ctx: Context, name: String) : HorizonWorld {
+internal class PaintedHorizon(ctx: Context, private val name: String) : HorizonWorld {
     private class Win(val x: Float, val y: Float, val w: Float, val h: Float, warm: Float, glows: Boolean, var lit: Boolean, val delay: Float) {
         val color = lerp(Color(0xFFFFB870), Color(0xFFFFE9C4), warm)
         val center = Offset(x + w / 2, y + h / 2)
@@ -31,9 +31,13 @@ internal class PaintedHorizon(ctx: Context, name: String) : HorizonWorld {
         val glow = if (glows) Brush.radialGradient(listOf(Color(0x80FFC77E), Color.Transparent), center, glowR) else null
     }
 
-    private val paintings: List<ImageBitmap?> = listOf("morning", "day", "dusk", "night").map { key ->
+    private val assets = ctx.applicationContext.assets
+    /** Only the one or two paintings showing now: each takes about 5 MB, and the box has little to spare. */
+    private val loaded = HashMap<Int, ImageBitmap?>()
+
+    private fun painting(i: Int): ImageBitmap? = loaded.getOrPut(i) {
         runCatching {
-            ctx.assets.open("horizon/${name}_$key.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+            assets.open("horizon/${name}_${KEYS[i]}.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
         }.getOrNull()
     }
 
@@ -62,10 +66,12 @@ internal class PaintedHorizon(ctx: Context, name: String) : HorizonWorld {
     override fun DrawScope.drawHorizon(look: SkyLook, introProgress: Float) {
         // The strongest painting first, at full strength, then the one it is turning into over it.
         val weights = floatArrayOf(look.kMorning, look.kDay, look.kEvening, look.kNight)
-        val order = weights.indices.filter { weights[it] > .002f && paintings[it] != null }.sortedByDescending { weights[it] }
+        val showing = weights.indices.filter { weights[it] > .002f }
+        loaded.keys.retainAll(showing.toSet())
+        val order = showing.filter { painting(it) != null }.sortedByDescending { weights[it] }
         order.forEachIndexed { n, i ->
             val alpha = if (n == 0) 1f else (weights[i] / (weights[i] + weights[order[0]])).coerceIn(0f, 1f)
-            drawImage(paintings[i]!!, Offset(0f, PAINT_TOP), alpha = alpha)
+            drawImage(painting(i)!!, Offset(0f, PAINT_TOP), alpha = alpha)
         }
         val on = look.windows * (1f - look.winTint)
         if (on <= 0f) return
@@ -91,4 +97,6 @@ internal class PaintedHorizon(ctx: Context, name: String) : HorizonWorld {
             drawCircle(Color(0xFFFF5A5A).copy(alpha = a), 4f, it)
         }
     }
+
+    private companion object { val KEYS = listOf("morning", "day", "dusk", "night") }
 }
