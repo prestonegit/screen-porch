@@ -261,11 +261,11 @@ private const val HOLD_MS = 600L
  * their own, smoother clock (see [Flyers]). Stops entirely when [running] is false.
  */
 @Composable
-fun rememberAmbientTick(running: Boolean, lastInput: Long = 0L): State<Long> {
+fun rememberAmbientTick(running: Boolean, lastInput: () -> Long = { 0L }): State<Long> {
     val pressed by androidx.compose.runtime.rememberUpdatedState(lastInput)
     return produceState(0L, running) {
         while (running) {
-            if (android.os.SystemClock.elapsedRealtime() - pressed >= HOLD_MS || value == 0L) value = System.currentTimeMillis()
+            if (android.os.SystemClock.elapsedRealtime() - pressed() >= HOLD_MS || value == 0L) value = System.currentTimeMillis()
             kotlinx.coroutines.delay(250)
         }
     }

@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -123,6 +124,7 @@ import app.screenporch.tv.ui.recapLine
 import app.screenporch.tv.ui.setupNote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -292,9 +294,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Remember where setup is, so a trip to Android Settings (or a restart) comes back here.
             LaunchedEffect(screen) { spotOf(screen)?.let(family::saveSetupSpot) }
-            LaunchedEffect(lastInput, resumed) {
+            // Button presses are followed here, not read while composing: that rebuilt the whole screen on every press.
+            LaunchedEffect(resumed) { snapshotFlow { lastInput }.collectLatest {
                 rest = Rest.AWAKE
-                if (!resumed || !family.setupDone) return@LaunchedEffect
+                if (!resumed || !family.setupDone) return@collectLatest
                 while (true) {
                     val idle = SystemClock.elapsedRealtime() - lastInput
                     rest = restAt(idle)
@@ -306,7 +309,7 @@ class MainActivity : ComponentActivity() {
                     }
                     delay(untilNextRest(idle))
                 }
-            }
+            } }
             PorchApp(
                 screen = screen,
                 go = { screen = it },
@@ -319,7 +322,7 @@ class MainActivity : ComponentActivity() {
                 note = note,
                 resumeTick = resumeTick,
                 resumed = resumed,
-                lastInput = lastInput,
+                lastInput = { lastInput },
                 rest = rest,
                 debugHour = debugHour,
                 reducedMotion = reduced,
@@ -591,7 +594,7 @@ private fun PorchApp(
     note: String?,
     resumeTick: Int,
     resumed: Boolean,
-    lastInput: Long,
+    lastInput: () -> Long,
     rest: Rest,
     debugHour: Float,
     reducedMotion: Boolean,
@@ -604,11 +607,13 @@ private fun PorchApp(
     } else now
     val look = SkyClock.look(clockNow, BuildConfig.SKY_LAT, BuildConfig.SKY_LON)
 
-    val awake by produceState(true, lastInput, resumed) {
-        value = resumed
-        if (resumed) {
-            delay((SETTLE_MS - (SystemClock.elapsedRealtime() - lastInput)).coerceAtLeast(0))
-            value = false
+    val awake by produceState(true, resumed) {
+        snapshotFlow { lastInput() }.collectLatest { pressed ->
+            value = resumed
+            if (resumed) {
+                delay((SETTLE_MS - (SystemClock.elapsedRealtime() - pressed)).coerceAtLeast(0))
+                value = false
+            }
         }
     }
     val ctx = LocalContext.current
